@@ -1,5 +1,10 @@
 {
   "name": "@impactlens/shared",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts"
+    }
+  }
 }

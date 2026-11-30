@@ -1,5 +1,8 @@
 {
   "name": "@impactlens/api",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@impactlens/shared": "0.0.0"
+  }
 }
