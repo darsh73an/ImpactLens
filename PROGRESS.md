@@ -1,0 +1,255 @@
+# ImpactLens — Progress Tracker
+
+> Living implementation tracker. Update this file whenever a feature, sub-feature, milestone, or development session is completed.
+
+## Current project status
+
+- **Overall status:** IN PROGRESS
+- **Current day:** Day 1 of 30
+- **Current milestone:** M0 — Project foundation
+- **Current feature:** Repository scaffold
+- **Next action:** Verify the repository root and Git status from a session that can see the initialized `.git` metadata before starting Day 2.
+- **Last updated:** 2026-11-29
+
+Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
+
+## Status definitions
+
+- `NOT STARTED` — no implementation work has begun.
+- `IN PROGRESS` — implementation is underway.
+- `BLOCKED` — work cannot continue until a blocker is resolved.
+- `DONE` — implementation, tests, and acceptance criteria are complete.
+- `DEFERRED` — intentionally moved out of the current project scope.
+
+---
+
+## 1. Feature-by-feature tracker
+
+Update the status and evidence column immediately after completing each feature. Add rows if the implementation introduces a necessary feature.
+
+| ID | Feature | Status | Completion evidence / notes |
+|---|---|---|---|
+| F01 | npm workspaces and monorepo structure | DONE | Root install and clean install succeeded. npm resolved all four local workspaces. |
+| F02 | Strict TypeScript configuration and shared types | NOT STARTED | |
+| F03 | Next.js web application scaffold | NOT STARTED | |
+| F04 | Express API scaffold and health endpoint | NOT STARTED | |
+| F05 | Background worker scaffold | NOT STARTED | |
+| F06 | PostgreSQL, Prisma and migrations | NOT STARTED | |
+| F07 | Redis and BullMQ setup | NOT STARTED | |
+| F08 | ESLint, Prettier, Vitest and root scripts | NOT STARTED | |
+| F09 | Docker Compose and `.env.example` | NOT STARTED | |
+| F10 | GitHub Actions CI | NOT STARTED | |
+| F11 | GitHub App installation and repository connection | NOT STARTED | |
+| F12 | GitHub webhook signature verification | NOT STARTED | |
+| F13 | Webhook delivery deduplication | NOT STARTED | |
+| F14 | Pull-request metadata and base/head SHA retrieval | NOT STARTED | |
+| F15 | Changed-file and diff retrieval | NOT STARTED | |
+| F16 | Idempotent analysis job creation and retries | NOT STARTED | |
+| F17 | TypeScript Compiler API integration | NOT STARTED | |
+| F18 | JavaScript parsing through `allowJs` | NOT STARTED | |
+| F19 | Function, method, class and interface extraction | NOT STARTED | |
+| F20 | Import/export extraction and supported reference resolution | NOT STARTED | |
+| F21 | Revision-aware symbol identity and source locations | NOT STARTED | |
+| F22 | Typed dependency-edge model and provenance | NOT STARTED | |
+| F23 | In-memory adjacency graph | NOT STARTED | |
+| F24 | Bounded reverse-BFS impact analysis | NOT STARTED | |
+| F25 | Direct/transitive impact paths and uncertainty reporting | NOT STARTED | |
+| F26 | Express route and entry-point detection | NOT STARTED | |
+| F27 | Next.js route and entry-point detection | NOT STARTED | |
+| F28 | GitHub Check Run publishing | NOT STARTED | |
+| F29 | Idempotent pull-request summary comment | NOT STARTED | |
+| F30 | Change complexity risk factor | NOT STARTED | |
+| F31 | Dependency impact risk factor | NOT STARTED | |
+| F32 | Test evidence gap and contract impact factors | NOT STARTED | |
+| F33 | Missing-factor weight normalization and evidence coverage | NOT STARTED | |
+| F34 | Confirmed severity-floor rules | NOT STARTED | |
+| F35 | Test-file discovery and test recommendations | NOT STARTED | |
+| F36 | Repository and pull-request dashboard | NOT STARTED | |
+| F37 | Interactive dependency graph with React Flow | NOT STARTED | |
+| F38 | Risk breakdown and test recommendation UI | NOT STARTED | |
+| F39 | Base-branch snapshot creation and lookup | NOT STARTED | |
+| F40 | Incremental graph update and invalidation | NOT STARTED | |
+| F41 | Safe full-index fallback | NOT STARTED | |
+| F42 | Graph storage and analysis benchmarks | NOT STARTED | |
+| F43 | Security, integration and end-to-end test coverage | NOT STARTED | |
+| F44 | Optional evidence-grounded AI explanations | NOT STARTED | |
+| F45 | Final demo, documentation and measured resume evidence | NOT STARTED | |
+
+---
+
+## 2. Milestone tracker
+
+| Milestone | Scope | Status | Acceptance evidence |
+|---|---|---|---|
+| M0 | Project foundation and CI | IN PROGRESS | Day 1 workspace clean install passed. Git initialization and the remaining foundation checks are pending. |
+| M1 | GitHub App and PR event pipeline | NOT STARTED | Test PR creates one valid, deduplicated analysis job |
+| M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
+| M3 | Dependency graph, impact analysis and GitHub feedback | NOT STARTED | Known changes produce correct evidence paths and PR feedback |
+| M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
+| M5 | Dashboard and incremental indexing | NOT STARTED | Dashboard shows correct head SHA; snapshot reuse and fallback are tested |
+| M6 | Optional AI, final validation and demo | NOT STARTED | AI is optional; benchmarks and demo are reproducible |
+
+---
+
+## 3. Daily log
+
+Update the relevant row at the end of each development day. The detailed objectives and acceptance criteria for each day are in `PLAN.md`.
+
+| Day | Focus | Status | What was actually completed / evidence |
+|---:|---|---|---|
+| 1 | Inspect environment and create monorepo skeleton | IN PROGRESS | Environment inspected and all four npm workspaces verified. Repository root and Git status could not be verified from this session's empty, read-only `.git` mount. |
+| 2 | TypeScript, linting, formatting and shared package | NOT STARTED | |
+| 3 | Web, API and worker application scaffolds | NOT STARTED | |
+| 4 | PostgreSQL, Redis, Prisma and Docker Compose | NOT STARTED | |
+| 5 | Tests, CI and foundation checkpoint | NOT STARTED | |
+| 6 | GitHub App setup | NOT STARTED | |
+| 7 | Installation callback and repository connection | NOT STARTED | |
+| 8 | Webhook verification and deduplication | NOT STARTED | |
+| 9 | PR metadata and diff retrieval | NOT STARTED | |
+| 10 | Queue, retries and GitHub integration checkpoint | NOT STARTED | |
+| 11 | TypeScript Compiler API integration | NOT STARTED | |
+| 12 | Symbol extraction | NOT STARTED | |
+| 13 | Import and reference resolution | NOT STARTED | |
+| 14 | Parser fixtures and performance baseline | NOT STARTED | |
+| 15 | Parser milestone review | NOT STARTED | |
+| 16 | Dependency graph persistence | NOT STARTED | |
+| 17 | Reverse-BFS impact analysis | NOT STARTED | |
+| 18 | Route and entry-point tagging | NOT STARTED | |
+| 19 | GitHub Check Run and PR summary | NOT STARTED | |
+| 20 | Impact milestone review | NOT STARTED | |
+| 21 | Deterministic risk factors | NOT STARTED | |
+| 22 | Missing-data normalization and severity rules | NOT STARTED | |
+| 23 | Test discovery and ranking | NOT STARTED | |
+| 24 | Dashboard foundation | NOT STARTED | |
+| 25 | Interactive graph and dashboard checkpoint | NOT STARTED | |
+| 26 | Base-branch snapshot design | NOT STARTED | |
+| 27 | Incremental update and fallback | NOT STARTED | |
+| 28 | Graph storage and analysis benchmarks | NOT STARTED | |
+| 29 | Security and end-to-end validation | NOT STARTED | |
+| 30 | Final review, demo and resume evidence | NOT STARTED | |
+
+---
+
+## 4. Verification checklist
+
+### Foundation
+
+- [ ] Clean checkout can install dependencies.
+- [ ] Docker Compose starts PostgreSQL and Redis.
+- [ ] Database migrations run successfully.
+- [ ] Web application starts.
+- [ ] API starts and health endpoint responds.
+- [ ] Worker starts and connects to Redis.
+- [ ] Typecheck, lint, format check, tests and build pass.
+
+### GitHub integration
+
+- [ ] Invalid webhook signatures are rejected.
+- [ ] Duplicate delivery IDs do not create duplicate logical jobs.
+- [ ] Base and head SHAs are persisted.
+- [ ] Changed files are retrieved correctly.
+- [ ] Old-head analysis cannot overwrite current results.
+- [ ] PR summary comment is updated rather than duplicated.
+
+### Code analysis
+
+- [ ] Parser fixtures cover supported JS/TS syntax.
+- [ ] Symbol identities distinguish same-name declarations.
+- [ ] Source locations are correct.
+- [ ] Unresolved and dynamic references are reported.
+- [ ] Graph traversal handles cycles and respects limits.
+- [ ] Impact results include evidence paths.
+
+### Risk and test intelligence
+
+- [ ] Same inputs and model version produce the same risk score.
+- [ ] Missing factors are not silently treated as zero.
+- [ ] Evidence coverage is displayed separately.
+- [ ] Uncertain evidence does not trigger confirmed severity overrides.
+- [ ] Test recommendations explain why each test was selected.
+- [ ] Recommendations are not misrepresented as executed tests.
+
+### Dashboard and incremental analysis
+
+- [ ] Dashboard shows the exact analyzed head SHA.
+- [ ] Graph displays changed and affected symbols.
+- [ ] Snapshot identity includes repository, commit, analyzer version and config hash.
+- [ ] Incremental results match full-index results on controlled fixtures.
+- [ ] Unsafe incremental cases fall back to full indexing.
+
+### Final quality
+
+- [ ] Security checks pass.
+- [ ] Integration and end-to-end tests pass.
+- [ ] Benchmark scripts and results are saved.
+- [ ] README and PLAN match actual behavior.
+- [ ] Demo can be reproduced from documented steps.
+- [ ] Resume metrics are backed by actual measurements.
+
+---
+
+## 5. Session update template
+
+After each Codex session, update the relevant feature rows, milestone row, and daily log. Use this template in the session notes:
+
+```text
+Date:
+Day:
+Milestone:
+Features worked on:
+
+Implemented:
+- 
+
+Files changed:
+- 
+
+Commands executed:
+- 
+
+Checks and actual results:
+- Typecheck:
+- Lint:
+- Format check:
+- Tests:
+- Build:
+
+Acceptance criteria passed:
+- 
+
+Known issues / blockers:
+- 
+
+Feature statuses changed:
+- F__ : IN PROGRESS / DONE / BLOCKED
+
+Next action:
+```
+
+## 6. Blockers and engineering decisions
+
+Record important blockers and decisions. Include the date, impact, decision, and follow-up.
+
+| Date | Blocker / decision | Impact | Resolution / follow-up |
+|---|---|---|---|
+| 2026-11-29 | The workspace's `.git` directory is an empty, read-only tmpfs mount in this session. | `git init -b main` previously failed with “Read-only file system.” A follow-up `git rev-parse --show-toplevel` and `git status` both reported “not a git repository.” Day 1 Git acceptance is pending verification. | Run both verification commands from the terminal that can see the initialized repository. |
+| 2026-11-29 | The Docker CLI and Compose report versions, and the Docker socket returned “permission denied.” | Docker Engine server version is unverified. The Day 1 npm scaffold works independently. | Verify Docker daemon access before the Day 4 Compose work. |
+
+### Day 1 session notes
+
+- Inspected Ubuntu 26.04.1 LTS (x86_64, kernel 7.0.0-44-generic). Found Node.js v22.22.1, npm 9.2.0, Git 2.53.0, Docker CLI 29.1.3, and Docker Compose 2.40.3+ds1-0ubuntu1.
+- Created a private root npm package and four private workspaces in `apps/web`, `apps/api`, `apps/worker`, and `packages/shared`. Generated `package-lock.json` and added `node_modules/` to `.gitignore`.
+- Ran root `npm install` and `npm ci` with `--offline --ignore-scripts --no-audit --no-fund --cache /tmp/impactlens-day1-npm-cache`. Both succeeded. `npm ls --all` showed four local links, and `npm pkg get name --workspaces` reported all four workspace names.
+- The root documentation workflow starts with `README.md` for project context, uses `PLAN.md` to set the day's scope and acceptance checks, and records actual outcomes and the next action in `PROGRESS.md`.
+- Follow-up verification confirmed all four workspace links and names again. `ls -la .git` showed an empty directory, and `findmnt --target .git -o TARGET,FSTYPE,OPTIONS` confirmed the read-only mount.
+
+## 7. Update rules
+
+1. Update `PROGRESS.md` whenever a feature or sub-feature is completed—not only at the end of a milestone.
+2. Update the daily log after each development day.
+3. Mark `DONE` only when implementation and relevant acceptance checks pass.
+4. Include real command output or test evidence for important completion claims.
+5. If work is incomplete, leave it `IN PROGRESS` or `BLOCKED`.
+6. Never invent benchmark results, test results, or completed features.
+7. Keep the next action specific and small enough for the next Codex session.
+8. Do not change the agreed project scope without recording the reason in the decisions table.
