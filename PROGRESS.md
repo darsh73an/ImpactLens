@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 2 of 30
+- **Current day:** Day 3 of 30
 - **Current milestone:** M0 — Project foundation
-- **Current feature:** TypeScript and code-quality tooling (DONE)
-- **Next action:** Review the Day 2 checkpoint before starting Day 3.
+- **Current feature:** Application scaffolds (DONE)
+- **Next action:** Review the Day 3 checkpoint and verify Docker daemon access before Day 4.
 - **Last updated:** 2026-11-30
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -30,14 +30,14 @@ Update the status and evidence column immediately after completing each feature.
 | ID | Feature | Status | Completion evidence / notes |
 |---|---|---|---|
 | F01 | npm workspaces and monorepo structure | DONE | Root `npm install` and `npm ci` each added four packages. `npm ls --all` showed four local workspace links, and `npm pkg get name --workspaces` returned all four names. |
-| F02 | Strict TypeScript configuration and shared types | DONE | `npm run typecheck` exited 0. `--traceResolution` matched the `types` export and resolved the API import to `packages/shared/src/index.ts`. `npm ls --depth=0` showed the API dependency linked to the local shared workspace. |
-| F03 | Next.js web application scaffold | NOT STARTED | |
-| F04 | Express API scaffold and health endpoint | NOT STARTED | |
-| F05 | Background worker scaffold | NOT STARTED | |
+| F02 | Strict TypeScript configuration and shared types | DONE | `npm run typecheck` exited 0. `--traceResolution` matched the `types` export and resolved the API import to `packages/shared/src/index.ts`. `npm ls --depth=0` showed the API dependency linked to the local shared workspace. Day 3 typechecked all four workspaces and verified the API health response uses the same shared export. |
+| F03 | Next.js web application scaffold | DONE | Next.js production build prerendered `/`. In separate workspace `dev` and `start` runs, `GET /` returned HTTP 200 with the ImpactLens page and the Tailwind stylesheet served the shadcn/ui card utility. Both temporary listeners were stopped. |
+| F04 | Express API scaffold and health endpoint | DONE | Workspace `dev` and `start` each returned HTTP 200 with `{"status":"ok"}` at `GET /health` and a JSON 404 for an unknown route. An injected handler failure returned a generic JSON 500 and logged `request_failed`. Attempting to bind the same port twice logged `listen_failed` and exited 1. |
+| F05 | Background worker scaffold | DONE | Workspace `dev` and `start` each logged a JSON `started` event. The compiled entry point exited 0. The temporary development watcher was stopped. |
 | F06 | PostgreSQL, Prisma and migrations | NOT STARTED | |
 | F07 | Redis and BullMQ setup | NOT STARTED | |
-| F08 | ESLint, Prettier, Vitest and root scripts | IN PROGRESS | Day 2 lint, format, and format check exited 0. All six root scripts are in place. `npm test` and `npm run build` each printed their pending message and exited 1. Application builds are scheduled for Day 3 and Vitest is scheduled for Day 5. |
-| F09 | Docker Compose and `.env.example` | NOT STARTED | |
+| F08 | ESLint, Prettier, Vitest and root scripts | IN PROGRESS | Day 2 lint, format, and format check exited 0. All six root scripts were in place, with test and build placeholders exiting 1. Day 3 replaced the build placeholder and verified lint, typecheck, format check, and all three builds in a fresh copy. Vitest remains scheduled for Day 5. |
+| F09 | Docker Compose and `.env.example` | NOT STARTED | Day 3 verified the API-only `apps/api/.env.example` in a fresh copy. `git check-ignore` confirmed local environment files are excluded and the template is visible to Git. The Compose setup and root service template are scheduled for Day 4. |
 | F10 | GitHub Actions CI | NOT STARTED | |
 | F11 | GitHub App installation and repository connection | NOT STARTED | |
 | F12 | GitHub webhook signature verification | NOT STARTED | |
@@ -81,7 +81,7 @@ Update the status and evidence column immediately after completing each feature.
 
 | Milestone | Scope | Status | Acceptance evidence |
 |---|---|---|---|
-| M0 | Project foundation and CI | IN PROGRESS | Day 1 workspace install, clean install, and Git checks passed. Day 2 clean install, strict typecheck, workspace import, lint, and formatting checks passed. Application runtimes, services, tests, and CI are scheduled for Days 3–5. |
+| M0 | Project foundation and CI | IN PROGRESS | Day 1 workspace install, clean install, and Git checks passed. Day 2 clean install, strict typecheck, workspace import, lint, and formatting checks passed. Day 3 verified independent development and production startup for all three apps and the API health endpoint. Services, tests, and CI are scheduled for Days 4–5. |
 | M1 | GitHub App and PR event pipeline | NOT STARTED | Test PR creates one valid, deduplicated analysis job |
 | M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
 | M3 | Dependency graph, impact analysis and GitHub feedback | NOT STARTED | Known changes produce correct evidence paths and PR feedback |
@@ -99,7 +99,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 |---:|---|---|---|
 | 1 | Inspect environment and create monorepo skeleton | DONE | Verified the toolchain and Git root, `main`, and `origin`. Created four private npm workspaces with zero external dependencies. Root install and clean install passed. |
 | 2 | TypeScript, linting, formatting and shared package | DONE | `npm install` and fresh-copy `npm ci` passed with engine checks enabled. Typecheck, lint, format check, shared type resolution, and `git diff --check` passed. Test and build placeholders exited 1 with their pending messages. |
-| 3 | Web, API and worker application scaffolds | NOT STARTED | |
+| 3 | Web, API and worker application scaffolds | DONE | Fresh-copy `npm ci` preserved the lockfile. Lint, typecheck, format check, build, and `git diff --check` passed. Web and API returned HTTP 200, worker logged startup, and temporary processes were stopped. |
 | 4 | PostgreSQL, Redis, Prisma and Docker Compose | NOT STARTED | |
 | 5 | Tests, CI and foundation checkpoint | NOT STARTED | |
 | 6 | GitHub App setup | NOT STARTED | |
@@ -137,8 +137,9 @@ Update the relevant row at the end of each development day. The detailed objecti
 - [x] Clean checkout can install dependencies.
 - [ ] Docker Compose starts PostgreSQL and Redis.
 - [ ] Database migrations run successfully.
-- [ ] Web application starts.
-- [ ] API starts and health endpoint responds.
+- [x] Web application starts.
+- [x] API starts and health endpoint responds.
+- [x] Worker entry point starts independently.
 - [ ] Worker starts and connects to Redis.
 - [ ] Typecheck, lint, format check, tests and build pass.
 
@@ -235,6 +236,8 @@ Record important blockers and decisions. Include the date, impact, decision, and
 | 2026-11-30 | The starting tracker recorded a scaffold from an earlier session, and the clean checkout contained only `README.md`, `PLAN.md`, and `PROGRESS.md`. | The scaffold needed to be created and verified in this checkout. | Root npm checks passed. Git verification also resolved the earlier session's missing `.git` metadata blocker. |
 | 2026-11-30 | The Docker CLI and Compose report versions. `docker version` returned “permission denied” for `/var/run/docker.sock`. | Docker Engine server version is unverified. Day 1 acceptance passed. | Verify Docker daemon access before Day 4 Compose work. |
 | 2026-11-30 | Day 2 uses one root TypeScript project that extends a reusable strict base and covers `apps/` and `packages/`. | All starter TypeScript is checked without build output. The API's type-only dependency resolves through the shared workspace's package export. | Add workspace-specific compiler settings when application scaffolds introduce different requirements. |
+| 2026-11-30 | Day 3 uses strict workspace TypeScript configs with the Day 2 base. | Next.js uses bundler resolution. The API and worker compile to Node ESM. | The root scripts run checks and builds across the relevant workspaces. The shared package exports types only. |
+| 2026-11-30 | The installed Node.js v22.22.1 binary reports `ERR_NO_TYPESCRIPT` when native TypeScript stripping is enabled. | Native TypeScript entry points failed in development. | The API and worker use `tsx watch` in development and Node.js for compiled JavaScript in production. Both paths passed startup checks. |
 
 ### Day 1 session notes
 
@@ -251,6 +254,13 @@ Record important blockers and decisions. Include the date, impact, decision, and
 - The root TypeScript project inherits `strict` and uses NodeNext package resolution. `npm run typecheck` passed in the workspace and the fresh copy. The API's `import type` for `CommitSha` resolved to `packages/shared/src/index.ts` through the `types` export, as shown by `npm run typecheck -- --traceResolution`. A temporary implicit-`any` probe in the fresh copy failed with `TS7006` and was removed.
 - ESLint's flat config uses the recommended JavaScript rules and strict type-checked TypeScript rules. `npm run lint` passed in the workspace and the fresh copy. `npm run format` reported all 11 matched files unchanged, and `npm run format:check` passed in both locations. Prettier respects `.gitignore` for generated output and excludes the lockfile and the three project documents.
 - `git diff --check` exited 0. `npm test` and `npm run build` each exited 1 with an explicit pending message. No test suite or application build ran. Day 3 remains `NOT STARTED`, and Docker daemon access remains unverified.
+
+### Day 3 session notes
+
+- Engine-strict `npm install` succeeded on Node.js v22.22.1 and npm 9.2.0. Fresh-copy `npm ci` added 231 packages and reported zero vulnerabilities. The lockfile was byte-identical after install, and `npm ls --all` exited 0.
+- `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0. The production build prerendered the web home page and emitted JavaScript for the API and worker. The API type-resolution trace linked both its Day 2 type probe and its health response type to `packages/shared/src/index.ts`.
+- Started each application on its own with `npm run dev -w @impactlens/<app>` and `npm run start -w @impactlens/<app>`. Web returned HTTP 200 at `/` with generated Tailwind CSS. API returned HTTP 200 and `{"status":"ok"}` at `/health`, and a JSON 404 for an unknown route. The API also started from a copied `.env` template on an isolated port. The worker logged a JSON startup event and its compiled entry point exited 0. Temporary process groups were stopped and their ports stopped accepting connections.
+- Day 3 acceptance checks passed. The test suite is scheduled for Day 5. Docker daemon access remains pending and Day 4 is `NOT STARTED`.
 
 ## 7. Update rules
 
