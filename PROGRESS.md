@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 3 of 30
+- **Current day:** Day 4 of 30
 - **Current milestone:** M0 — Project foundation
-- **Current feature:** Application scaffolds (DONE)
-- **Next action:** Review the Day 3 checkpoint and verify Docker daemon access before Day 4.
+- **Current feature:** Local database and queue infrastructure (DONE)
+- **Next action:** Start Day 5 with Vitest and CI for the foundation.
 - **Last updated:** 2026-11-30
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -34,10 +34,10 @@ Update the status and evidence column immediately after completing each feature.
 | F03 | Next.js web application scaffold | DONE | Next.js production build prerendered `/`. In separate workspace `dev` and `start` runs, `GET /` returned HTTP 200 with the ImpactLens page and the Tailwind stylesheet served the shadcn/ui card utility. Both temporary listeners were stopped. |
 | F04 | Express API scaffold and health endpoint | DONE | Workspace `dev` and `start` each returned HTTP 200 with `{"status":"ok"}` at `GET /health` and a JSON 404 for an unknown route. An injected handler failure returned a generic JSON 500 and logged `request_failed`. Attempting to bind the same port twice logged `listen_failed` and exited 1. |
 | F05 | Background worker scaffold | DONE | Workspace `dev` and `start` each logged a JSON `started` event. The compiled entry point exited 0. The temporary development watcher was stopped. |
-| F06 | PostgreSQL, Prisma and migrations | NOT STARTED | |
-| F07 | Redis and BullMQ setup | NOT STARTED | |
+| F06 | PostgreSQL, Prisma and migrations | DONE | Prisma validated the schema and generated the client without `DATABASE_URL`. The migration applied on an empty volume, a repeat run found no pending migrations, and schema diff reported no difference. API development and compiled startup each logged `database_connected` after `SELECT 1`. |
+| F07 | Redis and BullMQ setup | DONE | Redis returned `PONG`. The worker logged `redis_connected` and `started` in development and compiled runs. The compiled probe closed its connections and exited 0. Job processing is scheduled for Day 10. |
 | F08 | ESLint, Prettier, Vitest and root scripts | IN PROGRESS | Day 2 lint, format, and format check exited 0. All six root scripts were in place, with test and build placeholders exiting 1. Day 3 replaced the build placeholder and verified lint, typecheck, format check, and all three builds in a fresh copy. Vitest remains scheduled for Day 5. |
-| F09 | Docker Compose and `.env.example` | NOT STARTED | Day 3 verified the API-only `apps/api/.env.example` in a fresh copy. `git check-ignore` confirmed local environment files are excluded and the template is visible to Git. The Compose setup and root service template are scheduled for Day 4. |
+| F09 | Docker Compose and `.env.example` | DONE | Docker Server 29.1.3 was reachable. Compose validation, startup and shutdown passed. Both containers reached `healthy`, and data survived a down/up cycle. Git excludes actual environment files and includes both templates. |
 | F10 | GitHub Actions CI | NOT STARTED | |
 | F11 | GitHub App installation and repository connection | NOT STARTED | |
 | F12 | GitHub webhook signature verification | NOT STARTED | |
@@ -81,7 +81,7 @@ Update the status and evidence column immediately after completing each feature.
 
 | Milestone | Scope | Status | Acceptance evidence |
 |---|---|---|---|
-| M0 | Project foundation and CI | IN PROGRESS | Day 1 workspace install, clean install, and Git checks passed. Day 2 clean install, strict typecheck, workspace import, lint, and formatting checks passed. Day 3 verified independent development and production startup for all three apps and the API health endpoint. Services, tests, and CI are scheduled for Days 4–5. |
+| M0 | Project foundation and CI | IN PROGRESS | Day 1 workspace install, clean install, and Git checks passed. Day 2 clean install, strict typecheck, workspace import, lint, and formatting checks passed. Day 3 verified independent development and production startup for all three apps and the API health endpoint. Day 4 verified installation, containers, migrations, API and worker connectivity, and builds. Tests and CI are scheduled for Day 5. |
 | M1 | GitHub App and PR event pipeline | NOT STARTED | Test PR creates one valid, deduplicated analysis job |
 | M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
 | M3 | Dependency graph, impact analysis and GitHub feedback | NOT STARTED | Known changes produce correct evidence paths and PR feedback |
@@ -100,7 +100,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 1 | Inspect environment and create monorepo skeleton | DONE | Verified the toolchain and Git root, `main`, and `origin`. Created four private npm workspaces with zero external dependencies. Root install and clean install passed. |
 | 2 | TypeScript, linting, formatting and shared package | DONE | `npm install` and fresh-copy `npm ci` passed with engine checks enabled. Typecheck, lint, format check, shared type resolution, and `git diff --check` passed. Test and build placeholders exited 1 with their pending messages. |
 | 3 | Web, API and worker application scaffolds | DONE | Fresh-copy `npm ci` preserved the lockfile. Lint, typecheck, format check, build, and `git diff --check` passed. Web and API returned HTTP 200, worker logged startup, and temporary processes were stopped. |
-| 4 | PostgreSQL, Redis, Prisma and Docker Compose | NOT STARTED | |
+| 4 | PostgreSQL, Redis, Prisma and Docker Compose | DONE | Both services were healthy, data survived container recreation, Prisma migrated an empty database without drift, the API reached PostgreSQL, and the worker reached Redis. Dependency, quality, build and Git checks passed. |
 | 5 | Tests, CI and foundation checkpoint | NOT STARTED | |
 | 6 | GitHub App setup | NOT STARTED | |
 | 7 | Installation callback and repository connection | NOT STARTED | |
@@ -135,12 +135,12 @@ Update the relevant row at the end of each development day. The detailed objecti
 ### Foundation
 
 - [x] Clean checkout can install dependencies.
-- [ ] Docker Compose starts PostgreSQL and Redis.
-- [ ] Database migrations run successfully.
+- [x] Docker Compose starts PostgreSQL and Redis.
+- [x] Database migrations run successfully.
 - [x] Web application starts.
 - [x] API starts and health endpoint responds.
 - [x] Worker entry point starts independently.
-- [ ] Worker starts and connects to Redis.
+- [x] Worker starts and connects to Redis.
 - [ ] Typecheck, lint, format check, tests and build pass.
 
 ### GitHub integration
@@ -238,6 +238,8 @@ Record important blockers and decisions. Include the date, impact, decision, and
 | 2026-11-30 | Day 2 uses one root TypeScript project that extends a reusable strict base and covers `apps/` and `packages/`. | All starter TypeScript is checked without build output. The API's type-only dependency resolves through the shared workspace's package export. | Add workspace-specific compiler settings when application scaffolds introduce different requirements. |
 | 2026-11-30 | Day 3 uses strict workspace TypeScript configs with the Day 2 base. | Next.js uses bundler resolution. The API and worker compile to Node ESM. | The root scripts run checks and builds across the relevant workspaces. The shared package exports types only. |
 | 2026-11-30 | The installed Node.js v22.22.1 binary reports `ERR_NO_TYPESCRIPT` when native TypeScript stripping is enabled. | Native TypeScript entry points failed in development. | The API and worker use `tsx watch` in development and Node.js for compiled JavaScript in production. Both paths passed startup checks. |
+| 2026-11-30 | The host already had listeners on PostgreSQL and Redis standard ports. | The first Compose startup failed with “address already in use.” | Compose now publishes on loopback ports 15432 and 16379. Both services reached `healthy` after the change. |
+| 2026-11-30 | Prisma CLI brought in `effect@3.20.0` through `@prisma/config`. | The npm audit flagged a high-severity advisory. | A scoped npm override selects patched `effect@3.22.1`. The final dependency graph passed `npm ls` for those packages and `npm audit` reported zero vulnerabilities. [GitHub advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw) |
 
 ### Day 1 session notes
 
@@ -261,6 +263,55 @@ Record important blockers and decisions. Include the date, impact, decision, and
 - `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0. The production build prerendered the web home page and emitted JavaScript for the API and worker. The API type-resolution trace linked both its Day 2 type probe and its health response type to `packages/shared/src/index.ts`.
 - Started each application on its own with `npm run dev -w @impactlens/<app>` and `npm run start -w @impactlens/<app>`. Web returned HTTP 200 at `/` with generated Tailwind CSS. API returned HTTP 200 and `{"status":"ok"}` at `/health`, and a JSON 404 for an unknown route. The API also started from a copied `.env` template on an isolated port. The worker logged a JSON startup event and its compiled entry point exited 0. Temporary process groups were stopped and their ports stopped accepting connections.
 - Day 3 acceptance checks passed. The test suite is scheduled for Day 5. Docker daemon access remains pending and Day 4 is `NOT STARTED`.
+
+### Day 4 local infrastructure setup
+
+From the repository root, install the packages and generate the Prisma client. For first-time setup, copy the root template to `.env` and replace both occurrences of `replace-with-local-password` with the same local password. You can generate a password with `openssl rand -hex 18`. If you change either published port, update the matching service URL. Percent-encode reserved URL characters in the password portion of `DATABASE_URL` if you use them in `POSTGRES_PASSWORD`.
+
+```bash
+npm ci
+npm run db:generate
+cp .env.example .env
+```
+
+After editing `.env`, validate the Compose file, start the services, and apply the migration.
+
+```bash
+docker compose config --quiet
+npm run infra:up
+docker compose ps
+npm run db:migrate
+npm exec -- prisma migrate status
+docker compose exec -T redis redis-cli PING
+npm run build
+```
+
+Start the API in one terminal. The example uses port 3002 so it can run alongside the service already using port 3001 on this host.
+
+```bash
+PORT=3002 npm run start -w @impactlens/api
+```
+
+From a second terminal, check the API and run the worker once. Look for `database_connected` in the API log and `redis_connected` followed by `started` in the worker log. The worker closes its Redis connection and exits.
+
+```bash
+curl --fail http://127.0.0.1:3002/health
+npm run start -w @impactlens/worker
+```
+
+Stop the API with Ctrl+C and stop the containers with `npm run infra:down`. The named volumes keep PostgreSQL data and the Redis append-only log. PostgreSQL reads its initialization credentials when creating the database volume. The API reads the workspace `.env` before the root file, with the shell environment taking precedence. The Prisma CLI and worker read the root file. With service URLs absent, the API and worker retain their independent scaffold startup.
+
+### Day 4 session notes
+
+- **Passed.** `docker version` returned Client and Server 29.1.3. Compose 2.40.3 validated the file with `docker compose config --quiet`. `npm run infra:up` and `docker compose ps` reported PostgreSQL 16.16 and Redis 7.4.12 healthy. Container probes returned `1` via PostgreSQL and `PONG` via Redis.
+- **Passed.** `prisma validate` and `prisma format --check` passed, and `npm run db:generate` generated Prisma Client 7.10.1 with the root `.env` absent. `npm run db:migrate` applied `20261130000000_init` to a fresh volume, a repeat run found no pending migrations, and `prisma migrate status` and `prisma migrate diff --exit-code` confirmed the live schema matched. The API client created and read a user, organization and membership with the default `MEMBER` role.
+- **Passed.** API and worker development and production commands connected through the root service URLs. The API returned HTTP 200 with `{"status":"ok"}` and JSON 404 for an unknown route. The compiled API exited 0 on SIGTERM. The worker exited 0 after the Redis probe, and the built web home page returned HTTP 200.
+- **Passed.** The API honored the workspace port over the root port, and the shell port over both. Invalid ports or URL protocols and unreachable service URLs exited 1 with sanitized messages. The API and worker also started with their service URLs absent. `git check-ignore` confirmed Git excludes root and workspace environment files and the generated Prisma client. Both templates are visible to Git.
+- **Passed.** `npm run infra:down` removed the test containers while retaining both volumes. After container recreation, the PostgreSQL membership and Redis probe key were present. The temporary test containers, volumes and environment files were cleaned up.
+- **Passed.** Engine-strict `npm ci` completed with a byte-identical lockfile. `npm ls --all`, `npm audit`, `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` passed. The final npm audit reported zero vulnerabilities.
+- **Failed during verification, resolved.** The first Compose run encountered occupied standard ports. The sandbox's read-only home caches required writable temporary npm and Prisma caches. Early lint and format runs identified errors corrected before the final checks.
+- **Blocked.** None.
+- **Pending.** Vitest and CI are scheduled for Day 5, which remains `NOT STARTED`.
 
 ## 7. Update rules
 

@@ -11,6 +11,12 @@
   },
   "devDependencies": {
     "@types/node": "^22",
+    "@types/redis-errors": "1.2.3",
     "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "bullmq": "6.7.10",
+    "ioredis": "6.1.0",
+    "zod": "4.6.7"
   }
 }
