@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 5 of 30
-- **Current milestone:** M0 — Project foundation
-- **Current feature:** Foundation tests and CI. Local verification passed. The GitHub-hosted workflow run is pending.
-- **Next action:** Verify the GitHub-hosted CI result once the Day 5 workflow is published to GitHub.
+- **Current day:** Day 6 of 30
+- **Current milestone:** M0 — Local foundation
+- **Current feature:** Local scope revision complete. Manual comparison is planned.
+- **Next action:** Start Day 7 by defining the manual comparison request and validating public GitHub URLs and revision selections.
 - **Last updated:** 2026-11-30
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -19,7 +19,8 @@ Do not mark a feature complete just because Codex generated code. Mark it `DONE`
 - `IN PROGRESS` — implementation is underway.
 - `BLOCKED` — work cannot continue until a blocker is resolved.
 - `DONE` — implementation, tests, and acceptance criteria are complete.
-- `DEFERRED` — intentionally moved out of the current project scope.
+- `DEFERRED` — optional work held for a later decision.
+- `DESCOPED` — intentionally removed from the project requirements. Historical verification still applies to the earlier implementation.
 
 ---
 
@@ -35,14 +36,14 @@ Update the status and evidence column immediately after completing each feature.
 | F04 | Express API scaffold and health endpoint | DONE | Workspace `dev` and `start` each returned HTTP 200 with `{"status":"ok"}` at `GET /health` and a JSON 404 for an unknown route. An injected handler failure returned a generic JSON 500 and logged `request_failed`. Attempting to bind the same port twice logged `listen_failed` and exited 1. |
 | F05 | Background worker scaffold | DONE | Workspace `dev` and `start` each logged a JSON `started` event. The compiled entry point exited 0. The temporary development watcher was stopped. |
 | F06 | PostgreSQL, Prisma and migrations | DONE | Prisma validated the schema and generated the client without `DATABASE_URL`. The migration applied on an empty volume, a repeat run found no pending migrations, and schema diff reported no difference. API development and compiled startup each logged `database_connected` after `SELECT 1`. |
-| F07 | Redis and BullMQ setup | DONE | Redis returned `PONG`. The worker logged `redis_connected` and `started` in development and compiled runs. The compiled probe closed its connections and exited 0. Job processing is scheduled for Day 10. |
+| F07 | Redis and BullMQ setup | DONE | Redis returned `PONG`. The worker logged `redis_connected` and `started` in development and compiled runs. The compiled probe closed its connections and exited 0. Local comparison job processing is scheduled for Day 10. |
 | F08 | ESLint, Prettier, Vitest and root scripts | DONE | Day 5 passed lint, format check, typecheck for all four workspaces and production builds for web, API and worker. Vitest 5.1.2 passed all 32 tests across six files. |
 | F09 | Docker Compose and `.env.example` | DONE | Docker Server 29.1.3 was reachable. Compose validation, startup and shutdown passed. Both containers reached `healthy`, and data survived a down/up cycle. Git excludes actual environment files and includes both templates. |
-| F10 | GitHub Actions CI | BLOCKED | `actionlint` 1.7.12 passed, both pinned action manifests resolved, and every workflow shell step passed locally in a clean copy. The first GitHub-hosted run requires publication of the working-tree workflow. |
-| F11 | GitHub App installation and repository connection | NOT STARTED | |
-| F12 | GitHub webhook signature verification | NOT STARTED | |
-| F13 | Webhook delivery deduplication | NOT STARTED | |
-| F14 | Pull-request metadata and base/head SHA retrieval | NOT STARTED | |
+| F10 | GitHub Actions CI | DESCOPED | The workflow was removed in the scope revision. Previously, `actionlint` 1.7.12 passed, both pinned action manifests resolved, and every workflow shell step passed locally in a clean copy. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
+| F11 | GitHub App installation and repository connection | DESCOPED | Removed from the product scope before implementation. |
+| F12 | GitHub webhook signature verification | DESCOPED | Removed from the product scope before implementation. |
+| F13 | Webhook delivery deduplication | DESCOPED | Retry-safe handling remains planned for manual analysis submissions under F16. |
+| F14 | Pull-request metadata and base/head SHA retrieval | DESCOPED | Revision resolution for manual comparisons is tracked under F49. |
 | F15 | Changed-file and diff retrieval | NOT STARTED | |
 | F16 | Idempotent analysis job creation and retries | NOT STARTED | |
 | F17 | TypeScript Compiler API integration | NOT STARTED | |
@@ -56,24 +57,29 @@ Update the status and evidence column immediately after completing each feature.
 | F25 | Direct/transitive impact paths and uncertainty reporting | NOT STARTED | |
 | F26 | Express route and entry-point detection | NOT STARTED | |
 | F27 | Next.js route and entry-point detection | NOT STARTED | |
-| F28 | GitHub Check Run publishing | NOT STARTED | |
-| F29 | Idempotent pull-request summary comment | NOT STARTED | |
+| F28 | GitHub Check Run publishing | DESCOPED | The planned report is displayed locally. |
+| F29 | Idempotent pull-request summary comment | DESCOPED | The planned report is displayed locally. |
 | F30 | Change complexity risk factor | NOT STARTED | |
 | F31 | Dependency impact risk factor | NOT STARTED | |
 | F32 | Test evidence gap and contract impact factors | NOT STARTED | |
 | F33 | Missing-factor weight normalization and evidence coverage | NOT STARTED | |
 | F34 | Confirmed severity-floor rules | NOT STARTED | |
 | F35 | Test-file discovery and test recommendations | NOT STARTED | |
-| F36 | Repository and pull-request dashboard | NOT STARTED | |
+| F36 | Public repository submission and comparison dashboard | NOT STARTED | |
 | F37 | Interactive dependency graph with React Flow | NOT STARTED | |
 | F38 | Risk breakdown and test recommendation UI | NOT STARTED | |
-| F39 | Base-branch snapshot creation and lookup | NOT STARTED | |
-| F40 | Incremental graph update and invalidation | NOT STARTED | |
-| F41 | Safe full-index fallback | NOT STARTED | |
+| F39 | Base-revision snapshot creation and lookup | DEFERRED | Optional after full-index benchmarks. |
+| F40 | Incremental graph update and invalidation | DEFERRED | Optional after full-index benchmarks. |
+| F41 | Safe full-index fallback for snapshot reuse | DEFERRED | Required if snapshot reuse is enabled. |
 | F42 | Graph storage and analysis benchmarks | NOT STARTED | |
 | F43 | Security, integration and end-to-end test coverage | NOT STARTED | |
-| F44 | Optional evidence-grounded AI explanations | NOT STARTED | |
+| F44 | Optional evidence-grounded AI explanations | DEFERRED | Outside the 30-day critical path. |
 | F45 | Final demo, documentation and measured resume evidence | NOT STARTED | |
+| F46 | Server-side GitHub App configuration | DESCOPED | Removed in the scope revision. Earlier API environment tests passed for standalone startup, PEM normalization, invalid and incomplete values, and field-only errors. The old templates used safe placeholders, and Git ignored local credentials. |
+| F47 | GitHub App JWT and installation-token utilities | DESCOPED | Removed in the scope revision. Previously, mocked tests passed for RS256 signing, read-only token exchange, invalid installation IDs, upstream error redaction, and invalid or expired responses. |
+| F48 | Manual public repository URL and revision selection | NOT STARTED | Planned for Day 7. |
+| F49 | Public Git retrieval and immutable revision resolution | NOT STARTED | Planned for Day 8. |
+| F50 | Local scope revision | DONE | Removed GitHub automation and App code. Clean install, local quality checks, 32 tests, production builds, and infrastructure smoke checks passed. |
 
 ---
 
@@ -81,13 +87,14 @@ Update the status and evidence column immediately after completing each feature.
 
 | Milestone | Scope | Status | Acceptance evidence |
 |---|---|---|---|
-| M0 | Project foundation and CI | BLOCKED | The clean install and all local quality, build and runtime checks passed. PostgreSQL and Redis were healthy, Prisma migrated a fresh database without drift, the built web and API returned HTTP 200, and the built worker connected to Redis. The GitHub-hosted CI result is pending. |
-| M1 | GitHub App and PR event pipeline | NOT STARTED | Test PR creates one valid, deduplicated analysis job |
+| M0 | Local project foundation | DONE | The clean install and all local quality, build and runtime checks passed. PostgreSQL and Redis were healthy, Prisma migrated a fresh database without drift, the built web and API returned HTTP 200, and the built worker connected to Redis. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
+| Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
+| M1 | Manual public repository comparison | NOT STARTED | A public URL and two revisions yield exact SHAs, expected diff data, and one logical local job. |
 | M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
-| M3 | Dependency graph, impact analysis and GitHub feedback | NOT STARTED | Known changes produce correct evidence paths and PR feedback |
+| M3 | Dependency graph and local impact report | NOT STARTED | Known changes produce the expected evidence paths in a pinned comparison. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
-| M5 | Dashboard and incremental indexing | NOT STARTED | Dashboard shows correct head SHA; snapshot reuse and fallback are tested |
-| M6 | Optional AI, final validation and demo | NOT STARTED | AI is optional; benchmarks and demo are reproducible |
+| M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
+| M6 | Benchmarks, final validation and demo | NOT STARTED | Benchmarks and the local demo are reproducible. |
 
 ---
 
@@ -101,32 +108,32 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 2 | TypeScript, linting, formatting and shared package | DONE | `npm install` and fresh-copy `npm ci` passed with engine checks enabled. Typecheck, lint, format check, shared type resolution, and `git diff --check` passed. Test and build placeholders exited 1 with their pending messages. |
 | 3 | Web, API and worker application scaffolds | DONE | Fresh-copy `npm ci` preserved the lockfile. Lint, typecheck, format check, build, and `git diff --check` passed. Web and API returned HTTP 200, worker logged startup, and temporary processes were stopped. |
 | 4 | PostgreSQL, Redis, Prisma and Docker Compose | DONE | Both services were healthy, data survived container recreation, Prisma migrated an empty database without drift, the API reached PostgreSQL, and the worker reached Redis. Dependency, quality, build and Git checks passed. |
-| 5 | Tests, CI and foundation checkpoint | BLOCKED | Clean `npm ci` preserved the lockfile. All workflow commands passed locally, including 32 tests. Compose and all three built-app smoke checks passed. The GitHub-hosted CI result is the remaining acceptance check. |
-| 6 | GitHub App setup | NOT STARTED | |
-| 7 | Installation callback and repository connection | NOT STARTED | |
-| 8 | Webhook verification and deduplication | NOT STARTED | |
-| 9 | PR metadata and diff retrieval | NOT STARTED | |
-| 10 | Queue, retries and GitHub integration checkpoint | NOT STARTED | |
-| 11 | TypeScript Compiler API integration | NOT STARTED | |
+| 5 | Automated tests and foundation checkpoint | DONE | Clean `npm ci` preserved the lockfile. All workflow commands passed locally, including 32 tests. Compose and all three built-app smoke checks passed. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
+| 6 | Scope revision | DONE | Removed GitHub App code and hosted automation, revised the architecture and schedule, and passed the local verification checks below. The original Day 6 work is descoped. |
+| 7 | Public repository and revision input | NOT STARTED | |
+| 8 | Public Git retrieval and revision pinning | NOT STARTED | |
+| 9 | Exact revision diff | NOT STARTED | |
+| 10 | Local analysis jobs | NOT STARTED | |
+| 11 | TypeScript Compiler API | NOT STARTED | |
 | 12 | Symbol extraction | NOT STARTED | |
-| 13 | Import and reference resolution | NOT STARTED | |
-| 14 | Parser fixtures and performance baseline | NOT STARTED | |
-| 15 | Parser milestone review | NOT STARTED | |
+| 13 | Dependency resolution | NOT STARTED | |
+| 14 | Parser fixtures and baseline | NOT STARTED | |
+| 15 | Parser checkpoint | NOT STARTED | |
 | 16 | Dependency graph persistence | NOT STARTED | |
-| 17 | Reverse-BFS impact analysis | NOT STARTED | |
+| 17 | Change mapping and reverse BFS | NOT STARTED | |
 | 18 | Route and entry-point tagging | NOT STARTED | |
-| 19 | GitHub Check Run and PR summary | NOT STARTED | |
-| 20 | Impact milestone review | NOT STARTED | |
-| 21 | Deterministic risk factors | NOT STARTED | |
-| 22 | Missing-data normalization and severity rules | NOT STARTED | |
-| 23 | Test discovery and ranking | NOT STARTED | |
-| 24 | Dashboard foundation | NOT STARTED | |
-| 25 | Interactive graph and dashboard checkpoint | NOT STARTED | |
-| 26 | Base-branch snapshot design | NOT STARTED | |
-| 27 | Incremental update and fallback | NOT STARTED | |
-| 28 | Graph storage and analysis benchmarks | NOT STARTED | |
-| 29 | Security and end-to-end validation | NOT STARTED | |
-| 30 | Final review, demo and resume evidence | NOT STARTED | |
+| 19 | Persist and serve impact reports | NOT STARTED | |
+| 20 | Impact checkpoint | NOT STARTED | |
+| 21 | Risk factors | NOT STARTED | |
+| 22 | Explainable scoring | NOT STARTED | |
+| 23 | Regression test recommendations | NOT STARTED | |
+| 24 | Dashboard submission and history | NOT STARTED | |
+| 25 | Interactive graph and report | NOT STARTED | |
+| 26 | Benchmark the baseline | NOT STARTED | |
+| 27 | Optional snapshot reuse | NOT STARTED | |
+| 28 | Benchmark review | NOT STARTED | |
+| 29 | Local security and end-to-end validation | NOT STARTED | |
+| 30 | Demo, documentation, and resume evidence | NOT STARTED | |
 
 ---
 
@@ -142,16 +149,14 @@ Update the relevant row at the end of each development day. The detailed objecti
 - [x] Worker entry point starts independently.
 - [x] Worker starts and connects to Redis.
 - [x] Typecheck, lint, format check, tests and build pass.
-- [ ] The GitHub-hosted CI workflow passes.
 
-### GitHub integration
+### Manual comparison
 
-- [ ] Invalid webhook signatures are rejected.
-- [ ] Duplicate delivery IDs do not create duplicate logical jobs.
-- [ ] Base and head SHAs are persisted.
-- [ ] Changed files are retrieved correctly.
-- [ ] Old-head analysis cannot overwrite current results.
-- [ ] PR summary comment is updated rather than duplicated.
+- [ ] Public repository URLs and revision selections are validated.
+- [ ] Base and head SHAs are resolved and persisted.
+- [ ] Exact tree comparison retrieves changed files and line ranges.
+- [ ] Repeated submissions and retries reuse one logical run.
+- [ ] Reports for different revision pairs remain separate.
 
 ### Code analysis
 
@@ -173,11 +178,10 @@ Update the relevant row at the end of each development day. The detailed objecti
 
 ### Dashboard and incremental analysis
 
-- [ ] Dashboard shows the exact analyzed head SHA.
+- [ ] Dashboard shows both exact analyzed SHAs.
 - [ ] Graph displays changed and affected symbols.
-- [ ] Snapshot identity includes repository, commit, analyzer version and config hash.
-- [ ] Incremental results match full-index results on controlled fixtures.
-- [ ] Unsafe incremental cases fall back to full indexing.
+- [ ] If snapshot reuse is added, identity includes repository, commit, analyzer version, and config hash.
+- [ ] If snapshot reuse is added, results match full indexing and unsafe cases fall back to it.
 
 ### Final quality
 
@@ -241,6 +245,7 @@ Record important blockers and decisions. Include the date, impact, decision, and
 | 2026-11-30 | The installed Node.js v22.22.1 binary reports `ERR_NO_TYPESCRIPT` when native TypeScript stripping is enabled. | Native TypeScript entry points failed in development. | The API and worker use `tsx watch` in development and Node.js for compiled JavaScript in production. Both paths passed startup checks. |
 | 2026-11-30 | The host already had listeners on PostgreSQL and Redis standard ports. | The first Compose startup failed with “address already in use.” | Compose now publishes on loopback ports 15432 and 16379. Both services reached `healthy` after the change. |
 | 2026-11-30 | Prisma CLI brought in `effect@3.20.0` through `@prisma/config`. | The npm audit flagged a high-severity advisory. | A scoped npm override selects patched `effect@3.22.1`. The final dependency graph passed `npm ls` for those packages and `npm audit` reported zero vulnerabilities. [GitHub advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw) |
+| 2026-11-30 | The owner revised ImpactLens to a locally developed application for placement. | GitHub App, webhooks, Check Runs, PR comments, and GitHub Actions CI/CD are descoped. | Preserve core analysis and local automation. Plan public repository URLs and explicit revision selection. The owner publishes source manually. |
 
 ### Day 1 session notes
 
@@ -321,7 +326,23 @@ Stop the API with Ctrl+C and stop the containers with `npm run infra:down`. The 
 - **Compose and migrations passed.** Docker Engine 29.1.3 and Compose 2.40.3 validated the config and started an isolated Compose project. PostgreSQL and Redis reached `healthy`, `SELECT 1` returned `1`, and Redis returned `PONG`. Prisma schema validation and format checks passed. The first deploy applied `20261130000000_init` on a fresh volume, the second found no pending migrations, and migration status and schema diff confirmed the database was current and matched the schema.
 - **Built-app smoke checks passed.** The API logged `database_connected`, returned HTTP 200 with `{"status":"ok"}` at `/health`, and exited 0 on SIGTERM. The worker logged `redis_connected` and `started`, then exited 0. The web home page returned HTTP 200 with ImpactLens content. The isolated processes, Compose containers, network, volumes and temporary verification directory were removed.
 - **Repository checks passed.** `git diff --check` exited 0. Git ignored local environment files and included both environment templates. A targeted scan of tracked and unignored files found no matches for AWS access key IDs, GitHub tokens or private-key headers. The existing Day 5 implementation was preserved.
-- **Remaining blocker.** The workflow exists in the uncommitted working tree. A GitHub-hosted run requires publishing the workflow, so the Day 5 and M0 checkpoints remain blocked on hosted CI.
+- **Hosted CI passed by user confirmation.** The user confirmed that the GitHub-hosted workflow passed for commit `03c0095`, closing the Day 5 and Milestone 0 acceptance checks.
+
+### Original Day 6 verification notes (historical)
+
+The following checks describe the removed GitHub App foundation. Its manual registration and webhook setup are superseded by the scope revision.
+
+- **Authentication and configuration passed.** The API accepts all three GitHub variables together and continues to start when they are all absent. It normalizes RSA PEMs and reports only field names for invalid values. The auth utility uses `@octokit/auth-app` 8.3.1 for JWT signing and `@octokit/request` 10.0.19 for the installation-token exchange. Tests verified the JWT signature and claims with an ephemeral key, the read-only permissions in the mocked request, and rejection of invalid IDs, malformed or expired responses, and upstream errors with credential-like data.
+- **Clean-copy checks passed.** Engine-strict `npm ci` installed 445 packages into an isolated copy on the SSD-backed `$TMPDIR`. Earlier attempts hit npm registry socket timeouts. The successful retry reused matching integrity-cached tarballs and allowed longer fetches. The lockfile was byte-identical before install and after build. `npm ls --all`, `npm audit` (zero vulnerabilities), Prisma generation, lint, format check, typecheck for all four workspaces, and production builds passed. Vitest 5.1.2 passed 52 tests across seven files. Prisma schema validation and format checks also passed, and Compose configuration validated with `.env.example`.
+- **Built API and repository checks passed.** The compiled API returned HTTP 200 at `/health` with no credentials and with offline test credentials, then shut down cleanly on SIGTERM. An invalid private key caused exit 1 and a startup log containing only the offending field name. `git diff --check` passed, Git ignored local environment files and PEMs while keeping both templates visible, and a targeted scan found no private-key headers or recognized token patterns in tracked or unignored files. The Smee CLI accepted the documented option names.
+- **Original manual acceptance was pending when the feature was descoped.** Verification used offline keys and mocked GitHub responses. Live GitHub authentication and webhook delivery were unverified. Implementation of the original Day 7 installation callback had not started.
+
+### Day 6 scope-revision verification
+
+- **Removal verified.** Removed the Day 6 API authentication module, App-specific environment validation and template entries, and 20 App-specific tests. Uninstalled `@octokit/auth-app` and `@octokit/request`, which removed 16 packages. The API manifest and root lockfile match the Day 5 baseline. The dependency tree and lockfile contain neither Octokit package. Deleted `.github/workflows/ci.yml`. The application scaffolds, Prisma schema and migrations, Compose file, and local test and quality tooling match the baseline.
+- **Local quality checks passed.** Engine-strict `npm ci` installed 429 packages in an isolated copy on the SSD-backed `$TMPDIR`. `npm ls --all` passed, `npm audit` reported zero vulnerabilities, and the lockfile stayed byte-identical. Prisma client generation, lint, format check, all four workspace typechecks, and production builds passed. Vitest 5.1.2 passed all 32 tests across six files. `git diff --check` passed.
+- **Infrastructure and smoke checks passed.** Compose configuration and Prisma schema validation and format checks passed. PostgreSQL and Redis reached healthy in a separate Compose project. Prisma applied `20261130000000_init` on an empty test database and reported the schema up to date. The built API connected to PostgreSQL, returned HTTP 200 with `{"status":"ok"}`, and exited cleanly. The built worker connected to Redis and exited 0. The built web home page returned HTTP 200 with ImpactLens content. The isolated containers, network, and test volumes were removed.
+- **Documentation updated.** The owner will publish source manually. The revised plan starts with a public repository URL and chosen revisions. The symbols, dependency graph, impact analysis, risk scoring, regression test recommendations, dashboard, and benchmarks remain planned. Day 7 is `NOT STARTED`.
 
 ## 7. Update rules
 

@@ -1,11 +1,11 @@
 # ImpactLens — Development Plan
 
-> Internal engineering blueprint for a placement-focused full-stack project. The goal is to demonstrate strong software engineering fundamentals through a working, measurable developer tool—not to build an enterprise-scale platform.
+> Engineering plan for a placement-focused, locally developed application with a reproducible analysis demo.
 
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
-**Primary objective:** Analyze GitHub pull requests, identify changed symbols, trace supported dependencies, recommend relevant tests, and produce an explainable risk report.
+**Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status:** Planned. Mark a task complete only after implementation, tests, and acceptance criteria pass.
+**Status:** The local foundation is implemented. The public repository workflow and core analysis are planned. [Progress tracker](PROGRESS.md)
 
 ---
 
@@ -15,18 +15,17 @@ ImpactLens should be ambitious enough to demonstrate SDE-level engineering, but 
 
 ### Core MVP
 
-- GitHub App installation and repository connection.
-- Webhook verification and duplicate-event handling.
-- Base/head commit comparison.
+- Manual entry of a public GitHub repository URL and base and head revisions.
+- Revision resolution and comparison of two immutable commit trees.
 - JavaScript/TypeScript analysis using the TypeScript Compiler API.
 - Symbol extraction and supported reference resolution.
 - Dependency graph and reverse-BFS impact analysis.
 - Basic Express/Next.js route entry-point tagging.
 - Test-file discovery and recommendations.
 - Deterministic, explainable risk score.
-- GitHub Check Run and one updated PR summary comment.
 - Next.js dashboard with an interactive dependency graph.
-- PostgreSQL, Redis, BullMQ, Docker, automated tests, and CI.
+- PostgreSQL, Redis, BullMQ, Docker Compose, and automated local tests.
+- Reproducible benchmarks and a local demo.
 
 ### After the MVP
 
@@ -36,7 +35,10 @@ ImpactLens should be ambitious enough to demonstrate SDE-level engineering, but 
 - Historical analysis and benchmark improvements.
 - Optional AI explanation assistant.
 
-### Explicitly avoid initially
+### Outside the current scope
+
+- GitHub Apps, webhooks, automated Check Runs and PR comments, and GitHub Actions CI/CD. The owner publishes source manually.
+- Private repository access and application account onboarding.
 
 - Kafka, Kubernetes, Neo4j, and microservices.
 - Supporting every programming language.
@@ -70,18 +72,13 @@ ImpactLens should be ambitious enough to demonstrate SDE-level engineering, but 
 
 ### Workflow
 
-1. A user installs the ImpactLens GitHub App on a repository.
-2. A pull request is opened or updated.
-3. GitHub sends a webhook.
-4. The API verifies the signature and deduplicates the delivery.
-5. A job is queued for the exact base and head SHAs.
-6. The worker loads or creates a compatible repository index.
-7. The analyzer parses changed files and resolves supported dependencies.
-8. The graph engine finds direct and transitive dependents.
-9. Route and test analyzers identify likely affected entry points and tests.
-10. The risk engine calculates a score and evidence breakdown.
-11. ImpactLens publishes a GitHub Check Run and updates one PR summary comment.
-12. The dashboard displays detailed impact paths and analysis history.
+1. Enter a public GitHub repository URL and select a base and head branch, tag, or full commit SHA.
+2. Validate the repository and resolve both selections to exact commit SHAs.
+3. Submit a local comparison job keyed by repository, SHA pair, analyzer version, and configuration.
+4. The worker reads the selected source trees and computes the changed files and line ranges.
+5. Parse source files, build the dependency graph, and trace direct and transitive impact.
+6. Identify affected routes and relevant tests, then calculate risk and evidence coverage.
+7. Store the results and display the comparison in the local dashboard with source links pinned to commits.
 
 ---
 
@@ -89,7 +86,7 @@ ImpactLens should be ambitious enough to demonstrate SDE-level engineering, but 
 
 ImpactLens overlaps with code-review assistants, static-analysis tools, security scanners, and pull-request workflow products.
 
-Its intended focus is not generic AI code review. It is **pull-request change impact analysis**:
+The comparison report answers specific code review questions.
 
 - What symbols changed?
 - Which components depend on them?
@@ -104,32 +101,23 @@ This is a positioning hypothesis, not a claim that competing products lack depen
 
 ## 5. Functional requirements
 
-### FR-01: GitHub App
+### FR-01 — Public repository and revision selection
 
-- Install the App on selected repositories.
-- Store installation and repository identifiers.
-- Request minimum permissions.
-- Handle installation creation, repository selection changes, and uninstall.
-- Keep installation credentials server-side.
+- Accept a canonical HTTPS `github.com/owner/repository` URL for a public repository. Normalize an optional `.git` suffix and trailing slash.
+- Require base and head selections from that repository. Accept branch names, tag names, and full commit SHAs. Require callers to qualify ambiguous branch or tag names.
+- Resolve each selection to a commit and show the pinned SHAs. Return actionable validation and retrieval errors for inaccessible repositories or missing revisions.
 
-### FR-02: Webhook processing
+### FR-02 — Local analysis submission
 
-- Verify `X-Hub-Signature-256` using the raw request body.
-- Support required pull-request actions.
-- Store and uniquely constrain GitHub delivery IDs.
-- Return promptly after durable event acceptance.
-- Enqueue analysis asynchronously.
-- Handle duplicate and out-of-order deliveries.
-- Supersede or cancel queued work when a newer head SHA arrives.
+- Use a manually submitted request to create or reuse a comparison run.
+- Deduplicate concurrent submissions of the same repository, base and head SHAs, analyzer version, and configuration hash.
+- Queue processing in BullMQ and track status, attempts, and terminal errors. Retries must preserve the submitted SHAs and avoid duplicate results.
 
-### FR-03: Revision handling
+### FR-03 — Revision handling
 
-- Record base and head SHAs.
-- Retrieve the pull-request diff and required source files.
-- Handle added, modified, deleted, and renamed files.
-- Detect binary, oversized, generated, and unsupported files.
-- Re-check the current PR head before publishing a result.
-- Mark results for older head SHAs as stale.
+- Read public Git objects in a server-managed temporary workspace. Compare the exact selected trees, including when neither revision is an ancestor of the other.
+- Record changed files and old and new line ranges. Recognize additions, modifications, deletions, and renames supported by the diff; record omissions for binary, generated, oversized, or unsupported files.
+- Use the head graph for present symbols and retain base-revision evidence for deleted symbols and files. Preserve the analyzed pair in history when a branch or tag later moves.
 
 ### FR-04: Code parsing
 
@@ -188,17 +176,15 @@ Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly
 - Report test gaps and uncertainty.
 - Do not execute repository tests inside the ImpactLens worker.
 
-### FR-10: GitHub delivery
+### FR-10 — Local comparison report
 
-- Publish a Check Run for the analyzed head SHA.
-- Create or update one summary PR comment rather than posting a new comment on every retry.
-- Include score, severity, impacted entry points, top affected symbols, test recommendations, and dashboard link.
-- Update the Check Run and comment when analysis completes.
-- Mark old reports as stale after force-pushes.
+- Publish a complete result to the local dashboard for the pinned base and head SHAs.
+- Include score, severity, evidence coverage, changed and impacted symbols, affected entry points, dependency paths, recommended tests, and unresolved-analysis warnings.
+- Link each supported finding to its source revision and location. Store reports by run ID so comparisons for different revision pairs cannot overwrite one another.
 
 ### FR-11: Dashboard
 
-- Show connected repositories and pull requests.
+- Show recent public repositories and comparison history.
 - Show analysis status.
 - Show changed and affected symbols.
 - Visualize dependency paths using React Flow.
@@ -220,8 +206,8 @@ Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly
 
 ## 6. Non-functional requirements
 
-- **Security:** least-privilege GitHub permissions, webhook verification, tenant authorization, safe source handling.
-- **Reliability:** idempotent event handling, retry-safe jobs, stale-result protection.
+- **Security:** local API access, validated public repository and revision input, and safe source handling.
+- **Reliability:** idempotent manual submissions, retry-safe jobs, and results isolated by immutable comparison identity.
 - **Performance:** bounded analysis time, memory, file count, graph size, and concurrency.
 - **Maintainability:** clear package boundaries, shared types, test fixtures, and versioned algorithms.
 - **Observability:** structured logs, request/job IDs, queue metrics, and analysis timing.
@@ -234,41 +220,32 @@ Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly
 
 ### Logical components
 
-1. **Next.js web app:** repository setup, dashboard, graph and reports.
-2. **Express API:** user endpoints, GitHub webhooks, authorization.
-3. **GitHub integration:** App installation tokens, PRs, commits, checks and comments.
-4. **Redis/BullMQ:** asynchronous analysis jobs.
-5. **Worker:** revision retrieval and analysis orchestration.
-6. **Code analyzer:** TypeScript Compiler API parsing and symbol extraction.
-7. **Symbol index:** symbol identity and reference resolution.
-8. **Graph engine:** typed dependency edges and reverse traversal.
-9. **Impact engine:** maps changed symbols to affected symbols.
-10. **Test engine:** discovers and ranks relevant tests.
-11. **Risk engine:** deterministic factors, weights, overrides and evidence.
-12. **PostgreSQL:** durable application and analysis data.
-13. **Optional AI adapter:** evidence-only explanation.
+1. **Next.js web app** for repository and revision entry, comparison history, reports, and graph visualization.
+2. **Express API** for validating submissions, pinning revisions, and serving comparison status and results.
+3. **Public repository reader** for bounded, unauthenticated Git access to the selected repository and source trees.
+4. **Redis and BullMQ** for local asynchronous jobs and bounded retries.
+5. **Worker and TypeScript Compiler API** for diffs, symbol extraction, and supported reference resolution.
+6. **Graph and impact engine** for typed edges, reverse traversal, and evidence paths.
+7. **Test and risk engines** for ranked regression recommendations, deterministic scores, and evidence coverage.
+8. **PostgreSQL and Prisma** for repository metadata, revision pairs, runs, graphs, and reports.
 
 ### Architecture diagram
 
 ```mermaid
 flowchart TD
-    A[GitHub Pull Request] --> B[Webhook API]
-    B --> C[Signature Verification]
-    C --> D[Delivery Deduplication]
-    D --> E[Redis / BullMQ]
-    E --> F[Analysis Worker]
-    F --> G[Base Snapshot + Diff]
-    G --> H[TypeScript Compiler API]
-    H --> I[Symbol Index and References]
-    I --> J[Dependency Graph]
-    J --> K[Reverse BFS Impact Analysis]
-    K --> L[Route and Test Mapping]
-    L --> M[Risk Engine]
-    M --> N[(PostgreSQL)]
-    N --> O[GitHub Check + PR Comment]
-    N --> P[Next.js Dashboard]
-    N --> Q[Optional AI Explanation]
+    A[Public repository URL and two revisions] --> B[Next.js submission form]
+    B --> C[Local Express API]
+    C --> D[Resolve and pin Git commits]
+    D --> E[Redis and BullMQ]
+    E --> F[Worker reads source trees and compares revisions]
+    F --> G[TypeScript Compiler API and symbol index]
+    G --> H[Dependency graph and reverse BFS]
+    H --> I[Route impact, tests, and risk]
+    I --> J[(PostgreSQL via Prisma)]
+    J --> K[Next.js report and graph]
 ```
+
+The existing apps are scaffolds. The API exposes a health endpoint and can check PostgreSQL at startup. The worker connects to Redis for its startup probe and exits. Preserve these entry points while adding the planned pipeline in later sessions.
 
 ---
 
@@ -355,7 +332,7 @@ Cycle detection can be added with strongly connected component algorithms if it 
 
 ## 10. Base-branch snapshot caching and incremental analysis
 
-Full repository parsing on every PR update may become expensive. Add caching after the basic parser and graph are correct.
+Full repository parsing on every comparison may become expensive. Add caching after the basic parser and graph are correct.
 
 ### Snapshot identity
 
@@ -365,13 +342,13 @@ Include the relevant project configuration hash because changes to `tsconfig`, p
 
 ### Proposed workflow
 
-1. Index the default/base branch after a commit is merged or pushed.
+1. Index the base commit on demand during a manual comparison.
 2. Persist extracted symbol metadata and dependency adjacency data as a versioned snapshot.
-3. When a PR arrives, load the exact compatible snapshot for `base_sha`.
+3. On a later manual comparison, load the exact compatible snapshot for `base_sha`.
 4. Parse changed files from the head revision.
 5. Re-resolve changed modules and their importers/dependents.
-6. Update the graph for the PR analysis.
-7. Store the analysis result against the exact head SHA.
+6. Update the graph for the manual comparison.
+7. Store the analysis result against the exact base and head SHAs.
 8. Fall back to a full index when the snapshot is missing or invalid.
 
 ### Important fallback conditions
@@ -501,157 +478,80 @@ The weights and thresholds must be evaluated against labelled examples before be
 
 ### Later improvement
 
-Ingest coverage artifacts produced by the repository's own CI. Use coverage mappings to link tests to source files or symbols when the report format supports it.
+Accept a supported coverage artifact supplied by the developer. Use its coverage mappings to link tests to source files or symbols.
 
 ### Safety rule
 
-ImpactLens workers do not execute repository tests or package scripts. Test execution remains the responsibility of the repository owner's existing CI workflow. ImpactLens recommends tests and can publish findings through GitHub Checks.
+ImpactLens workers do not execute repository tests or package scripts. The developer can run recommended tests in their own environment.
 
 ---
 
-## 14. GitHub PR delivery surface
+## 14. Local comparison report
 
-A useful analysis should be visible where developers review code.
-
-### MVP output
-
-Publish a GitHub Check Run and maintain one summary comment per pull request.
-
-The summary should include:
-
-- Analyzed head SHA.
-- Risk label and score.
-- Evidence coverage.
-- Top affected public entry points.
-- Top affected symbols and dependency paths.
-- Recommended tests.
-- Unresolved-analysis warnings.
-- Link to the ImpactLens dashboard.
-
-### Permissions
-
-Request only the permissions needed for the chosen features. Read access is needed for repository/PR content. Check write access is needed to publish Check Runs. Pull-request write access is needed only if ImpactLens posts or updates comments.
-
-### Idempotency
-
-Use a stable comment marker to find and update the existing summary comment. Repeated webhooks or retries must not create comment spam.
-
----
+For each run, show the public repository, pinned base and head SHAs, changed files and symbols, affected entry points, direct and transitive impact paths, score and evidence coverage, and regression test recommendations. Show skipped files and unresolved edges alongside the findings. Source links point to the exact commit for the evidence, including the base revision for deleted code. A new comparison creates a separate history entry when its resolved SHA pair changes.
 
 ## 15. Database design
 
 ### Initial tables
 
-| Table | Purpose |
+The existing Prisma migration defines `users`, `organizations`, and `organization_members`. Preserve the migration and those tables. The local comparison workflow requires no account or organization setup.
+
+| Planned table | Purpose |
 |---|---|
-| `users` | User accounts |
-| `organizations` | Tenant boundary |
-| `organization_members` | Membership and roles |
-| `github_installations` | GitHub App installations |
-| `repositories` | Connected repositories |
-| `webhook_deliveries` | Unique delivery IDs and processing status |
-| `pull_requests` | PR metadata |
-| `commits` | Base/head SHA records |
-| `analysis_jobs` | Job lifecycle |
-| `analysis_runs` | Revision pair and analyzer/config version |
+| `repositories` | Canonical public repository URLs |
+| `commits` | Commit SHAs associated with each repository |
+| `analysis_jobs` | Local job lifecycle and attempts |
+| `analysis_runs` | Pinned revision pair and analyzer/config identity |
 | `source_symbols` | Symbol metadata and source locations |
 | `dependency_edges` | Typed relationships and provenance |
-| `graph_snapshots` | Snapshot key, location, hash, and version |
-| `changed_symbols` | Symbols changed by an analysis |
-| `impact_results` | Affected symbols, path and confidence |
-| `risk_assessments` | Model version, factors, score and coverage |
-| `test_recommendations` | Candidate tests, rank and evidence |
-| `ai_reports` | Optional generated explanations |
-| `audit_logs` | Security-sensitive actions |
+| `changed_symbols` | Symbols changed by a comparison |
+| `impact_results` | Affected symbols, paths, and confidence |
+| `risk_assessments` | Model version, factors, score, and evidence coverage |
+| `test_recommendations` | Test candidates, rank, and evidence |
+| `graph_snapshots` | Optional revision snapshot metadata |
+| `ai_reports` | Optional evidence-based explanations |
 
-### Important constraints and indexes
-
-- Unique webhook delivery ID.
-- Unique repository + PR + base SHA + head SHA + analyzer version + config hash for an analysis identity.
-- Foreign keys across organization, repository, and analysis records.
-- Index repository/revision, PR, job status, symbol key, and edge source/target.
-- Enforce organization scoping in every repository and analysis query.
-- Define cleanup for obsolete snapshots and analysis artifacts.
-
-Use Prisma migrations. Keep the schema small enough to understand and explain.
-
----
+Use a unique key for repository, base SHA, head SHA, analyzer version, and configuration hash. Keep results associated with their run and repository revision. Index the job status, revision, symbol key, and edge endpoints. Define cleanup for obsolete snapshots and temporary source artifacts. Add these tables through later Prisma migrations.
 
 ## 16. API design
 
-Initial proposed endpoints:
+The implemented `GET /health` is the scaffold's health check. Proposed analysis endpoints follow.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `POST` | `/api/v1/webhooks/github` | Receive GitHub webhooks |
-| `GET` | `/api/v1/repositories` | List authorized repositories |
-| `POST` | `/api/v1/repositories` | Register/select a repository |
-| `GET` | `/api/v1/repositories/:id/pull-requests` | List pull requests |
-| `GET` | `/api/v1/pull-requests/:id/analysis` | Get latest analysis |
-| `POST` | `/api/v1/pull-requests/:id/analyze` | Request a re-analysis |
-| `GET` | `/api/v1/analyses/:id` | Get analysis status and result |
-| `GET` | `/api/v1/analyses/:id/graph` | Get dependency graph |
-| `GET` | `/api/v1/analyses/:id/impact` | Get affected symbols |
-| `GET` | `/api/v1/analyses/:id/tests` | Get test recommendations |
-| `GET` | `/api/v1/analyses/:id/risk` | Get risk breakdown |
+| `POST` | `/api/v1/analyses` | Accept repository URL, base, and head and return the run ID and pinned SHAs |
+| `GET` | `/api/v1/analyses` | List local comparison history, optionally filtered by repository |
+| `GET` | `/api/v1/analyses/:id` | Get status and results for a pinned comparison |
+| `GET` | `/api/v1/analyses/:id/graph` | Get dependency graph and evidence paths |
 
-Finalize request/response schemas with Zod and document them in OpenAPI.
-
----
+Finalize request and response schemas with Zod. Keep status and errors useful for invalid revisions, unavailable public repositories, and bounded worker failures.
 
 ## 17. Security design
 
-- GitHub App with minimum permissions.
-- Verify webhook signatures using raw request body.
-- Store installation tokens server-side.
-- Enforce organization/repository authorization.
-- Treat source code, comments, and configuration as untrusted data.
-- Never execute repository scripts or install dependencies in analysis workers.
-- Use file path normalization and traversal protection.
-- Set file count, file size, CPU, memory, and time limits.
-- Prevent secrets from appearing in logs.
-- Do not expose source code to an AI provider without an explicit product decision and user disclosure.
-- Keep analysis artifacts scoped to the repository's authorized organization.
-- Handle app uninstall and repository access revocation.
-
----
+- Keep the planned API on the loopback interface. Use local service credentials from ignored environment files.
+- Restrict input to public GitHub repository HTTPS URLs. Reject URL credentials, unexpected hosts and ports, and redirects outside the allowed host.
+- Use read-only Git object access through an isolated temporary workspace. Disable interactive credential prompts and keep repository-controlled scripts, hooks, filters, and submodules out of the execution path.
+- Validate revisions and pass arguments without shell expansion. Treat repository source and configuration as data.
+- Prevent path escapes and bound download size, file count, file size, CPU, memory, and time.
+- Keep raw source and credentials out of logs. Clean up temporary source artifacts after success or failure.
+- Supply optional external AI services with selected analysis evidence only after an explicit product decision.
 
 ## 18. Revised implementation roadmap
 
-### Phase 0 — Project setup
+### Phase 0 — Local project setup
 
-Tasks:
-- [ ] Create monorepo/workspace.
-- [ ] Configure TypeScript, linting, formatting, and shared types.
-- [ ] Create Next.js app, Express API, and worker app.
-- [ ] Configure PostgreSQL, Prisma, Redis, and BullMQ.
-- [ ] Add Docker Compose for local services.
-- [ ] Add CI for lint, type-check, and tests.
-- [ ] Add `.env.example` with verified variable names.
+The existing foundation includes the npm workspaces, strict TypeScript, shared types, Next.js, Express, and worker scaffolds. Docker Compose runs PostgreSQL and Redis locally. Prisma migrations, BullMQ configuration, environment examples, and local lint, formatting, typecheck, test, and build commands are in place. [Verification history](PROGRESS.md)
 
-Acceptance:
-- A clean checkout can install and start local dependencies.
-- CI runs successfully.
-- No secrets are committed.
+### Phase 1 — Manual public repository comparison
 
-### Phase 1 — GitHub App, webhooks, and diff retrieval
+- Validate public repository URLs and revision selections.
+- Resolve immutable commit SHAs and retrieve source trees and diffs.
+- Store comparison identities and enqueue one logical job per identity.
+- Verify input errors, repeated submissions, retries, and isolation between different SHA pairs.
 
-Tasks:
-- [ ] Create development GitHub App.
-- [ ] Implement installation callback.
-- [ ] Store installation/repository metadata.
-- [ ] Verify webhook signatures.
-- [ ] Deduplicate delivery IDs.
-- [ ] Persist PR/base/head metadata.
-- [ ] Retrieve changed files and diff.
-- [ ] Enqueue analysis jobs.
-- [ ] Add head-SHA superseding logic.
-- [ ] Cancel or mark stale jobs when a newer head arrives.
+**Acceptance**
 
-Acceptance:
-- Opening/updating a test PR creates one logical job.
-- Replayed webhook deliveries do not create duplicate work.
-- Older head-SHA jobs cannot overwrite newer results.
+A manual submission for a known public comparison pins the correct SHAs, identifies the expected changed files, and creates one logical local job.
 
 ### Phase 2 — TypeScript Compiler API parser and symbol index
 
@@ -671,7 +571,7 @@ Acceptance:
 - Unresolved/dynamic references are reported.
 - Parser performance and memory are measured, not guessed.
 
-### Phase 3 — Dependency graph, impact analysis, and GitHub PR feedback
+### Phase 3 — Dependency graph and impact analysis
 
 Tasks:
 - [ ] Store symbols and typed edges in PostgreSQL.
@@ -681,15 +581,12 @@ Tasks:
 - [ ] Preserve evidence paths.
 - [ ] Add cycle-safe traversal.
 - [ ] Add basic Express and Next.js route entry-point tagging.
-- [ ] Publish GitHub Check Runs.
-- [ ] Create/update one sticky PR summary comment.
-- [ ] Ensure summary results match the current head SHA.
+- [ ] Persist impact results and evidence with the exact revision pair.
 
 Acceptance:
 - Known fixture changes identify expected dependents.
 - Every impact result includes an evidence path or uncertainty status.
-- PR feedback updates rather than duplicating comments.
-- Stale analysis cannot replace current results.
+- Reports for different revision pairs remain separate after repeated runs and retries.
 
 ### Phase 4 — Risk engine and test mapping
 
@@ -713,55 +610,45 @@ Acceptance:
 - Uncertain relationships do not trigger confirmed severity overrides.
 - Test recommendations show why they were selected.
 
-### Phase 5 — Dashboard and incremental base-branch indexing
+### Phase 5 — Local dashboard and optional snapshot optimization
 
 Tasks:
-- [ ] Build repository and PR overview.
+- [ ] Build the public repository submission form and comparison overview.
 - [ ] Build changed/affected symbol lists.
 - [ ] Add React Flow dependency graph.
 - [ ] Add risk breakdown and evidence coverage.
 - [ ] Add test recommendations.
-- [ ] Store base-branch snapshots keyed by repo, commit SHA, analyzer version, and config hash.
-- [ ] Reuse compatible base snapshots for PR analysis.
-- [ ] Re-parse changed files and re-resolve affected importers.
-- [ ] Add conservative full-index fallback conditions.
-- [ ] Benchmark relational graph storage against compressed adjacency snapshots.
+- [ ] Measure the full-index baseline.
+- [ ] If measurements justify snapshot reuse, key it by repository, base SHA, analyzer version, and configuration hash. Re-parse changed files and affected importers, test full-index fallback, and benchmark parity and performance.
 
 Acceptance:
-- Dashboard displays the exact analyzed head SHA.
-- Snapshot reuse does not produce stale or incomplete relationships.
-- Full re-index fallback works.
-- Snapshot optimization is retained only if benchmarks justify it.
+- Dashboard displays the exact analyzed base and head SHAs.
+- Local submission and report inspection work end to end. If snapshotting is implemented, parity and full-index fallback pass before enabling it.
 
-### Phase 6 — Optional AI explanation and final evaluation
+### Phase 6 — Final evaluation
 
-Tasks:
-- [ ] Define evidence-only AI input schema.
-- [ ] Add provider abstraction.
-- [ ] Generate impact explanations.
-- [ ] Suggest additional tests.
-- [ ] Validate structured output and evidence references.
-- [ ] Track AI cost and latency.
-- [ ] Ensure AI cannot alter graph or risk score.
+**Tasks**
+
 - [ ] Complete benchmark suite.
-- [ ] Test on multiple permitted repositories.
+- [ ] Test on labelled fixtures and public repositories.
 - [ ] Document limitations and supported patterns.
 - [ ] Prepare a working technical demo.
 
-Acceptance:
-- Core analysis works with AI disabled.
-- AI explanations refer only to supplied evidence.
+**Acceptance**
+
 - Benchmark results are reproducible.
 - Resume claims are supported by saved results.
+
+Optional AI exploration can follow the demo. Require evidence-only input, validated output and references, and measured cost and latency. Keep graph construction and scoring deterministic.
 
 ---
 
 ## 19. Incremental indexing details
 
-The base-branch snapshot should be created after a default-branch commit is indexed. On a pull request:
+If benchmarks justify snapshot reuse, create a base snapshot on demand when a manually selected base revision is indexed. A subsequent comparison follows these steps.
 
 1. Load the snapshot matching exact `base_sha`, analyzer version, and config hash.
-2. Identify changed files from the PR diff.
+2. Identify changed files from the exact tree diff.
 3. Re-parse changed files from the head revision.
 4. Identify modules whose exports or public symbols changed.
 5. Find and re-resolve relevant importers and dependents.
@@ -820,32 +707,21 @@ Start with A + B. Add C only if measured improvements justify the added complexi
 
 ### Integration tests
 
-- GitHub webhook verification.
-- Duplicate delivery.
-- Job retry.
-- Stale head SHA.
-- PostgreSQL persistence.
-- Redis/BullMQ failure behavior.
-- GitHub Check Run and comment update.
+- Public URL validation, branch and tag resolution, and exact commit comparison.
+- Idempotent submissions, job retries, and isolation between SHA pairs.
+- PostgreSQL persistence and Redis/BullMQ error behavior.
 
 ### End-to-end tests
 
-- Install app on a test repository.
-- Open a pull request with a known change.
-- Verify analysis job.
-- Verify impacted symbol list.
-- Verify Check Run and PR summary.
-- Open dashboard and inspect dependency paths.
+- Submit a known public repository and two revisions through the local app.
+- Check the pinned SHAs, job completion, affected symbols, dependency paths, risk factors, and test recommendations.
+- Verify that a second revision pair produces a separate report.
 
 ### Security tests
 
-- Invalid webhook signature.
-- Cross-organization access.
-- Path traversal input.
-- Oversized file and repository limits.
-- Malicious source comments/configuration.
-- Token leakage in logs.
-- App uninstall/revoked repository access.
+- Reject malformed URLs, disallowed hosts, unsafe revision input, and path escapes.
+- Enforce bounded retrieval and analysis and clean up temporary files after failures.
+- Check that untrusted source, configuration, and scripts cannot trigger code execution or leak local credentials.
 
 ### Benchmark fixtures
 
@@ -879,29 +755,16 @@ Do not put target numbers on a resume as if achieved. Save benchmark scripts and
 | Graph traversal latency | Time by node/edge count |
 | Snapshot reuse | Cache hit rate and avoided parsing work |
 | Test recommendation quality | Relevant tests found and missed |
-| Job reliability | Success, retry, stale-job and failure counts |
+| Job reliability | Success, retry, deduplication and failure counts |
 | Repository capacity | Number of files/symbols and language mix |
 
 Strong resume claims should describe what was built and include measured values only after repeatable testing.
 
 ---
 
-## 23. Deployment scope
+## 23. Local run and publishing scope
 
-For a placement project, use a simple deployment:
-
-- One Next.js web application.
-- One Express API.
-- One background worker.
-- PostgreSQL.
-- Redis.
-- Docker Compose for local development.
-- GitHub Actions for CI.
-- A straightforward cloud deployment if needed for the demo.
-
-Do not introduce Kubernetes, Kafka, multiple databases, or a microservice fleet unless a real requirement and benchmark justify them.
-
----
+Run Next.js, Express, and the worker locally alongside Docker Compose for PostgreSQL and Redis. Use the checked-in npm scripts for verification before the owner publishes updated source manually. Run the placement demo with a documented public repository and pinned revisions.
 
 ## 24. Main risks and mitigations
 
@@ -910,8 +773,8 @@ Do not introduce Kubernetes, Kafka, multiple databases, or a microservice fleet 
 | Static analysis misses dynamic dependencies | Explicit unresolved states and documented limits |
 | False-positive impact paths | Edge provenance, confidence and path display |
 | TypeScript Program cold-start | Benchmark early; cache extracted index; limit project scope |
-| Stale PR jobs | Head-SHA validation and superseding logic |
-| Duplicate webhook events | Unique delivery ID and idempotent jobs |
+| Moving branches or tags | Pin SHA pairs at submission and keep reports scoped to runs |
+| Duplicate local submissions | Unique comparison identity and retry-safe writes |
 | Incremental graph becomes incomplete | Conservative importer invalidation and full-index fallback |
 | Graph storage becomes expensive | Benchmark relational and snapshot approaches |
 | Risk score hides severe changes | Dynamic normalization and confirmed severity floors |
@@ -925,12 +788,12 @@ Do not introduce Kubernetes, Kafka, multiple databases, or a microservice fleet 
 
 A milestone is complete only when:
 
-- Implementation is merged.
+- Implementation is reviewed and runs from a clean local setup.
 - Acceptance criteria pass.
 - Unit and integration tests exist.
 - Relevant edge and failure cases are covered.
 - Analysis results are tied to exact commit SHAs and analyzer version.
-- Authorization is tested.
+- Input validation and safe source handling are tested as applicable.
 - Logs and metrics support debugging.
 - Documentation matches actual behavior.
 - No unmeasured performance claim is presented as fact.
@@ -941,10 +804,10 @@ A milestone is complete only when:
 
 Be ready to explain:
 
-1. Why use a GitHub App rather than a personal access token?
-2. How is webhook authenticity verified?
-3. How are duplicate webhook deliveries handled?
-4. How do base SHA and head SHA prevent stale reports?
+1. How are public repository inputs and revision selections validated?
+2. How does the worker read source safely?
+3. How do repeated submissions and retries reuse one logical run?
+4. How do pinned SHAs make reports reproducible?
 5. What is an AST?
 6. Why use the TypeScript Compiler API instead of two parsers?
 7. What is a TypeScript `Program`, and why can it be expensive?
@@ -959,22 +822,22 @@ Be ready to explain:
 16. Why are severity overrides needed?
 17. How do you evaluate test recommendations?
 18. Why does the worker never run repository scripts?
-19. How do GitHub Check Runs and sticky comments work?
+19. How does a dashboard finding link back to its exact source revision?
 20. What are the limitations of static analysis?
 
 ---
 
 ## 27. Final project direction
 
-The strongest version of ImpactLens is not an AI code reviewer with a risk badge. It is a small, well-engineered static-analysis platform that can demonstrate:
+The placement demo should show a working static analysis pipeline and the evidence behind its results.
 
-- GitHub integration and webhook reliability.
+- Manual public repository comparison with pinned revisions.
 - Compiler/API-based source analysis.
 - Symbol extraction and dependency resolution.
-- Graph algorithms and incremental indexing.
+- Graph algorithms and benchmarked indexing performance.
 - Explainable risk calculations.
 - Evidence-based test recommendations.
-- Practical CI feedback.
+- A local report with navigable source evidence.
 - Measured accuracy and performance.
 
 Build the deterministic core first. Add snapshot optimization only after measuring the baseline. Add AI last, as an optional explanation feature.
@@ -983,460 +846,65 @@ Build the deterministic core first. Add snapshot optimization only after measuri
 
 ---
 
-## 28. 30-day day-by-day development schedule
-
-## Working assumptions
-
-- **Time:** Around 3–4 focused hours per day.
-- **Approach:** One daily objective, one fresh Codex session per day, and a working checkpoint before moving on.
-- **Scope:** JavaScript/TypeScript MVP; no Kubernetes, Kafka, Neo4j, microservice fleet, or repository-code execution.
-- **Tracking:** Update `PROGRESS.md` at the end of every day.
-- **Rule:** A day is complete only when its acceptance check passes. If a day overruns, move the remaining work forward instead of pretending it is done.
-
-Thirty days is an ambitious schedule. GitHub App setup, TypeScript semantic analysis, and incremental indexing can take longer than expected. Prefer a correct, demonstrable MVP over rushing to meet the calendar.
-
----
-
-### Week 1 — Foundation and GitHub integration
-
-#### Day 1 — Inspect and scaffold the repository
-
-**Tasks**
-- Inspect Node.js, npm, Git, Docker and the local development environment.
-- Create the npm-workspaces monorepo.
-- Create `apps/web`, `apps/api`, `apps/worker`, and `packages/shared`.
-- Add a root README/PLAN/PROGRESS workflow without overwriting the project documents.
-
-**Done when**
-- Workspace structure exists.
-- Root package manager commands work.
-- Git repository is initialized.
-- No application feature has been prematurely implemented.
-
-#### Day 2 — TypeScript and code-quality tooling
-
-**Tasks**
-- Configure strict TypeScript.
-- Add ESLint and Prettier.
-- Add shared TypeScript configuration.
-- Add root scripts for lint, format, typecheck, test and build.
-- Add a basic shared type and import it from an app.
-
-**Done when**
-- Typecheck, lint and formatting checks pass on the starter repository.
-
-#### Day 3 — Application skeletons
-
-**Tasks**
-- Create the Next.js web app.
-- Create the Express API.
-- Create the Node.js worker entry point.
-- Add a basic API health endpoint.
-- Add structured logging and consistent error handling at a basic level.
-
-**Done when**
-- Web, API and worker each start locally.
-- API health endpoint returns a successful response.
-
-#### Day 4 — Database and queue infrastructure
-
-**Tasks**
-- Add PostgreSQL and Redis to Docker Compose.
-- Add Prisma and an initial database connection.
-- Add BullMQ queue configuration.
-- Add environment validation.
-- Create `.env.example` with variable names and safe placeholders.
-
-**Done when**
-- PostgreSQL and Redis start.
-- API can connect to PostgreSQL.
-- Worker can connect to Redis.
-- No secrets are committed.
-
-#### Day 5 — Tests and continuous integration
-
-**Tasks**
-- Configure Vitest.
-- Add a small unit test for shared utilities.
-- Add API test setup.
-- Add GitHub Actions for install, lint, format check, typecheck, test and build.
-- Verify the full Milestone 0 acceptance checklist.
-- Update `PROGRESS.md`.
-
-**Checkpoint**
-- A clean checkout can install and run the foundation.
-- All required CI checks pass.
-
----
-
-### Week 2 — GitHub App and pull-request events
-
-#### Day 6 — GitHub App setup
-
-**Tasks**
-- Create a development GitHub App.
-- Configure callback and webhook URLs.
-- Select minimum required repository permissions.
-- Store App ID, private key and webhook secret in local environment variables.
-- Document how to run webhook testing locally.
-
-**Done when**
-- The development App is configured.
-- Credentials remain outside source control.
-
-#### Day 7 — Installation and repository connection
-
-**Tasks**
-- Implement the GitHub App installation callback.
-- Exchange the installation context for server-side credentials.
-- Persist installation and repository metadata.
-- Add repository listing/selection API.
-- Enforce the current user's access to connected repositories.
-
-**Done when**
-- A test repository can be connected and listed through the application.
-
-#### Day 8 — Secure webhook receiver
-
-**Tasks**
-- Implement the GitHub webhook endpoint.
-- Verify `X-Hub-Signature-256` using the raw request body.
-- Accept only required pull-request events/actions.
-- Persist delivery IDs with a uniqueness constraint.
-- Return appropriate responses for invalid and duplicate deliveries.
-
-**Done when**
-- Invalid signatures are rejected.
-- Replayed delivery IDs are not processed twice.
-
-#### Day 9 — Pull-request metadata and diff retrieval
-
-**Tasks**
-- Retrieve PR number, base SHA and head SHA.
-- Retrieve changed file metadata and patches.
-- Handle added, modified, deleted and renamed files.
-- Record unsupported, binary and oversized files.
-- Store the analysis request identity.
-
-**Done when**
-- A test PR produces a correct list of changed files and exact commit SHAs.
-
-#### Day 10 — Background analysis jobs
-
-**Tasks**
-- Enqueue one job per repository/PR/base/head identity.
-- Add retry handling and job status.
-- Handle duplicate jobs idempotently.
-- Supersede old jobs when the PR head changes.
-- Add worker logging with job and repository identifiers.
-
-**Checkpoint**
-- Opening/updating a test PR creates one logical job.
-- Duplicate events do not duplicate logical analysis.
-- Old-head results cannot replace current-head results.
-
----
-
-### Week 3 — TypeScript parsing and symbol extraction
-
-#### Day 11 — TypeScript Compiler API integration
-
-**Tasks**
-- Integrate the TypeScript Compiler API.
-- Support TypeScript and JavaScript through project configuration and `allowJs`.
-- Load repository source files without executing scripts.
-- Build a compiler `Program` for a controlled fixture repository.
-- Record parser errors and unsupported files.
-
-**Done when**
-- A fixture project can be parsed and its source files enumerated.
-
-#### Day 12 — Symbol extraction
-
-**Tasks**
-- Extract functions, methods, classes and interfaces.
-- Extract imports and exports.
-- Record source spans, file path, symbol kind and enclosing scope.
-- Design revision-specific symbol IDs.
-- Handle same-name symbols in different files/scopes.
-
-**Done when**
-- Parser fixtures produce expected symbol records and stable identities within the same analyzer version.
-
-#### Day 13 — Reference and dependency resolution
-
-**Tasks**
-- Resolve supported imports and exports.
-- Resolve supported function and method references.
-- Record edge type and source location.
-- Mark dynamic/unresolved references explicitly.
-- Avoid inventing edges for ambiguous references.
-
-**Done when**
-- Known fixture relationships resolve correctly.
-- Unresolved cases are visible in the output.
-
-#### Day 14 — Parser fixture coverage and baseline
-
-**Tasks**
-- Add fixtures for re-exports, inheritance, interfaces, aliases and circular imports.
-- Add fixtures for dynamic imports and unsupported patterns.
-- Add unit tests for source-location mapping.
-- Measure compiler cold-start time and peak memory on at least two fixture sizes.
-
-**Done when**
-- Parser tests pass.
-- Initial parser performance results are recorded in the repository.
-
-#### Day 15 — Parser milestone review
-
-**Tasks**
-- Review parser package boundaries and symbol identity.
-- Fix correctness issues.
-- Run typecheck, lint, tests and build.
-- Document supported constructs and limitations.
-- Update `PROGRESS.md`.
-
-**Checkpoint**
-- The parser produces useful, test-backed symbol and relationship data for the supported JS/TS subset.
-
----
-
-### Week 4 — Dependency graph and GitHub feedback
-
-#### Day 16 — Dependency graph storage
-
-**Tasks**
-- Add symbol and dependency-edge database models.
-- Store typed edges and provenance.
-- Add indexes for repository/revision and edge lookups.
-- Load graph records into in-memory adjacency maps in the worker.
-- Keep data scoped to the exact revision and analyzer version.
-
-**Done when**
-- A fixture repository can be represented as a directed graph.
-
-#### Day 17 — Reverse BFS impact analysis
-
-**Tasks**
-- Implement reverse breadth-first traversal from changed symbols.
-- Identify direct and transitive dependents.
-- Add visited-set cycle handling.
-- Add maximum depth and node/edge budgets.
-- Reconstruct evidence paths for each impacted symbol.
-
-**Done when**
-- Graph fixtures return expected direct/transitive impacts.
-- Cycles terminate safely.
-- Each result includes an evidence path or an uncertainty reason.
-
-#### Day 18 — Route and entry-point tagging
-
-**Tasks**
-- Add a small explicit rule set for Express routes and routers.
-- Add basic Next.js `app/**/route.ts` and `pages/api/**` detection.
-- Tag recognized route handlers as public entry points.
-- Trace changed symbols to supported entry points.
-- Add positive and negative fixtures.
-
-**Done when**
-- Supported route patterns are detected.
-- Unsupported patterns are not reported as confirmed routes.
-
-#### Day 19 — GitHub Check Run and PR summary
-
-**Tasks**
-- Add minimum GitHub permissions for Check Runs.
-- Publish a Check Run for the analyzed head SHA.
-- Create a PR summary comment with a stable marker.
-- Update the existing comment on retries/re-analysis.
-- Include a link to detailed analysis.
-- Show unresolved-analysis warnings.
-
-**Done when**
-- A test PR displays a Check Run and one maintained summary comment.
-- Repeated events do not create comment spam.
-
-#### Day 20 — Impact milestone review
-
-**Tasks**
-- Test stale head SHA behavior.
-- Test duplicate webhooks and retries.
-- Review impact path accuracy.
-- Fix graph traversal issues.
-- Run all checks and update `PROGRESS.md`.
-
-**Checkpoint**
-- A code change in a test PR produces a traceable impact report in GitHub.
-
----
-
-### Week 5 — Risk scoring, test recommendations and dashboard
-
-#### Day 21 — Deterministic risk factors
-
-**Tasks**
-- Implement change complexity.
-- Implement dependency impact.
-- Implement test evidence gap.
-- Implement supported API/schema contract signals.
-- Keep historical failure signal unavailable until reliable data exists.
-- Store raw factor values and normalized scores.
-
-**Done when**
-- Risk factors are deterministic and independently testable.
-
-#### Day 22 — Missing-data normalization and severity rules
-
-**Tasks**
-- Implement dynamic weight re-normalization.
-- Calculate evidence coverage separately.
-- Show “Insufficient evidence” when no factors are available.
-- Add confirmed severity floors for supported breaking changes.
-- Test every missing-factor and override case.
-
-**Done when**
-- Missing data cannot silently reduce risk.
-- Uncertain evidence cannot trigger confirmed severity overrides.
-- Same inputs/model version produce the same result.
-
-#### Day 23 — Test discovery and ranking
-
-**Tasks**
-- Discover common `*.test.*` and `*.spec.*` files.
-- Identify tests importing or referencing changed/affected symbols.
-- Rank direct references above indirect candidates.
-- Store recommendation evidence.
-- Report when no reliable test relationship is found.
-
-**Done when**
-- Fixture PRs produce explainable test recommendations.
-- Recommendations are not described as tests that were executed.
-
-#### Day 24 — Dashboard foundation
-
-**Tasks**
-- Build repository list and repository overview.
-- Build pull-request list and analysis status.
-- Add analysis details page.
-- Show changed and affected symbols.
-- Show risk score and factor breakdown.
-- Add loading, empty, error and stale-result states.
-
-**Done when**
-- A developer can navigate from a connected repository to a PR analysis report.
-
-#### Day 25 — Interactive graph and dashboard checkpoint
-
-**Tasks**
-- Integrate React Flow.
-- Display changed symbols and impacted symbols.
-- Display direct/transitive paths.
-- Add node details and source links.
-- Add test recommendations and evidence coverage.
-- Verify dashboard data matches the analyzed head SHA.
-- Update `PROGRESS.md`.
-
-**Checkpoint**
-- The end-to-end MVP can connect a repository, analyze a PR, publish GitHub feedback and display results in the dashboard.
-
----
-
-## Final 5 days — Incremental indexing, validation and demo
-
-#### Day 26 — Base-branch snapshot design
-
-**Tasks**
-- Define snapshot identity using repository ID, commit SHA, analyzer version and config hash.
-- Persist extracted symbol metadata and graph snapshot metadata.
-- Load a compatible snapshot for a PR base SHA.
-- Measure snapshot creation and loading cost.
-- Do not attempt to serialize a live TypeScript `Program`.
-
-**Done when**
-- A compatible base snapshot can be created, stored and loaded.
-
-#### Day 27 — Incremental update and safe fallback
-
-**Tasks**
-- Re-parse changed files from the PR head.
-- Identify affected importers/dependents for re-resolution.
-- Invalidate snapshots when analyzer/configuration changes.
-- Add full-index fallback for missing, corrupt or unsafe snapshots.
-- Test changes to exports and module configuration.
-
-**Done when**
-- Incremental results match a full-index result on the controlled fixture suite.
-- Unsafe incremental cases fall back to full indexing.
-
-#### Day 28 — Benchmark graph storage and analysis
-
-**Tasks**
-- Compare PostgreSQL relational graph loading with in-memory adjacency maps.
-- Prototype compressed adjacency snapshots only if useful.
-- Measure index build, load time, traversal latency and peak memory.
-- Record fixture sizes and hardware.
-- Keep the simplest approach unless an alternative provides measured benefit.
-
-**Done when**
-- A benchmark report exists.
-- No unverified performance target is claimed.
-
-#### Day 29 — Security and end-to-end validation
-
-**Tasks**
-- Test invalid webhook signatures.
-- Test duplicate deliveries and stale jobs.
-- Test repository/organization authorization.
-- Test path traversal and oversized-file handling.
-- Verify analysis workers never execute repository scripts.
-- Run integration and end-to-end tests.
-- Fix high-priority defects.
-
-**Done when**
-- Security and core workflow checks pass.
-- Known limitations are documented.
-
-#### Day 30 — Final review, demo and resume evidence
-
-**Tasks**
-- Run a clean setup from the README.
-- Run lint, format check, typecheck, tests and production build.
-- Demonstrate connecting a GitHub repository.
-- Demonstrate a PR change and its dependency impact path.
-- Demonstrate risk explanation and test recommendations.
-- Capture genuine screenshots.
-- Record benchmark methodology and actual results.
-- Update README, PLAN and `PROGRESS.md`.
-- Prepare a short architecture/interview explanation.
-
-**Done when**
-- The project can be demonstrated from a clean environment.
-- Resume metrics are backed by reproducible results.
-- Incomplete features are clearly labelled.
-
----
+## 28. 30-day development schedule
+
+Days 1–5 retain the completed foundation. Day 6 records the scope revision. Days 7–30 are planned. Each day has a local verification checkpoint.
+
+| Day | Focus | Deliverable and acceptance check |
+|---:|---|---|
+| 1 | Monorepo and toolchain | Four npm workspaces install from a clean checkout. |
+| 2 | TypeScript and code quality | Strict TypeScript, shared types, ESLint, and Prettier pass locally. |
+| 3 | Application scaffolds | Web, API, and worker start, and the API health endpoint responds. |
+| 4 | PostgreSQL, Redis, and Prisma | Compose services reach healthy, migration applies, and the API and worker connect. |
+| 5 | Automated local testing | Vitest, the quality checks, and production builds pass from a clean install. |
+| 6 | Scope revision | Remove GitHub automation and App authentication, update the plans, and rerun local checks. |
+| 7 | Public repository and revision input | Define the comparison contract and validate public GitHub URLs and branch, tag, or SHA inputs with fixtures. |
+| 8 | Public Git retrieval and revision pinning | Resolve known branches, tags, and commits to expected SHAs. Bound retrieval and cover missing revisions and cleanup. |
+| 9 | Exact revision diff | Produce expected changes and old and new line ranges for additions, edits, deletions, and renames. Record skipped files. |
+| 10 | Local analysis jobs | Persist comparison identities and enqueue via BullMQ. Duplicate submissions reuse one logical run, and retries keep the pinned SHAs. |
+| 11 | TypeScript Compiler API | Build a Program for fixture JS/TS trees and enumerate supported inputs with diagnostics. |
+| 12 | Symbol extraction | Capture declaration kinds, stable symbol keys, revision identity, and source ranges. |
+| 13 | Dependency resolution | Resolve supported imports, exports, calls, and references. Mark unsupported or dynamic cases. |
+| 14 | Parser fixtures and baseline | Verify expected symbols and edges, then measure cold-start time and memory on fixture sizes. |
+| 15 | Parser checkpoint | Run local checks and document supported constructs with fixture evidence. |
+| 16 | Dependency graph persistence | Store revision-scoped nodes, typed edges, and provenance, then load worker adjacency maps. |
+| 17 | Change mapping and reverse BFS | Map changed lines to symbols and recover bounded direct and transitive impact paths. Cover cycles and deleted code. |
+| 18 | Route and entry-point tagging | Verify supported Express and Next.js patterns on positive and negative fixtures. |
+| 19 | Persist and serve impact reports | Return changed symbols, impacted symbols, evidence paths, and uncertainty by pinned run ID. |
+| 20 | Impact checkpoint | Run a manual fixture comparison through job, parser, graph, and result retrieval. Verify retry safety and separate results for different SHA pairs. |
+| 21 | Risk factors | Compute deterministic complexity, dependency impact, and supported contract factors with raw evidence. |
+| 22 | Explainable scoring | Verify missing-factor normalization, evidence coverage, score versions, and confirmed severity floors. |
+| 23 | Regression test recommendations | Rank fixture tests with traceable evidence, report gaps, and connect available evidence to the risk score. |
+| 24 | Dashboard submission and history | Submit a URL and revisions, show pinned SHAs, and handle pending, error, empty, and completed states. |
+| 25 | Interactive graph and report | Inspect paths, risk factors, test recommendations, and source links in a complete local comparison. |
+| 26 | Benchmark the baseline | Measure labelled impact accuracy, runtime, and memory across documented fixture sizes. Establish the full-index baseline. |
+| 27 | Optional snapshot reuse | If the baseline supports it, implement revision-keyed reuse and verify full-index parity and fallback. Otherwise improve baseline coverage and correctness. |
+| 28 | Benchmark review | Save reproducible accuracy and performance results. Compare snapshot reuse only if implemented. |
+| 29 | Local security and end-to-end validation | Verify input restrictions, resource bounds, retry behavior, and a public repository comparison through the dashboard. |
+| 30 | Demo, documentation, and resume evidence | Reproduce setup and demo from a clean environment. Record benchmark methodology, verified results, and supported limitations. |
+
+Optional evidence-grounded AI remains outside the 30-day critical path.
 
 ## Daily Codex session routine
 
 At the beginning of each day:
 
 1. Start a fresh Codex session.
-2. Ask Codex to read `README.md`, `PLAN.md`, `30_DAY_PLAN.md`, and `PROGRESS.md`.
+2. Ask Codex to read `README.md`, `PLAN.md`, and `PROGRESS.md`.
 3. Tell it the current day and the exact day's objective.
 4. Ask it to inspect the repository before editing.
 5. Ask it to implement only that day's scope.
 6. Require tests and acceptance checks.
 7. Review the diff before accepting changes.
 8. Update `PROGRESS.md` with actual results.
-9. Commit the working checkpoint.
+9. The owner handles commits and publishing manually.
 
 ### Reusable daily prompt
 
 ```text
 We are building ImpactLens.
 
-Read README.md, PLAN.md, 30_DAY_PLAN.md, and PROGRESS.md first.
+Read README.md, PLAN.md, and PROGRESS.md first.
 
 Today is Day [N] of the 30-day plan.
 

@@ -2,13 +2,13 @@
 
 ### Intelligent Code Change Impact Analyzer
 
-> See the potential blast radius of a pull request before it is merged.
+> See which parts of a codebase a change could affect.
 
-**ImpactLens** is a placement-focused developer tool that analyzes GitHub pull requests, maps supported code dependencies, identifies potentially affected components, recommends relevant tests, and produces an explainable change-risk report.
+**ImpactLens** is a placement-focused application designed to compare two manually selected revisions of a public GitHub repository. The planned analyzer maps supported JavaScript and TypeScript dependencies, identifies potentially affected components, recommends regression tests, and explains the factors behind a change-risk score.
 
 The project focuses on a practical engineering problem: a small code change can affect functions, routes, modules, and tests that are not obvious from the changed lines alone.
 
-> **Project status:** Development plan / implementation in progress. Features in this document are planned until they are implemented and verified. Do not present planned capabilities or target metrics as completed achievements.
+> **Project status:** The Next.js, Express, and worker scaffolds, local PostgreSQL and Redis setup, Prisma migrations, and automated local checks are implemented. Public repository comparison and the analysis dashboard are planned. [Progress tracker](PROGRESS.md)
 
 ---
 
@@ -22,48 +22,46 @@ ImpactLens aims to make those relationships visible and help reviewers decide wh
 
 ## 2. Proposed solution
 
-When a pull request is opened or updated, ImpactLens will:
+1. Enter an HTTPS URL for a public GitHub repository and select a base and head revision by branch, tag, or commit SHA.
+2. Resolve both selections to exact commits and compare their file trees.
+3. Parse supported JavaScript and TypeScript source files, including unchanged files needed to trace dependents.
+4. Extract symbols and supported references to build a directed dependency graph.
+5. Trace the impact of changed symbols on callers, routes, and tests.
+6. Rank relevant regression tests and calculate an explainable risk score.
+7. Inspect the report and dependency paths in the local dashboard.
 
-1. Receive the GitHub pull-request event.
-2. Compare the base and head commits.
-3. Parse supported JavaScript and TypeScript source files.
-4. Extract functions, classes, imports, and supported references.
-5. Build a directed dependency graph.
-6. Trace dependencies from changed symbols to potentially affected symbols.
-7. Identify relevant tests and supported application entry points.
-8. Calculate an explainable risk score.
-9. Publish a concise summary to the pull request and show detailed results in a dashboard.
-10. Optionally use AI to explain existing analysis evidence in plain language.
-
-ImpactLens is an aid for developers. Static analysis cannot discover every runtime relationship, and a risk score is not a guarantee that a change will or will not cause a failure.
+Static analysis cannot discover every runtime relationship. A risk score summarizes the available evidence about a change.
 
 ## 3. Project goals
 
-- Show which code symbols may be affected by a pull-request change.
+- Show which code symbols may be affected by a change between revisions.
 - Explain each impact through a traceable dependency path.
 - Identify relevant tests and potential test-coverage gaps.
 - Highlight affected application entry points where supported.
 - Provide deterministic, explainable risk factors.
-- Integrate findings into the GitHub pull-request workflow.
+- Make findings reproducible by recording the exact revisions and analyzer version.
 - Measure analysis accuracy and performance using reproducible fixtures.
 
 ## 4. Scope and non-goals
 
 ### In scope
 
-- GitHub App integration.
-- Pull-request webhook handling and commit comparison.
+- Manual public GitHub repository URL entry, revision selection, and commit comparison.
 - JavaScript and TypeScript analysis for the initial version.
 - Symbol extraction and supported dependency resolution.
 - Dependency graph construction and reverse traversal.
 - Basic Express and Next.js route/entry-point tagging.
 - Test-file discovery and test recommendations.
 - Explainable risk scoring.
-- GitHub Check Run and pull-request summary.
 - Dashboard with an interactive dependency graph.
 - Optional evidence-grounded AI explanations.
 
-### Not in scope for the initial version
+GitHub is the public source for read-only analysis and the place where the owner publishes ImpactLens manually. Development, testing, and demos run locally.
+
+### Outside the current scope
+
+- GitHub Apps, webhooks, automated Check Runs and PR comments, and hosted CI/CD.
+- Private repository access and application account onboarding.
 
 - Supporting every programming language.
 - Guaranteeing complete runtime dependency discovery.
@@ -76,15 +74,12 @@ ImpactLens is an aid for developers. Static analysis cannot discover every runti
 
 ## 5. Main features
 
-### A. GitHub repository integration
+### A. Manual public repository comparison
 
-- Connect repositories through a GitHub App.
-- Receive pull-request opened, synchronized, reopened, and closed events.
-- Verify webhook signatures.
-- Compare base and head commit SHAs.
-- Identify added, modified, deleted, and renamed files.
-- Deduplicate repeated webhook deliveries.
-- Supersede queued work when a newer head commit arrives.
+- Enter the public repository URL and the base and head revisions from that repository.
+- Resolve each revision to an immutable commit SHA and store both SHAs with the report.
+- Identify added, modified, deleted, and renamed files between the selected trees.
+- Submit comparisons manually and keep analysis history by revision pair.
 
 ### B. JavaScript and TypeScript code analysis
 
@@ -100,7 +95,7 @@ Tree-sitter is not used alongside the TypeScript Compiler API for JavaScript/Typ
 ### C. Dependency and impact analysis
 
 - Build a directed graph of code symbols and relationships.
-- Identify symbols changed by a pull request.
+- Identify symbols changed between the selected revisions.
 - Use reverse breadth-first traversal to find potential callers and dependents.
 - Separate direct from transitive impact.
 - Display the dependency path behind each affected symbol.
@@ -129,25 +124,15 @@ Tree-sitter is not used alongside the TypeScript Compiler API for JavaScript/Typ
 
 ImpactLens recommends tests; its analysis worker does not execute untrusted repository test commands.
 
-### F. GitHub pull-request feedback
+### F. Dashboard and comparison report
 
-- Publish an analysis summary as a GitHub Check Run.
-- Add or update a single summary comment on the pull request.
-- Include risk level, affected entry points, key impacted symbols, recommended tests, and a link to detailed results.
-- Mark results as stale when the pull-request head SHA changes.
+- Public repository URL and exact analyzed base and head SHAs.
+- Analysis status and history, with changed and affected symbols.
+- Interactive dependency graph using React Flow and direct and transitive evidence paths.
+- Risk factors, evidence coverage, and ranked regression test recommendations.
+- Links to source lines at the commit where each finding was observed.
 
-### G. Dashboard
-
-- Repository and pull-request overview.
-- Analysis status and history.
-- Changed-symbol and affected-symbol lists.
-- Interactive dependency graph using React Flow.
-- Direct and transitive impact paths.
-- Risk factor breakdown.
-- Test recommendations.
-- Links to source files and pull requests.
-
-### H. Optional AI explanation assistant
+### G. Optional AI explanation assistant
 
 - Summarize the deterministic analysis.
 - Explain why a component is considered affected.
@@ -159,29 +144,25 @@ AI is an optional read-only explanation layer. It cannot create authoritative de
 
 ---
 
-## 6. How ImpactLens works
+## 6. How ImpactLens will work
 
 ```mermaid
 flowchart TD
-    A[Developer opens or updates a PR] --> B[GitHub App webhook]
-    B --> C[Verify signature and deduplicate delivery]
-    C --> D[Queue analysis for base SHA and head SHA]
+    A[Select public repository and two revisions] --> B[Local Express API]
+    B --> C[Validate input and resolve commit SHAs]
+    C --> D[Redis and BullMQ]
     D --> E[Analysis worker]
-    E --> F[Load base-branch index snapshot]
-    F --> G[Parse changed files and affected importers]
-    G --> H[Update symbol and dependency graph]
-    H --> I[Reverse dependency traversal]
-    I --> J[Route and test impact analysis]
-    J --> K[Risk scoring]
-    K --> L[(PostgreSQL)]
-    L --> M[GitHub Check Run and PR summary]
-    L --> N[Dashboard and dependency graph]
-    L --> O[Optional AI explanation]
+    E --> F[Read source trees and compare commits]
+    F --> G[TypeScript Compiler API]
+    G --> H[Build dependency graph and trace impact]
+    H --> I[Rank regression tests and score risk]
+    I --> J[(PostgreSQL)]
+    J --> K[Next.js dashboard]
 ```
 
 ### Example
 
-Suppose a pull request changes:
+Suppose the selected revisions differ in this function.
 
 ```ts
 // authService.ts
@@ -219,15 +200,16 @@ ImpactLens should report this as a potential impact path, with links to the rele
 | Frontend | Next.js, React, TypeScript | Dashboard |
 | UI | Tailwind CSS, shadcn/ui | Interface components |
 | Graph UI | React Flow | Dependency visualization |
-| Backend | Node.js, Express, TypeScript | REST API and webhooks |
+| Backend | Node.js, Express, TypeScript | Local REST API |
+| Repository input | Git | Read and compare selected public commits |
 | JS/TS analysis | TypeScript Compiler API | Parsing and semantic analysis |
-| Database | PostgreSQL | Users, repositories, symbols, edges, and reports |
+| Database | PostgreSQL | Repositories, revisions, symbols, edges, and reports |
 | ORM | Prisma | Typed database access and migrations |
 | Queue | Redis, BullMQ | Asynchronous analysis jobs |
 | Validation | Zod | Runtime input validation |
 | Testing | Vitest, Supertest, Playwright | Unit, API, and browser tests |
 | Benchmarking | k6 and custom fixtures | Performance and load measurement |
-| Infrastructure | Docker, GitHub Actions | Local setup and CI |
+| Infrastructure | Docker Compose | Local PostgreSQL and Redis |
 
 ### Technology decisions
 
@@ -240,11 +222,9 @@ ImpactLens should report this as a potential impact path, with links to the rele
 
 ## 8. Architecture and graph storage
 
-The initial implementation uses PostgreSQL for repository metadata, symbols, dependency edges, and analysis results. The worker loads the relevant graph into memory and performs bounded reverse-BFS traversal.
+The planned analyzer will persist repository metadata, symbols, dependency edges, and analysis results in PostgreSQL. The worker will load the relevant graph into memory and perform bounded reverse breadth-first traversal.
 
-To reduce repeated full-repository analysis, ImpactLens will build a base-branch snapshot keyed by:
-
-`(repository_id, commit_sha, analyzer_version)`
+If benchmarks justify reusing previously analyzed base revisions, snapshots will use `(repository_id, commit_sha, analyzer_version, config_hash)` as their key.
 
 The snapshot contains extracted symbol metadata and graph adjacency data. It is not a serialized TypeScript `Program`; compiler state may need to be rebuilt for semantic resolution.
 
@@ -302,7 +282,7 @@ Initial labels:
 | 50–74 | High |
 | 75–100 | Critical |
 
-Weights, thresholds, and guardrails are initial design choices. Validate them against labelled examples before using them to block merges.
+Weights, thresholds, and guardrails are initial design choices. Validate them against labelled examples before drawing conclusions about scoring quality.
 
 ---
 
@@ -317,7 +297,7 @@ Publish actual measured values only. Useful metrics include:
 | F1 score | Balance between precision and recall |
 | Analysis latency | Time from accepted job to completed report |
 | Queue delay | Time waiting before a worker starts |
-| Index reuse rate | PR analyses that successfully reuse a compatible base snapshot |
+| Index reuse rate | Comparisons that reuse a compatible base snapshot, if snapshotting is added |
 | Test reduction | Tests avoided compared with a baseline, alongside missed-failure rate |
 | Repository capacity | Files and symbols processed in a documented environment |
 | Worker memory | Peak memory used by an analysis job |
@@ -329,16 +309,14 @@ Benchmark against labelled sample repositories and record hardware, commit SHAs,
 
 ## 11. Security
 
-- Use a GitHub App and request minimum required permissions.
-- Verify webhook signatures against the raw request body.
-- Keep installation tokens on the server.
-- Enforce organization and repository authorization.
-- Deduplicate webhook delivery IDs.
+- Accept canonical HTTPS URLs for public repositories on `github.com`. Reject credentials in URLs and keep requests within the supported host.
+- Treat source trees as read-only and resolve user-supplied revisions to immutable commits.
+- Keep the planned analysis API local to the developer's machine.
 - Treat repository source, comments, and configuration as untrusted input.
 - Do not run `npm install`, repository scripts, build commands, or tests in analysis workers.
 - Apply file-count, size, memory, CPU, and time limits.
 - Prevent path traversal when reading repository files.
-- Do not expose source code or tokens in logs.
+- Keep repository contents and local database credentials out of logs.
 - Define repository data retention and deletion behavior.
 - Treat AI providers as external data processors and send only necessary evidence.
 
@@ -352,7 +330,7 @@ The following is the planned structure. Keep it aligned with the actual reposito
 impactlens/
 ├── apps/
 │   ├── web/                  # Next.js dashboard
-│   ├── api/                  # Express API and GitHub webhooks
+│   ├── api/                  # Express API for local analysis submissions
 │   └── worker/               # Background analysis worker
 ├── packages/
 │   ├── code-analyzer/        # TypeScript Compiler API integration
@@ -361,7 +339,7 @@ impactlens/
 │   ├── impact-engine/        # Changed-symbol impact analysis
 │   ├── risk-engine/          # Deterministic risk scoring
 │   ├── test-engine/          # Test discovery and recommendations
-│   ├── github/               # GitHub App and API integration
+│   ├── repository-source/    # Public Git repository and revision input
 │   └── shared/               # Shared types and validation
 ├── docs/
 │   ├── architecture.md
@@ -379,38 +357,45 @@ impactlens/
 
 ## 13. Local development
 
-### Prerequisites
+Use Node.js as specified in `package.json`, npm, and Docker with the Compose plugin. From the repository root, install dependencies, generate the Prisma client, and create a local environment file if one does not exist.
 
-- Node.js version specified by the repository.
-- npm (or the package manager selected for the monorepo).
-- Docker and Docker Compose.
-- PostgreSQL and Redis (or the provided local containers).
-- A GitHub App for webhook integration testing.
+```bash
+npm ci
+npm run db:generate
+test -e .env || cp .env.example .env
+```
 
-### Setup
+Replace both occurrences of `replace-with-local-password` in `.env` with the same local password. If the password has URL-reserved characters, percent-encode them in `DATABASE_URL`. Start the services and apply the existing migration.
 
-Exact commands should match the implemented package scripts and migration setup. Once the initial repository scaffold is committed, document the verified commands here:
+```bash
+npm run infra:up
+npm run db:migrate
+```
 
-1. Clone the repository.
-2. Install dependencies.
-3. Copy `.env.example` to `.env`.
-4. Configure PostgreSQL and Redis.
-5. Configure GitHub App credentials and webhook URL.
-6. Run database migrations.
-7. Start the API, worker, and dashboard.
+Run the web app and API in separate terminals using `npm run dev -w @impactlens/web` and `npm run dev -w @impactlens/api`. Open `http://localhost:3000` for the web scaffold and `http://localhost:3001/health` for the API health response. The worker scaffold currently checks Redis and exits. To run that check against the local services, use `npm run build -w @impactlens/worker` followed by `npm run start -w @impactlens/worker`.
 
-Do not publish unverified commands or placeholder environment variables as working setup instructions.
+Run the local checks before publishing source changes.
 
----
+```bash
+npm run lint
+npm run format:check
+npm run typecheck
+npm test
+npm run build
+```
+
+Stop the development servers with Ctrl+C and run `npm run infra:down` to stop PostgreSQL and Redis while retaining their named volumes.
 
 ## 14. Testing strategy
 
+The current Vitest suite covers the application scaffolds and their configuration. The following checks are planned for the analyzer.
+
 - **Unit:** diff parsing, symbol extraction, graph traversal, risk calculations.
 - **Parser fixtures:** imports, exports, calls, inheritance, re-exports, dynamic imports, and unsupported syntax.
-- **Integration:** GitHub webhooks, PostgreSQL, Redis, and BullMQ.
-- **Concurrency:** duplicate webhook delivery, repeated jobs, and stale head SHA.
-- **End-to-end:** connect repository, analyze a PR, publish Check Run, and view dashboard.
-- **Security:** webhook verification, tenant isolation, path traversal, and hostile source inputs.
+- **Integration:** public repository validation and revision fixtures, PostgreSQL, Redis, and BullMQ.
+- **Concurrency:** repeated submissions, retries, and isolation between exact revision pairs.
+- **End-to-end:** submit a public repository URL and two revisions, then inspect the dashboard report.
+- **Security:** URL and revision validation, path traversal, and hostile source inputs.
 - **Benchmark:** precision, recall, latency, memory, and snapshot reuse.
 
 Test both missed dependencies and false-positive dependencies. A graph that looks complete but silently misses dynamic relationships is not trustworthy.
