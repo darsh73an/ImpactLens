@@ -7,9 +7,9 @@
 - **Overall status:** IN PROGRESS
 - **Current day:** Day 1 of 30
 - **Current milestone:** M0 — Project foundation
-- **Current feature:** Repository scaffold
-- **Next action:** Verify the repository root and Git status from a session that can see the initialized `.git` metadata before starting Day 2.
-- **Last updated:** 2026-11-29
+- **Current feature:** Repository scaffold (DONE, awaiting review)
+- **Next action:** Review the Day 1 working tree before committing the scaffold or starting Day 2.
+- **Last updated:** 2026-11-30
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
 
@@ -29,7 +29,7 @@ Update the status and evidence column immediately after completing each feature.
 
 | ID | Feature | Status | Completion evidence / notes |
 |---|---|---|---|
-| F01 | npm workspaces and monorepo structure | DONE | Root install and clean install succeeded. npm resolved all four local workspaces. |
+| F01 | npm workspaces and monorepo structure | DONE | Root `npm install` and `npm ci` each added four packages. `npm ls --all` showed four local workspace links, and `npm pkg get name --workspaces` returned all four names. |
 | F02 | Strict TypeScript configuration and shared types | NOT STARTED | |
 | F03 | Next.js web application scaffold | NOT STARTED | |
 | F04 | Express API scaffold and health endpoint | NOT STARTED | |
@@ -81,7 +81,7 @@ Update the status and evidence column immediately after completing each feature.
 
 | Milestone | Scope | Status | Acceptance evidence |
 |---|---|---|---|
-| M0 | Project foundation and CI | IN PROGRESS | Day 1 workspace clean install passed. Git initialization and the remaining foundation checks are pending. |
+| M0 | Project foundation and CI | IN PROGRESS | Day 1 workspace install, clean install, and Git checks passed. The remaining foundation checks are scheduled for Days 2–5. |
 | M1 | GitHub App and PR event pipeline | NOT STARTED | Test PR creates one valid, deduplicated analysis job |
 | M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
 | M3 | Dependency graph, impact analysis and GitHub feedback | NOT STARTED | Known changes produce correct evidence paths and PR feedback |
@@ -97,7 +97,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 
 | Day | Focus | Status | What was actually completed / evidence |
 |---:|---|---|---|
-| 1 | Inspect environment and create monorepo skeleton | IN PROGRESS | Environment inspected and all four npm workspaces verified. Repository root and Git status could not be verified from this session's empty, read-only `.git` mount. |
+| 1 | Inspect environment and create monorepo skeleton | DONE | Verified the toolchain and Git root, `main`, and `origin`. Created four private npm workspaces with zero external dependencies. Root install and clean install passed. |
 | 2 | TypeScript, linting, formatting and shared package | NOT STARTED | |
 | 3 | Web, API and worker application scaffolds | NOT STARTED | |
 | 4 | PostgreSQL, Redis, Prisma and Docker Compose | NOT STARTED | |
@@ -232,16 +232,17 @@ Record important blockers and decisions. Include the date, impact, decision, and
 
 | Date | Blocker / decision | Impact | Resolution / follow-up |
 |---|---|---|---|
-| 2026-11-29 | The workspace's `.git` directory is an empty, read-only tmpfs mount in this session. | `git init -b main` previously failed with “Read-only file system.” A follow-up `git rev-parse --show-toplevel` and `git status` both reported “not a git repository.” Day 1 Git acceptance is pending verification. | Run both verification commands from the terminal that can see the initialized repository. |
-| 2026-11-29 | The Docker CLI and Compose report versions, and the Docker socket returned “permission denied.” | Docker Engine server version is unverified. The Day 1 npm scaffold works independently. | Verify Docker daemon access before the Day 4 Compose work. |
+| 2026-11-30 | The starting tracker recorded a scaffold from an earlier session, and the clean checkout contained only `README.md`, `PLAN.md`, and `PROGRESS.md`. | The scaffold needed to be created and verified in this checkout. | Root npm checks passed. Git verification also resolved the earlier session's missing `.git` metadata blocker. |
+| 2026-11-30 | The Docker CLI and Compose report versions. `docker version` returned “permission denied” for `/var/run/docker.sock`. | Docker Engine server version is unverified. Day 1 acceptance passed. | Verify Docker daemon access before Day 4 Compose work. |
 
 ### Day 1 session notes
 
-- Inspected Ubuntu 26.04.1 LTS (x86_64, kernel 7.0.0-44-generic). Found Node.js v22.22.1, npm 9.2.0, Git 2.53.0, Docker CLI 29.1.3, and Docker Compose 2.40.3+ds1-0ubuntu1.
-- Created a private root npm package and four private workspaces in `apps/web`, `apps/api`, `apps/worker`, and `packages/shared`. Generated `package-lock.json` and added `node_modules/` to `.gitignore`.
-- Ran root `npm install` and `npm ci` with `--offline --ignore-scripts --no-audit --no-fund --cache /tmp/impactlens-day1-npm-cache`. Both succeeded. `npm ls --all` showed four local links, and `npm pkg get name --workspaces` reported all four workspace names.
-- The root documentation workflow starts with `README.md` for project context, uses `PLAN.md` to set the day's scope and acceptance checks, and records actual outcomes and the next action in `PROGRESS.md`.
-- Follow-up verification confirmed all four workspace links and names again. `ls -la .git` showed an empty directory, and `findmnt --target .git -o TARGET,FSTYPE,OPTIONS` confirmed the read-only mount.
+- Inspected Ubuntu 26.04.1 LTS (x86_64, kernel 7.0.0-44-generic). Verified Node.js v22.22.1, npm 9.2.0, Git 2.53.0, Docker CLI 29.1.3, and Docker Compose 2.40.3+ds1-0ubuntu1.
+- `git rev-parse --show-toplevel` returned `/home/darshan/Projects/ImpactLens`. The initial `git status --short --branch` showed a clean `main` tracking `origin/main` at `c44114b`. `git remote get-url origin` returned `https://github.com/darsh73an/ImpactLens.git`.
+- Created a private, dependency-free root package and four private workspace manifests in `apps/web`, `apps/api`, `apps/worker`, and `packages/shared`. Generated `package-lock.json` and ignored `node_modules/`.
+- Ran root `npm install` and `npm ci` with `npm_config_cache=/tmp/impactlens-day1-npm-cache`. Both succeeded. `npm ls --all` showed four local links, and `npm pkg get name --workspaces` reported all four workspace names.
+- Repeated `npm ci` from a temporary copy of the manifests and lockfile without an existing `node_modules/`. `npm ls --all` again showed four local links, and `cmp` confirmed the lockfile stayed identical.
+- The documentation workflow uses `README.md` for context and architecture, `PLAN.md` for the day's scope and acceptance checks, and `PROGRESS.md` for verified results and blockers. [README.md](README.md) · [PLAN.md](PLAN.md)
 
 ## 7. Update rules
 
