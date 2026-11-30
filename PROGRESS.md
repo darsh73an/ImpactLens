@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 7 of 30
+- **Current day:** Day 8 of 30
 - **Current milestone:** M1 — Manual public repository comparison
-- **Current feature:** Public repository and revision input verified.
-- **Next action:** Start Day 8 with bounded public Git retrieval and pin known fixture revisions to exact commit SHAs.
+- **Current feature:** Exact public GitHub revision resolution verified.
+- **Next action:** Day 9 remains NOT STARTED. Its first task is to compare the pinned trees and verify expected file changes and line ranges.
 - **Last updated:** 2026-11-30
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -78,7 +78,7 @@ Update the status and evidence column immediately after completing each feature.
 | F46 | Server-side GitHub App configuration | DESCOPED | Removed in the scope revision. Earlier API environment tests passed for standalone startup, PEM normalization, invalid and incomplete values, and field-only errors. The old templates used safe placeholders, and Git ignored local credentials. |
 | F47 | GitHub App JWT and installation-token utilities | DESCOPED | Removed in the scope revision. Previously, mocked tests passed for RS256 signing, read-only token exchange, invalid installation IDs, upstream error redaction, and invalid or expired responses. |
 | F48 | Manual public repository URL and revision selection | DONE | Passed 58 input fixtures and 27 HTTP fixtures. The compiled loopback API returned 200 for public `octocat/Hello-World`, 404 for a missing repository, and 400 for an encoded dot segment. |
-| F49 | Public Git retrieval and immutable revision resolution | NOT STARTED | Planned for Day 8. |
+| F49 | Public Git retrieval and immutable revision resolution | DONE | The resolver pinned live branches, both tag types, and historical commits. It rejected a fork-only SHA and missing selections. Added 44 mocked HTTP tests. |
 | F50 | Local scope revision | DONE | Removed GitHub automation and App code. Clean install, local quality checks, 32 tests, production builds, and infrastructure smoke checks passed. |
 
 ---
@@ -89,7 +89,7 @@ Update the status and evidence column immediately after completing each feature.
 |---|---|---|---|
 | M0 | Local project foundation | DONE | The clean install and all local quality, build and runtime checks passed. PostgreSQL and Redis were healthy, Prisma migrated a fresh database without drift, the built web and API returned HTTP 200, and the built worker connected to Redis. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
 | Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
-| M1 | Manual public repository comparison | IN PROGRESS | Day 7 verified the input contract and live public repository access. Milestone acceptance also requires pinned SHAs, expected diff data, and one logical local job. |
+| M1 | Manual public repository comparison | IN PROGRESS | Public repository validation and exact SHA pinning passed live. Milestone acceptance still requires expected diff data and one logical local job. |
 | M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
 | M3 | Dependency graph and local impact report | NOT STARTED | Known changes produce the expected evidence paths in a pinned comparison. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
@@ -111,7 +111,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 5 | Automated tests and foundation checkpoint | DONE | Clean `npm ci` preserved the lockfile. All workflow commands passed locally, including 32 tests. Compose and all three built-app smoke checks passed. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
 | 6 | Scope revision | DONE | Removed GitHub App code and hosted automation, revised the architecture and schedule, and passed the local verification checks below. The original Day 6 work is descoped. |
 | 7 | Public repository and revision input | DONE | Validated the comparison contract and verified public GitHub metadata access through the compiled local API. Vitest passed all 117 tests. |
-| 8 | Public Git retrieval and revision pinning | NOT STARTED | |
+| 8 | Public Git retrieval and revision pinning | DONE | Pinned both revisions through the compiled loopback API. All 161 tests and the root quality and production build commands passed after isolating a stale Turbopack cache. |
 | 9 | Exact revision diff | NOT STARTED | |
 | 10 | Local analysis jobs | NOT STARTED | |
 | 11 | TypeScript Compiler API | NOT STARTED | |
@@ -153,7 +153,8 @@ Update the relevant row at the end of each development day. The detailed objecti
 ### Manual comparison
 
 - [x] Public repository URLs and revision selections are validated.
-- [ ] Base and head SHAs are resolved and persisted.
+- [x] Base and head SHAs resolve through the API with mocked fixtures and live public repositories.
+- [ ] Base and head SHAs are persisted.
 - [ ] Exact tree comparison retrieves changed files and line ranges.
 - [ ] Repeated submissions and retries reuse one logical run.
 - [ ] Reports for different revision pairs remain separate.
@@ -352,6 +353,17 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Production build verification.** The API and worker production builds passed. The root `npm run build` exited 1 because Turbopack's internal port bind returned `Operation not permitted` on the web workspace, including on the escalated retry. With approval, `npm run build -w @impactlens/web -- --webpack` exited 0 and prerendered `/`. The web source and build scripts were unchanged.
 - **Files changed.** Added `comparison-input.ts`, `comparison-validation.ts`, and `public-repository.ts` under `apps/api/src` and two corresponding test files under `apps/api/test`. Updated `app.ts`, `server.ts`, and this tracker. Dependency manifests and the lockfile are unchanged.
 - **Next action.** Day 8 and F49 remain `NOT STARTED`.
+
+### Day 8 verification notes
+
+- **Revision resolution passed mocked HTTP verification.** `POST /api/v1/analyses/resolve` accepts the Day 7 input and returns the canonical repository URL and lowercase `baseSha` and `headSha`. `/validate` retains its Day 7 response. Qualified selectors query their exact namespace, and bare names require both exact lookups to succeed or conclusively report absence. A tag can resolve directly to a commit or through up to eight annotated tag objects. Full SHAs use the repository Git commit endpoint and require the returned SHA to match.
+- **Failure handling and request limits passed mocked HTTP verification.** The Day 7 and Day 8 HTTP suites passed 65 tests across two files. Tests covered missing refs and commits, ambiguity, malformed GitHub responses, unavailable repositories, rate limits, network errors, redirects, body timeouts, oversized responses, cyclic tag chains and non-commit targets. The resolver uses a shared five-second deadline, a 256 KiB streaming limit per response, and fixed credential-free HTTPS GETs to `api.github.com`.
+
+- **Explicit SHA reachability passed live verification.** GitHub returned the Git commit object for a fork-only SHA through the upstream repository's Git endpoint. The resolver now also verifies reachability from a public branch or tag. It examines up to 100 branches and 100 tags and makes up to 12 ancestry checks per distinct supplied SHA, preferring the default branch. Requests for ancestry use page 2 so GitHub omits changed-file data. If the lookup budget cannot establish reachability, the API asks for a qualified branch or tag. [GitHub REST commit endpoints](https://docs.github.com/en/rest/commits/commits#compare-two-commits)
+- **Live compiled API passed.** On loopback, `/health` returned 200. `octocat/hello-world` returned 200 with `master` at `7fd1a60b01f91b314f59955a4e4d4e80d8edf11d` and the historical SHA `553c2077f0edc3d5dc5d17262f6aa498e69d6f8e`. In `expressjs/express`, lightweight tag `4.21.2` pinned to `1faf228935aa0a13111f92c28ee795be64ce3f0f` and annotated tag `v5.1.0` pinned to `cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4`. The fork-only SHA `7220f8cc5e2640e83cb1e92b2b8966de03d7a8b0`, a missing branch, and a missing full SHA each returned 404 with `REVISION_NOT_FOUND`. The loopback server was closed after verification.
+- **Turbopack diagnosis.** The existing workspace build repeatedly reported a PostCSS bind error. An independent Next.js/PostCSS fixture and a fresh copy of the web source both built successfully. Moving aside only the workspace's generated Turbopack production cache made the unchanged root `npm run build` pass and prerender `/`. The repeated failure was tied to the stale build cache. The original cause of the cached error was unverified. Sandbox protections were kept in place. A second root build passed with the regenerated cache. The stale cache was preserved under the SSD-backed `$TMPDIR` at `impactlens-day8-stale-turbopack-9ae027c3`.
+- **Final local checks passed.** `npm test` passed 161 tests across nine files, including 44 new resolver HTTP tests. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0.
+- **Files changed.** Added `github-api.ts`, `revision-resolution.ts`, and `revision-resolution.test.ts`. Updated `comparison-validation.ts`, `public-repository.ts`, and this tracker. Day 9 remains `NOT STARTED`.
 
 ## 7. Update rules
 
