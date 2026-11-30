@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 6 of 30
-- **Current milestone:** M0 — Local foundation
-- **Current feature:** Local scope revision complete. Manual comparison is planned.
-- **Next action:** Start Day 7 by defining the manual comparison request and validating public GitHub URLs and revision selections.
+- **Current day:** Day 7 of 30
+- **Current milestone:** M1 — Manual public repository comparison
+- **Current feature:** Public repository and revision input verified.
+- **Next action:** Start Day 8 with bounded public Git retrieval and pin known fixture revisions to exact commit SHAs.
 - **Last updated:** 2026-11-30
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -77,7 +77,7 @@ Update the status and evidence column immediately after completing each feature.
 | F45 | Final demo, documentation and measured resume evidence | NOT STARTED | |
 | F46 | Server-side GitHub App configuration | DESCOPED | Removed in the scope revision. Earlier API environment tests passed for standalone startup, PEM normalization, invalid and incomplete values, and field-only errors. The old templates used safe placeholders, and Git ignored local credentials. |
 | F47 | GitHub App JWT and installation-token utilities | DESCOPED | Removed in the scope revision. Previously, mocked tests passed for RS256 signing, read-only token exchange, invalid installation IDs, upstream error redaction, and invalid or expired responses. |
-| F48 | Manual public repository URL and revision selection | NOT STARTED | Planned for Day 7. |
+| F48 | Manual public repository URL and revision selection | DONE | Passed 58 input fixtures and 27 HTTP fixtures. The compiled loopback API returned 200 for public `octocat/Hello-World`, 404 for a missing repository, and 400 for an encoded dot segment. |
 | F49 | Public Git retrieval and immutable revision resolution | NOT STARTED | Planned for Day 8. |
 | F50 | Local scope revision | DONE | Removed GitHub automation and App code. Clean install, local quality checks, 32 tests, production builds, and infrastructure smoke checks passed. |
 
@@ -89,7 +89,7 @@ Update the status and evidence column immediately after completing each feature.
 |---|---|---|---|
 | M0 | Local project foundation | DONE | The clean install and all local quality, build and runtime checks passed. PostgreSQL and Redis were healthy, Prisma migrated a fresh database without drift, the built web and API returned HTTP 200, and the built worker connected to Redis. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
 | Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
-| M1 | Manual public repository comparison | NOT STARTED | A public URL and two revisions yield exact SHAs, expected diff data, and one logical local job. |
+| M1 | Manual public repository comparison | IN PROGRESS | Day 7 verified the input contract and live public repository access. Milestone acceptance also requires pinned SHAs, expected diff data, and one logical local job. |
 | M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
 | M3 | Dependency graph and local impact report | NOT STARTED | Known changes produce the expected evidence paths in a pinned comparison. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
@@ -110,7 +110,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 4 | PostgreSQL, Redis, Prisma and Docker Compose | DONE | Both services were healthy, data survived container recreation, Prisma migrated an empty database without drift, the API reached PostgreSQL, and the worker reached Redis. Dependency, quality, build and Git checks passed. |
 | 5 | Automated tests and foundation checkpoint | DONE | Clean `npm ci` preserved the lockfile. All workflow commands passed locally, including 32 tests. Compose and all three built-app smoke checks passed. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
 | 6 | Scope revision | DONE | Removed GitHub App code and hosted automation, revised the architecture and schedule, and passed the local verification checks below. The original Day 6 work is descoped. |
-| 7 | Public repository and revision input | NOT STARTED | |
+| 7 | Public repository and revision input | DONE | Validated the comparison contract and verified public GitHub metadata access through the compiled local API. Vitest passed all 117 tests. |
 | 8 | Public Git retrieval and revision pinning | NOT STARTED | |
 | 9 | Exact revision diff | NOT STARTED | |
 | 10 | Local analysis jobs | NOT STARTED | |
@@ -152,7 +152,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 
 ### Manual comparison
 
-- [ ] Public repository URLs and revision selections are validated.
+- [x] Public repository URLs and revision selections are validated.
 - [ ] Base and head SHAs are resolved and persisted.
 - [ ] Exact tree comparison retrieves changed files and line ranges.
 - [ ] Repeated submissions and retries reuse one logical run.
@@ -343,6 +343,15 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Local quality checks passed.** Engine-strict `npm ci` installed 429 packages in an isolated copy on the SSD-backed `$TMPDIR`. `npm ls --all` passed, `npm audit` reported zero vulnerabilities, and the lockfile stayed byte-identical. Prisma client generation, lint, format check, all four workspace typechecks, and production builds passed. Vitest 5.1.2 passed all 32 tests across six files. `git diff --check` passed.
 - **Infrastructure and smoke checks passed.** Compose configuration and Prisma schema validation and format checks passed. PostgreSQL and Redis reached healthy in a separate Compose project. Prisma applied `20261130000000_init` on an empty test database and reported the schema up to date. The built API connected to PostgreSQL, returned HTTP 200 with `{"status":"ok"}`, and exited cleanly. The built worker connected to Redis and exited 0. The built web home page returned HTTP 200 with ImpactLens content. The isolated containers, network, and test volumes were removed.
 - **Documentation updated.** The owner will publish source manually. The revised plan starts with a public repository URL and chosen revisions. The symbols, dependency graph, impact analysis, risk scoring, regression test recommendations, dashboard, and benchmarks remain planned. Day 7 is `NOT STARTED`.
+
+### Day 7 verification notes
+
+- **Comparison contract passed.** `POST /api/v1/analyses/validate` accepts a JSON object with `repositoryUrl`, `base`, and `head`. The response returns a lowercase canonical GitHub URL and two `{ kind, value }` revision selections. Full 40-character SHAs are lowercased. Explicit branch and tag selectors use `refs/heads/` and `refs/tags/`. Bare names keep their case and use the `name` kind. Ref names use a bounded ASCII allowlist. Hexadecimal names resembling abbreviated SHAs require an explicit prefix. GitHub revision existence and branch/tag ambiguity will be checked during Day 8 retrieval.
+- **Security and live access passed.** The compiled server listened on `127.0.0.1`, returned 200 at `/health`, and exited 0 on SIGTERM. The validation endpoint returned 200 with a normalized URL for `octocat/Hello-World`, 404 for a missing repository, and 400 for an encoded dot segment. The lookup uses an unauthenticated HTTPS GET to the fixed GitHub metadata host, blocks redirects, caps the response at 256 KiB and times out after five seconds. It checks public visibility and repository identity. The JSON request limit is 4 KiB. Invalid input and upstream failures return sanitized errors. Repository code stays outside the request path because validation uses metadata only.
+- **Tests and static checks passed.** `npm test` passed 117 tests across eight files, including 58 input and 27 HTTP fixtures. `npm run lint`, `npm run typecheck`, `npm run format:check`, and `git diff --check` exited 0. Test and build commands used an NVMe-backed `$TMPDIR` in the workspace. Supertest and the live smoke check used approved loopback access.
+- **Production build verification.** The API and worker production builds passed. The root `npm run build` exited 1 because Turbopack's internal port bind returned `Operation not permitted` on the web workspace, including on the escalated retry. With approval, `npm run build -w @impactlens/web -- --webpack` exited 0 and prerendered `/`. The web source and build scripts were unchanged.
+- **Files changed.** Added `comparison-input.ts`, `comparison-validation.ts`, and `public-repository.ts` under `apps/api/src` and two corresponding test files under `apps/api/test`. Updated `app.ts`, `server.ts`, and this tracker. Dependency manifests and the lockfile are unchanged.
+- **Next action.** Day 8 and F49 remain `NOT STARTED`.
 
 ## 7. Update rules
 

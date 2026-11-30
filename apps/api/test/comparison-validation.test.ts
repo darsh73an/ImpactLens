@@ -1,0 +1,138 @@
+import request from "supertest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { app } from "../src/app.js";
+
+const endpoint = "/api/v1/analyses/validate";
+const input = {
+  repositoryUrl: "https://github.com/Octocat/Hello-World.git/",
+  base: "main",
+  head: "refs/tags/v1.0",
+};
+const publicMetadata = { full_name: "octocat/Hello-World", private: false, visibility: "public" };
+const upstream = vi.fn<typeof fetch>();
+
+describe("POST /api/v1/analyses/validate", () => {
+  beforeEach(() => {
+    upstream.mockReset();
+    vi.stubGlobal("fetch", upstream);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("checks public visibility with a bounded, credential-free metadata request", async () => {
+    upstream.mockResolvedValueOnce(Response.json(publicMetadata));
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+
+    await request(app)
+      .post(endpoint)
+      .set("Authorization", "Bearer inbound-only")
+      .set("Cookie", "session=inbound-only")
+      .send(input)
+      .expect(200, {
+        repositoryUrl: "https://github.com/octocat/hello-world",
+        base: { kind: "name", value: "main" },
+        head: { kind: "tag", value: "v1.0" },
+      });
+
+    expect(timeout).toHaveBeenCalledWith(5_000);
+    expect(upstream).toHaveBeenCalledExactlyOnceWith(
+      "https://api.github.com/repos/octocat/hello-world",
+      {
+        method: "GET",
+        credentials: "omit",
+        redirect: "manual",
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "ImpactLens",
+          "X-GitHub-Api-Version": "2026-03-10",
+        },
+        signal: timeout.mock.results[0]?.value as AbortSignal,
+      },
+    );
+  });
+
+  it.each([
+    { repositoryUrl: input.repositoryUrl, base: input.base },
+    { ...input, base: 42 },
+    { ...input, head: "refs/heads/../secret" },
+    { ...input, repositoryUrl: "https://username:secret@github.com/owner/repo" },
+    { ...input, extra: true },
+    [],
+  ])("returns 400 for invalid request fields", async (body) => {
+    const log = vi.spyOn(console, "error");
+    const response = await request(app).post(endpoint).send(body).expect(400);
+    expect(response.text).toContain("INVALID_COMPARISON_INPUT");
+    expect(response.text).not.toContain("secret");
+    expect(upstream).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [400, "INVALID_JSON", "application/json", '{"secret":', undefined],
+    [413, "REQUEST_TOO_LARGE", "application/json", "a".repeat(4_097), undefined],
+    [415, "UNSUPPORTED_MEDIA_TYPE", "text/plain", "secret", undefined],
+    [415, "UNSUPPORTED_MEDIA_TYPE", "application/json; charset=ascii", "secret", undefined],
+    [415, "UNSUPPORTED_MEDIA_TYPE", "application/json", "secret", "gzip"],
+  ])("returns %i for invalid request bodies", async (status, code, type, body, encoding) => {
+    const log = vi.spyOn(console, "error");
+    const submission = request(app).post(endpoint).set("Content-Type", type);
+    if (encoding) submission.set("Content-Encoding", encoding);
+    const response = await submission.send(body).expect(status);
+    expect(response.text).toContain(code);
+    expect(response.text).not.toContain("secret");
+    expect(upstream).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [404, "PUBLIC_REPOSITORY_UNAVAILABLE", 404, {}],
+    [404, "PUBLIC_REPOSITORY_UNAVAILABLE", 403, {}],
+    [422, "REPOSITORY_REDIRECTED", 301, { location: "https://api.github.com/repositories/1" }],
+    [422, "REPOSITORY_REDIRECTED", 302, { location: "http://127.0.0.1:8080/secret" }],
+    [503, "GITHUB_RATE_LIMITED", 403, { "x-ratelimit-remaining": "0" }],
+    [503, "GITHUB_RATE_LIMITED", 429, {}],
+    [502, "GITHUB_UNAVAILABLE", 500, {}],
+  ] as const)("returns %i for %s", async (status, code, githubStatus, headers) => {
+    const github = new Response("secret", { status: githubStatus, headers: { ...headers } });
+    upstream.mockResolvedValueOnce(github);
+    const response = await request(app).post(endpoint).send(input).expect(status);
+    expect(response.text).toContain(code);
+    expect(response.text).not.toContain("secret");
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(github.bodyUsed).toBe(true);
+  });
+
+  it.each([
+    [{ ...publicMetadata, private: true, visibility: "private" }, 404],
+    [{ ...publicMetadata, visibility: "internal" }, 404],
+    [{ ...publicMetadata, disabled: true }, 404],
+    [{ ...publicMetadata, full_name: "octocat/another-repo" }, 502],
+    [{ private: false }, 502],
+    [{ ...publicMetadata, padding: "x".repeat(256 * 1024) }, 502],
+  ] as const)(
+    "checks upstream metadata before accepting the repository",
+    async (metadata, status) => {
+      upstream.mockResolvedValueOnce(Response.json(metadata));
+      await request(app).post(endpoint).send(input).expect(status);
+    },
+  );
+
+  it("handles a network failure without exposing upstream details", async () => {
+    upstream.mockRejectedValueOnce(new Error("secret"));
+    const response = await request(app).post(endpoint).send(input).expect(502);
+    expect(response.text).toContain("GITHUB_UNAVAILABLE");
+    expect(response.text).not.toContain("secret");
+  });
+
+  it("returns 504 when the GitHub request times out", async () => {
+    const expired = AbortSignal.abort(new Error("secret"));
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(expired);
+    upstream.mockRejectedValueOnce(expired.reason as Error);
+    const response = await request(app).post(endpoint).send(input).expect(504);
+    expect(response.text).toContain("GITHUB_TIMEOUT");
+    expect(response.text).not.toContain("secret");
+  });
+});

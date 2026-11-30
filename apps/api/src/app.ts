@@ -3,11 +3,15 @@ import type { ErrorRequestHandler, Response } from "express";
 
 import type { HealthResponse } from "@impactlens/shared";
 
+import { comparisonValidation } from "./comparison-validation.js";
+
 export const app = express();
 
 app.get("/health", (_request, response: Response<HealthResponse>) => {
   response.json({ status: "ok" });
 });
+
+app.use(comparisonValidation);
 
 app.use((_request, response) => {
   response.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found" } });

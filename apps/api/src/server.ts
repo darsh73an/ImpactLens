@@ -43,7 +43,7 @@ async function start() {
     }
 
     const listening = once(server, "listening");
-    server.listen(port);
+    server.listen(port, "127.0.0.1");
     await listening;
   } catch (error) {
     await database?.$disconnect();
