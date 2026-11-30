@@ -1,11 +1,8 @@
 import { existsSync } from "node:fs";
 import { loadEnvFile } from "node:process";
 
-import { z } from "zod";
-
+import { parseRedisUrl } from "./environment.js";
 import { verifyQueueConnection } from "./queue.js";
-
-const redisUrlSchema = z.url({ protocol: /^rediss?$/, hostname: /./ }).optional();
 
 async function start() {
   const envFile = new URL("../../../.env", import.meta.url);
@@ -13,13 +10,9 @@ async function start() {
     loadEnvFile(envFile);
   }
 
-  const result = redisUrlSchema.safeParse(process.env.REDIS_URL);
-  if (!result.success) {
-    throw new Error("Invalid worker configuration: REDIS_URL");
-  }
-
-  if (result.data) {
-    await verifyQueueConnection(result.data);
+  const redisUrl = parseRedisUrl(process.env.REDIS_URL);
+  if (redisUrl) {
+    await verifyQueueConnection(redisUrl);
     console.log(JSON.stringify({ level: "info", service: "worker", event: "redis_connected" }));
   }
 

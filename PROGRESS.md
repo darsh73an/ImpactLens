@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 4 of 30
+- **Current day:** Day 5 of 30
 - **Current milestone:** M0 — Project foundation
-- **Current feature:** Local database and queue infrastructure (DONE)
-- **Next action:** Start Day 5 with Vitest and CI for the foundation.
+- **Current feature:** Foundation tests and CI. Local verification passed. The GitHub-hosted workflow run is pending.
+- **Next action:** Verify the GitHub-hosted CI result once the Day 5 workflow is published to GitHub.
 - **Last updated:** 2026-11-30
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -36,9 +36,9 @@ Update the status and evidence column immediately after completing each feature.
 | F05 | Background worker scaffold | DONE | Workspace `dev` and `start` each logged a JSON `started` event. The compiled entry point exited 0. The temporary development watcher was stopped. |
 | F06 | PostgreSQL, Prisma and migrations | DONE | Prisma validated the schema and generated the client without `DATABASE_URL`. The migration applied on an empty volume, a repeat run found no pending migrations, and schema diff reported no difference. API development and compiled startup each logged `database_connected` after `SELECT 1`. |
 | F07 | Redis and BullMQ setup | DONE | Redis returned `PONG`. The worker logged `redis_connected` and `started` in development and compiled runs. The compiled probe closed its connections and exited 0. Job processing is scheduled for Day 10. |
-| F08 | ESLint, Prettier, Vitest and root scripts | IN PROGRESS | Day 2 lint, format, and format check exited 0. All six root scripts were in place, with test and build placeholders exiting 1. Day 3 replaced the build placeholder and verified lint, typecheck, format check, and all three builds in a fresh copy. Vitest remains scheduled for Day 5. |
+| F08 | ESLint, Prettier, Vitest and root scripts | DONE | Day 5 passed lint, format check, typecheck for all four workspaces and production builds for web, API and worker. Vitest 5.1.2 passed all 32 tests across six files. |
 | F09 | Docker Compose and `.env.example` | DONE | Docker Server 29.1.3 was reachable. Compose validation, startup and shutdown passed. Both containers reached `healthy`, and data survived a down/up cycle. Git excludes actual environment files and includes both templates. |
-| F10 | GitHub Actions CI | NOT STARTED | |
+| F10 | GitHub Actions CI | BLOCKED | `actionlint` 1.7.12 passed, both pinned action manifests resolved, and every workflow shell step passed locally in a clean copy. The first GitHub-hosted run requires publication of the working-tree workflow. |
 | F11 | GitHub App installation and repository connection | NOT STARTED | |
 | F12 | GitHub webhook signature verification | NOT STARTED | |
 | F13 | Webhook delivery deduplication | NOT STARTED | |
@@ -81,7 +81,7 @@ Update the status and evidence column immediately after completing each feature.
 
 | Milestone | Scope | Status | Acceptance evidence |
 |---|---|---|---|
-| M0 | Project foundation and CI | IN PROGRESS | Day 1 workspace install, clean install, and Git checks passed. Day 2 clean install, strict typecheck, workspace import, lint, and formatting checks passed. Day 3 verified independent development and production startup for all three apps and the API health endpoint. Day 4 verified installation, containers, migrations, API and worker connectivity, and builds. Tests and CI are scheduled for Day 5. |
+| M0 | Project foundation and CI | BLOCKED | The clean install and all local quality, build and runtime checks passed. PostgreSQL and Redis were healthy, Prisma migrated a fresh database without drift, the built web and API returned HTTP 200, and the built worker connected to Redis. The GitHub-hosted CI result is pending. |
 | M1 | GitHub App and PR event pipeline | NOT STARTED | Test PR creates one valid, deduplicated analysis job |
 | M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
 | M3 | Dependency graph, impact analysis and GitHub feedback | NOT STARTED | Known changes produce correct evidence paths and PR feedback |
@@ -101,7 +101,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 2 | TypeScript, linting, formatting and shared package | DONE | `npm install` and fresh-copy `npm ci` passed with engine checks enabled. Typecheck, lint, format check, shared type resolution, and `git diff --check` passed. Test and build placeholders exited 1 with their pending messages. |
 | 3 | Web, API and worker application scaffolds | DONE | Fresh-copy `npm ci` preserved the lockfile. Lint, typecheck, format check, build, and `git diff --check` passed. Web and API returned HTTP 200, worker logged startup, and temporary processes were stopped. |
 | 4 | PostgreSQL, Redis, Prisma and Docker Compose | DONE | Both services were healthy, data survived container recreation, Prisma migrated an empty database without drift, the API reached PostgreSQL, and the worker reached Redis. Dependency, quality, build and Git checks passed. |
-| 5 | Tests, CI and foundation checkpoint | NOT STARTED | |
+| 5 | Tests, CI and foundation checkpoint | BLOCKED | Clean `npm ci` preserved the lockfile. All workflow commands passed locally, including 32 tests. Compose and all three built-app smoke checks passed. The GitHub-hosted CI result is the remaining acceptance check. |
 | 6 | GitHub App setup | NOT STARTED | |
 | 7 | Installation callback and repository connection | NOT STARTED | |
 | 8 | Webhook verification and deduplication | NOT STARTED | |
@@ -141,7 +141,8 @@ Update the relevant row at the end of each development day. The detailed objecti
 - [x] API starts and health endpoint responds.
 - [x] Worker entry point starts independently.
 - [x] Worker starts and connects to Redis.
-- [ ] Typecheck, lint, format check, tests and build pass.
+- [x] Typecheck, lint, format check, tests and build pass.
+- [ ] The GitHub-hosted CI workflow passes.
 
 ### GitHub integration
 
@@ -312,6 +313,15 @@ Stop the API with Ctrl+C and stop the containers with `npm run infra:down`. The 
 - **Failed during verification, resolved.** The first Compose run encountered occupied standard ports. The sandbox's read-only home caches required writable temporary npm and Prisma caches. Early lint and format runs identified errors corrected before the final checks.
 - **Blocked.** None.
 - **Pending.** Vitest and CI are scheduled for Day 5, which remains `NOT STARTED`.
+
+### Day 5 verification notes
+
+- **Clean install passed.** An isolated copy of the tracked and unignored working-tree files used the SSD-backed `$TMPDIR` for dependencies, caches and verification files. With Node.js v22.22.1 and npm 9.2.0, engine-strict `npm ci` added 429 packages and reported zero vulnerabilities. `npm ls --all` exited 0. The workflow's `git diff --exit-code -- package-lock.json` and a byte comparison confirmed the lockfile was unchanged through install and build.
+- **Local CI checks passed.** `actionlint` 1.7.12 exited 0 on `.github/workflows/ci.yml`. Both pinned action manifests returned HTTP 200. Each workflow shell step exited 0 without a local environment file or service URLs. Prisma generated Client 7.10.1, ESLint passed with zero warnings, Prettier accepted all matched files, and all four workspaces typechecked. Vitest 5.1.2 passed 32 tests across six files. The web build prerendered `/` and the API and worker builds emitted their JavaScript entry points.
+- **Compose and migrations passed.** Docker Engine 29.1.3 and Compose 2.40.3 validated the config and started an isolated Compose project. PostgreSQL and Redis reached `healthy`, `SELECT 1` returned `1`, and Redis returned `PONG`. Prisma schema validation and format checks passed. The first deploy applied `20261130000000_init` on a fresh volume, the second found no pending migrations, and migration status and schema diff confirmed the database was current and matched the schema.
+- **Built-app smoke checks passed.** The API logged `database_connected`, returned HTTP 200 with `{"status":"ok"}` at `/health`, and exited 0 on SIGTERM. The worker logged `redis_connected` and `started`, then exited 0. The web home page returned HTTP 200 with ImpactLens content. The isolated processes, Compose containers, network, volumes and temporary verification directory were removed.
+- **Repository checks passed.** `git diff --check` exited 0. Git ignored local environment files and included both environment templates. A targeted scan of tracked and unignored files found no matches for AWS access key IDs, GitHub tokens or private-key headers. The existing Day 5 implementation was preserved.
+- **Remaining blocker.** The workflow exists in the uncommitted working tree. A GitHub-hosted run requires publishing the workflow, so the Day 5 and M0 checkpoints remain blocked on hosted CI.
 
 ## 7. Update rules
 

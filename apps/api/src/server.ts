@@ -3,16 +3,11 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { loadEnvFile } from "node:process";
 
-import { z } from "zod";
-
 import { app } from "./app.js";
 import { createDatabase } from "./database.js";
+import { parseApiEnvironment } from "./environment.js";
 
 const server = createServer(app);
-const environmentSchema = z.object({
-  PORT: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(0).max(65_535)),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, hostname: /./ }).optional(),
-});
 
 function reportStartupError(error: unknown) {
   const isListenError = error instanceof Error && "syscall" in error && error.syscall === "listen";
@@ -35,16 +30,7 @@ async function start() {
     }
   }
 
-  const result = environmentSchema.safeParse({
-    PORT: process.env.PORT ?? "3001",
-    DATABASE_URL: process.env.DATABASE_URL,
-  });
-  if (!result.success) {
-    const fields = result.error.issues.map((issue) => issue.path.join("."));
-    throw new Error(`Invalid API configuration: ${fields.join(", ")}`);
-  }
-
-  const { PORT: port, DATABASE_URL: databaseUrl } = result.data;
+  const { PORT: port, DATABASE_URL: databaseUrl } = parseApiEnvironment(process.env);
   const database = databaseUrl ? createDatabase(databaseUrl) : undefined;
   try {
     if (database) {

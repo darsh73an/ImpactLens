@@ -1,0 +1,35 @@
+import request from "supertest";
+import { describe, it } from "vitest";
+
+import { app } from "../src/app.js";
+
+describe("API routes", () => {
+  it("returns the health status as JSON", async () => {
+    await request(app)
+      .get("/health")
+      .expect(200)
+      .expect("Content-Type", /application\/json/)
+      .expect({
+        status: "ok",
+      });
+  });
+
+  it("returns a structured 404 for unknown routes", async () => {
+    await request(app)
+      .get("/missing")
+      .expect(404)
+      .expect("Content-Type", /application\/json/)
+      .expect({
+        error: { code: "NOT_FOUND", message: "Route not found" },
+      });
+  });
+
+  it("does not expose the health check on POST", async () => {
+    await request(app)
+      .post("/health")
+      .expect(404)
+      .expect({
+        error: { code: "NOT_FOUND", message: "Route not found" },
+      });
+  });
+});
