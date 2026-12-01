@@ -3,7 +3,7 @@ import type { ErrorRequestHandler, RequestHandler, Response } from "express";
 
 import { analysisIdPattern } from "@impactlens/shared/analysis";
 import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
-import { publicJob } from "@impactlens/shared/analysis-store";
+import { analysisHistoryPageSize, publicJob } from "@impactlens/shared/analysis-store";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
 
 import { comparisonInputSchema } from "./comparison-input.js";
@@ -232,6 +232,30 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
         })
       : analysisUnavailable,
   );
+
+  router.get(analysesPath, async (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const { cursor } = request.query;
+    if (cursor !== undefined && (typeof cursor !== "string" || !analysisIdPattern.test(cursor))) {
+      sendError(
+        response,
+        400,
+        "INVALID_HISTORY_CURSOR",
+        "Use the cursor returned by the history endpoint.",
+      );
+      return;
+    }
+    const jobs = await store?.list(cursor).catch(() => undefined);
+    if (!jobs) {
+      sendAnalysisUnavailable(response);
+      return;
+    }
+    response.json({
+      analyses: jobs.slice(0, analysisHistoryPageSize).map(publicJob),
+      nextCursor:
+        jobs.length > analysisHistoryPageSize ? jobs[analysisHistoryPageSize - 1].id : null,
+    });
+  });
 
   router.get(`${analysesPath}/:id`, async (request, response) => {
     const { id } = request.params;

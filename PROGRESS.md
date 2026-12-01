@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 23 of 30
-- **Current milestone:** M4 — Risk engine and test recommendations DONE
-- **Current feature:** Completed Day 23 static test discovery, ranked regression recommendations, and evidence-gated test-gap scoring in pinned reports.
-- **Next action:** Day 24 dashboard submission and history remains NOT STARTED.
+- **Current day:** Day 24 of 30
+- **Current milestone:** M5 — Local dashboard and optional indexing optimization IN PROGRESS
+- **Current feature:** Completed Day 24 public repository submission, pinned run status, and durable comparison history.
+- **Next action:** Day 25 interactive graph and report remains NOT STARTED.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -65,7 +65,7 @@ Update the status and evidence column immediately after completing each feature.
 | F33 | Missing-factor weight normalization and evidence coverage | DONE | `risk-score-v1` renormalizes available weights, explains each contribution, reports coverage independently, and withholds Low severity when core evidence is incomplete. |
 | F34 | Confirmed severity-floor rules | DONE | Pinned HTTP removal and five-entry-point fixtures enforced High severity with traceable evidence. Uncertain relationships supplied no override. The scorer's destructive schema rule passed with supplied fixture evidence. |
 | F35 | Test-file discovery and test recommendations | DONE | Pinned reports rank supported JS/TS test files using resolved dependencies, cite source evidence, label filename suggestions, and report missing or unavailable links. Labelled and real-service fixtures verify selection and ranking. |
-| F36 | Public repository submission and comparison dashboard | NOT STARTED | |
+| F36 | Public repository submission and comparison dashboard | DONE | The browser validated and submitted a public comparison, showed both full commit SHAs and the queue state, rendered persisted completion, and reopened the saved run from history. |
 | F37 | Interactive dependency graph with React Flow | NOT STARTED | |
 | F38 | Risk breakdown and test recommendation UI | NOT STARTED | |
 | F39 | Base-revision snapshot creation and lookup | DEFERRED | Optional after full-index benchmarks. |
@@ -96,7 +96,7 @@ Update the status and evidence column immediately after completing each feature.
 | M2 | JS/TS parser and symbol index | DONE | Days 11–15 verified Program creation, diagnostics, symbol identities, supported static relationships and explicit uncertainty. The checkpoint repeated the compiled labelled fixture and cold-start baseline, fixed resolution defects, and passed all local checks. |
 | M3 | Dependency graph and local impact report | DONE | Labelled fixture and live public submissions passed through the queue to persisted reports. Verified atomic graph and report publication, retries, stale-attempt protection and separate results for different SHA pairs. |
 | M4 | Risk engine and test recommendations | DONE | Days 21–23 verified deterministic factors and scoring, missing-factor normalization, confirmed severity floors, ranked static test recommendations, and evidence-gated test-gap scoring. |
-| M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
+| M5 | Local dashboard and optional indexing optimization | IN PROGRESS | Day 24 submission, pinned status, and history are complete. Interactive graph and detailed report inspection are scheduled for Day 25. Snapshot reuse requires benchmark and parity evidence. |
 | M6 | Benchmarks, final validation and demo | NOT STARTED | Benchmarks and the local demo are reproducible. |
 
 ---
@@ -130,7 +130,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 21 | Risk factors | DONE | Computed normalized complexity, dependency impact, and supported contract factors with evidence and explicit unavailability. Passed 379 tests, local checks, and compiled smoke checks. |
 | 22 | Explainable scoring | DONE | Verified weighted scoring, evidence coverage, missing factors, versioned reports, and confirmed floors. Passed 399 tests, local checks, and compiled replay. |
 | 23 | Regression test recommendations | DONE | Ranked static test links and labelled filename suggestions with pinned evidence, reported test gaps, and connected sufficient evidence to scoring. Passed 411 tests, local quality checks, and compiled report replay. |
-| 24 | Dashboard submission and history | NOT STARTED | |
+| 24 | Dashboard submission and history | DONE | Validated and submitted a public GitHub comparison in Chromium. Observed the exact pins, queued, processing and completed states, an empty comparison, and persisted history. Passed 426 tests, local quality checks, and production builds. |
 | 25 | Interactive graph and report | NOT STARTED | |
 | 26 | Benchmark the baseline | NOT STARTED | |
 | 27 | Optional snapshot reuse | NOT STARTED | |
@@ -189,7 +189,8 @@ Update the relevant row at the end of each development day. The detailed objecti
 
 ### Dashboard and incremental analysis
 
-- [ ] Dashboard shows both exact analyzed SHAs.
+- [x] Dashboard shows both exact analyzed SHAs.
+- [x] Dashboard submits public comparisons, tracks active jobs, and reopens saved runs by ID.
 - [ ] Graph displays changed and affected symbols.
 - [ ] If snapshot reuse is added, identity includes repository, commit, analyzer version, and config hash.
 - [ ] If snapshot reuse is added, results match full indexing and unsafe cases fall back to it.
@@ -582,6 +583,15 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Compiled smoke checks.** The built web home and API health endpoint returned HTTP 200. The compiled worker's Redis probe exited 0. The compiled analysis fixture gave seven confirmed and one heuristic recommendation and produced identical report bytes after reversing input order, with SHA-256 `de27e8d3fa1972fdf50d3a294a5d4ee831d67b28c6ffd1951b8fa4b41a9412db`. The compiled BullMQ worker published the fixture report in one attempt, and the built API returned JSON matching the stored report.
 - **Clean setup.** Engine-strict `npm ci --ignore-scripts --offline` installed 431 packages in an isolated copy using combined local npm caches. Prisma Client generation used a writable copy of the cached schema engine. The production build passed in that copy, and the lockfile matched byte for byte.
 - **Limitations and scope.** Evidence represents static dependencies. Runtime dispatch, unresolved package or CommonJS bindings, HTTP URL-only tests, custom runner discovery, and coverage artifacts are outside this implementation. Recommendations retain one representative witness per finding kind and revision, and shared handlers use a representative affected endpoint. The fixture metrics measure relevant paths in the labelled inputs. Test execution, missed failures, test reduction, and public-repository recommendation accuracy were unmeasured. The existing graph traversal deadlines can affect how much evidence is available. `README.md` and `PLAN.md` were preserved. Day 24 remains **NOT STARTED**.
+
+### Day 24 verification notes
+
+- **Prerequisites and scope.** Confirmed Days 1–23 are recorded as DONE. Day 24 follows the PLAN.md checkpoint for dashboard submission and history. The comparison screen includes an overview of saved results. Day 25 interactive graph and detailed report inspection remain **NOT STARTED**.
+- **Dashboard.** Added a responsive Next.js workspace with public repository validation and submission, light and dark themes, keyboard navigation, and a persistent theme preference. Shows full base and head SHAs from the API with commit links, analyzer version, attempts, and the current job phase. The active run polls for updates and preserves its run ID in the URL. It handles submission errors, status lookup and retry, terminal failures, empty history, identical trees, and completed comparisons. Completed cards use the saved changed-file count, score, severity, and evidence coverage when available. Incomplete analysis and omitted file evidence are visible. Earlier exact-diff runs and missing summaries have explicit states.
+- **Durable history and local API.** Added `GET /api/v1/analyses` to read PostgreSQL summaries, newest first. It returns up to 25 rows and a continuation cursor. Rows with equal submission timestamps use run ID order. Full results still come from the existing run endpoint. The dashboard uses a same-origin bridge to the loopback Express API for validation, submission, history, and run details. The bridge restricts routes, request origins, and JSON bodies to 4 KiB. The web scripts bind to loopback. Set `IMPACTLENS_API_PORT` in `apps/web/.env.local` when the Express port differs from 3001. The existing comparison identities, queue processing, response contracts, and database schema were preserved.
+- **Browser verification.** Chromium 159.0.8154.6 exercised the production web app, Express API and worker against PostgreSQL, Redis and public GitHub. The live run moved through queued, processing, and completed. The forward `octocat/hello-world` comparison pinned base `553c2077f0edc3d5dc5d17262f6aa498e69d6f8e` and head `7fd1a60b01f91b314f59955a4e4d4e80d8edf11d`. It completed with one changed file, risk score 2, 30% evidence coverage and insufficient evidence for a severity classification. Comparing the master branch to itself produced a separate run and an empty diff. Verified invalid repository input, a missing run, retrying an interrupted status request, reopening saved history, keyboard navigation, theme persistence, and no horizontal page overflow at 1,440, 820, 390 and 320 px. Axe found zero violations in the WCAG 2.x A/AA rules checked on desktop, tablet, and mobile.
+- **Checks.** `npm test` passed **426 tests across 31 files** in 88.07 seconds on Node.js 22.22.1 and Vitest 5.1.2. All 24 real-service tests ran with isolated PostgreSQL 16.16 and Redis 7.4.12. The 15 added tests cover frontend states and API requests, loopback transport and payload limits, history API errors, and real PostgreSQL history pagination. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, `git diff --check`, and whitespace checks for new files passed. All three existing migrations applied. A separate engine-strict, offline `npm ci --ignore-scripts` installed 431 packages, generated Prisma Client, passed the production build, and left the lockfile byte-identical.
+- **Limits.** The overview describes observed static evidence. Unsupported runtime imports may hide dependencies. Filename-based test suggestions can yield false positives. Repository tests are never executed. The dashboard polls the selected run, and the history Refresh control reloads statuses from the API. The isolated database, queue and final production listeners were stopped. Two earlier preview listeners remained visible on loopback ports 3300 and 3310 after their sessions closed. `README.md` and `PLAN.md` were preserved.
 
 ## 7. Update rules
 

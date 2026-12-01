@@ -8,6 +8,7 @@ import {
 } from "./analysis.js";
 import type { AnalysisErrorCode, PinnedComparison } from "./analysis.js";
 import type { Prisma, PrismaClient } from "./generated/prisma/client.js";
+import type { AnalysisJobResponse } from "./index.js";
 
 const jobSummary = {
   id: true,
@@ -41,7 +42,10 @@ function unchanged(job: JobSnapshot): Prisma.AnalysisJobWhereInput {
   };
 }
 
-export function publicJob({ errorCode, ...job }: JobSummary & { result?: Prisma.JsonValue }) {
+export function publicJob({
+  errorCode,
+  ...job
+}: JobSummary & { result?: Prisma.JsonValue }): AnalysisJobResponse {
   const code = errorCode && isAnalysisErrorCode(errorCode) ? errorCode : "ANALYSIS_UNAVAILABLE";
   const stored = job.result;
   const report: unknown =
@@ -53,6 +57,10 @@ export function publicJob({ errorCode, ...job }: JobSummary & { result?: Prisma.
       : stored;
   return {
     ...job,
+    createdAt: job.createdAt.toISOString(),
+    updatedAt: job.updatedAt.toISOString(),
+    startedAt: job.startedAt?.toISOString() ?? null,
+    finishedAt: job.finishedAt?.toISOString() ?? null,
     ...(report !== undefined && { result: report }),
     error: job.status === "failed" ? { code, message: analysisErrors[code] } : null,
   };
@@ -60,6 +68,15 @@ export function publicJob({ errorCode, ...job }: JobSummary & { result?: Prisma.
 
 export function createAnalysisStore(database: PrismaClient) {
   return {
+    list(cursor?: string) {
+      return database.analysisJob.findMany({
+        ...(cursor === undefined ? {} : { cursor: { id: cursor }, skip: 1 }),
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: analysisHistoryPageSize + 1,
+        select: jobSummary,
+      });
+    },
+
     async submit(comparison: PinnedComparison) {
       const identity = analysisIdentity(comparison);
       // INSERT ... ON CONFLICT DO NOTHING lets concurrent API processes reuse one durable run.
@@ -170,3 +187,4 @@ export function createAnalysisStore(database: PrismaClient) {
 }
 
 export type AnalysisStore = ReturnType<typeof createAnalysisStore>;
+export const analysisHistoryPageSize = 25;

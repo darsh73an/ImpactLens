@@ -48,6 +48,21 @@ describe("analysis status routes", () => {
       });
   });
 
+  it("rejects invalid history cursors and handles an unconfigured history store", async () => {
+    await request(app)
+      .get("/api/v1/analyses?cursor=invalid&cursor=other")
+      .expect(400)
+      .expect("Cache-Control", "no-store")
+      .expect({
+        error: {
+          code: "INVALID_HISTORY_CURSOR",
+          message: "Use the cursor returned by the history endpoint.",
+        },
+      });
+
+    await request(app).get("/api/v1/analyses").expect(503).expect("Cache-Control", "no-store");
+  });
+
   it("validates the analysis ID before looking it up", async () => {
     await request(app)
       .get("/api/v1/analyses/invalid")

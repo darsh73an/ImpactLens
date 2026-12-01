@@ -1,0 +1,200 @@
+"use client";
+
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+
+import {
+  AnalysisRequestError,
+  getAnalysis,
+  getHistory,
+  isPending,
+  runIdPattern,
+} from "../../lib/analysis-client";
+import type { AnalysisHistory, AnalysisJob } from "../../lib/analysis-client";
+
+const selectionEvent = "impactlens:run-selection";
+
+function subscribeToRun(listener: () => void) {
+  window.addEventListener("popstate", listener);
+  window.addEventListener(selectionEvent, listener);
+  return () => {
+    window.removeEventListener("popstate", listener);
+    window.removeEventListener(selectionEvent, listener);
+  };
+}
+
+export function useSelectedRun() {
+  return useSyncExternalStore(
+    subscribeToRun,
+    () => new URLSearchParams(window.location.search).get("run"),
+    () => null,
+  );
+}
+
+export function runHref(id: string) {
+  return `?run=${encodeURIComponent(id)}#run-details`;
+}
+
+export function selectRun(id: string) {
+  if (new URLSearchParams(window.location.search).get("run") !== id) {
+    window.history.pushState(null, "", runHref(id));
+    window.dispatchEvent(new Event(selectionEvent));
+  }
+  requestAnimationFrame(() => {
+    document.getElementById("run-heading")?.focus({ preventScroll: true });
+    document.getElementById("run-details")?.scrollIntoView();
+  });
+}
+
+export function requestMessage(error: unknown) {
+  return error instanceof AnalysisRequestError
+    ? error.message
+    : "Could not connect to the local analysis service. Try again.";
+}
+
+type RunSnapshot = {
+  id: string;
+  job: AnalysisJob | null;
+  error: string | null;
+  notFound?: boolean;
+};
+
+export function useRun(
+  id: string | null,
+  submitted: AnalysisJob | null,
+  updateHistory: (job: AnalysisJob) => void,
+) {
+  const [snapshot, setSnapshot] = useState<RunSnapshot | null>(null);
+  const [revision, setRevision] = useState(0);
+  const seed = submitted?.id === id ? submitted : null;
+  const invalid = id !== null && !runIdPattern.test(id);
+
+  useEffect(() => {
+    if (!id || invalid) return;
+    const controller = new AbortController();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let current = seed;
+    let consecutiveErrors = 0;
+
+    async function readRun(runId: string) {
+      try {
+        const job = await getAnalysis(runId, controller.signal);
+        if (controller.signal.aborted) return;
+        current = job;
+        consecutiveErrors = 0;
+        setSnapshot({ id: runId, job, error: null });
+        updateHistory(job);
+        if (isPending(job)) timeout = setTimeout(() => void readRun(runId), 1500);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const notFound =
+          error instanceof AnalysisRequestError && error.code === "ANALYSIS_NOT_FOUND";
+        setSnapshot((previous) => ({
+          id: runId,
+          job: notFound ? null : (current ?? (previous?.id === runId ? previous.job : null)),
+          error: requestMessage(error),
+          notFound,
+        }));
+        if (!notFound && current && isPending(current) && ++consecutiveErrors <= 3) {
+          timeout = setTimeout(() => void readRun(runId), 3000);
+        }
+      }
+    }
+
+    void readRun(id);
+    return () => {
+      controller.abort();
+      clearTimeout(timeout);
+    };
+  }, [id, invalid, revision, seed, updateHistory]);
+
+  const selected = snapshot?.id === id ? snapshot : null;
+  return {
+    job: selected ? selected.job : seed,
+    error: invalid ? "Use a link from comparison history." : (selected?.error ?? null),
+    notFound: invalid || selected?.notFound === true,
+    retry: () => {
+      setSnapshot((value) =>
+        value?.id === id ? { ...value, error: null, notFound: false } : value,
+      );
+      setRevision((value) => value + 1);
+    },
+  };
+}
+
+export function useHistory() {
+  const [data, setData] = useState<AnalysisHistory | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [request, setRequest] = useState<{ cursor: string | null }>(() => ({ cursor: null }));
+  const [completed, setCompleted] = useState<typeof request | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { cursor } = request;
+    void getHistory(cursor, controller.signal)
+      .then((page) => {
+        if (controller.signal.aborted) return;
+        setData((previous) => {
+          if (!previous) return page;
+          const stored = new Map(previous.analyses.map((job) => [job.id, job]));
+          const fresh = page.analyses.map((job) => {
+            const known = stored.get(job.id);
+            return known && known.updatedAt > job.updatedAt ? known : job;
+          });
+          return {
+            analyses: cursor
+              ? [...previous.analyses, ...fresh.filter(({ id }) => !stored.has(id))]
+              : fresh,
+            nextCursor: page.nextCursor,
+          };
+        });
+        setError(null);
+        setCompleted(request);
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(requestMessage(reason));
+        setCompleted(request);
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [request]);
+
+  const updateJob = useCallback(
+    ({ id, updatedAt, status, attempts, startedAt, finishedAt, error }: AnalysisJob) => {
+      setData((previous) => {
+        const row = previous?.analyses.find((job) => job.id === id);
+        if (
+          !previous ||
+          !row ||
+          row.updatedAt > updatedAt ||
+          (row.updatedAt === updatedAt && row.status === status)
+        )
+          return previous;
+        return {
+          ...previous,
+          analyses: previous.analyses.map((job) =>
+            job.id === id
+              ? { ...job, updatedAt, status, attempts, startedAt, finishedAt, error }
+              : job,
+          ),
+        };
+      });
+    },
+    [],
+  );
+
+  const busy = completed !== request;
+  return {
+    updateJob,
+    data,
+    error: busy ? null : error,
+    busy,
+    refresh: () => {
+      setRequest({ cursor: null });
+    },
+    more: () => {
+      if (data?.nextCursor) setRequest({ cursor: data.nextCursor });
+    },
+  };
+}

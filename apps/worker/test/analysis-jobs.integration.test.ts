@@ -655,6 +655,63 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     expect(complete).toHaveBeenCalledTimes(2);
   }, 15_000);
 
+  it("lists durable summaries by newest submission with stable cursor pages", async () => {
+    const f = await setup(cleanup);
+    const pageSchema = z.object({
+      analyses: z.array(reportSchema),
+      nextCursor: z.string().nullable(),
+    });
+
+    async function history(cursor?: string) {
+      const response = await f.api.request(
+        cursor ? `${analysesPath}?cursor=${cursor}` : analysesPath,
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      return pageSchema.parse(await response.json());
+    }
+
+    expect(await history()).toEqual({ analyses: [], nextCursor: null });
+    const createdAt = new Date("2026-01-01T00:00:00Z");
+    const identities = Array.from({ length: 26 }, (_, index) =>
+      analysisIdentity({
+        repositoryUrl: f.repositoryUrl,
+        baseSha,
+        headSha: index.toString(16).padStart(40, "0"),
+      }),
+    );
+    await f.database.analysisJob.createMany({
+      data: identities.map((identity) => ({
+        ...identity,
+        createdAt,
+        status: "failed",
+        errorCode: "DIFF_LIMIT",
+        finishedAt: createdAt,
+        deliverySettled: true,
+      })),
+    });
+    await f.post();
+    f.startWorker();
+    const completed = await f.atStatus("completed");
+
+    const first = await history();
+    expect(first.analyses).toHaveLength(25);
+    expect(first.analyses[0]).toMatchObject({ id: f.id, status: "completed", baseSha, headSha });
+    expect(first.analyses[0]).not.toHaveProperty("result");
+    expect(first.nextCursor).toBe(first.analyses.at(-1)?.id);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await history(first.nextCursor ?? undefined);
+    expect(second.nextCursor).toBeNull();
+    expect([...first.analyses, ...second.analyses].map(({ id }) => id)).toEqual([
+      f.id,
+      ...identities
+        .map(({ id }) => id)
+        .sort()
+        .reverse(),
+    ]);
+    expect(await f.atStatus("completed")).toEqual(completed);
+  }, 15_000);
+
   it("deduplicates concurrent submissions, persists lifecycle, and isolates revision pairs", async () => {
     const f = await setup(cleanup);
     const otherDatabase = createDatabase(f.databaseUrl);

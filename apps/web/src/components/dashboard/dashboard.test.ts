@@ -1,0 +1,197 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  getAnalysis,
+  getHistory,
+  submitComparison,
+  validateComparison,
+} from "../../lib/analysis-client";
+import type { AnalysisJob } from "../../lib/analysis-client";
+import { History } from "./history";
+import { RunDetails } from "./run-details";
+
+const job: AnalysisJob = {
+  id: `analysis-${"a".repeat(64)}`,
+  status: "queued",
+  repositoryUrl: "https://github.com/owner/repo",
+  baseSha: "a".repeat(40),
+  headSha: "b".repeat(40),
+  analyzerVersion: "impact-analysis-v4",
+  configHash: "c".repeat(64),
+  attempts: 0,
+  error: null,
+  createdAt: "2026-12-01T00:00:00.000Z",
+  updatedAt: "2026-12-01T00:00:00.000Z",
+  startedAt: null,
+  finishedAt: null,
+};
+const input = { repositoryUrl: job.repositoryUrl, base: "main", head: "feature" };
+const pinnedReport = {
+  runId: job.id,
+  reportVersion: "impact-report-v2",
+  repositoryUrl: job.repositoryUrl,
+  baseSha: job.baseSha,
+  headSha: job.headSha,
+  configHash: job.configHash,
+  analyzerVersion: job.analyzerVersion,
+  exactDiffComplete: true,
+  complete: false,
+  files: [{ analysis: { status: "skipped", reason: "unsupported_extension" } }],
+  riskAssessment: {
+    score: 0,
+    severity: "Insufficient evidence",
+    evidenceCoverage: { ratio: 0.3, status: "partial" },
+  },
+};
+
+const renderRun = (run: AnalysisJob | null, error: string | null = null, notFound = false) =>
+  renderToStaticMarkup(createElement(RunDetails, { job: run, error, notFound, retry: vi.fn() }));
+const renderHistory = (
+  data: Parameters<typeof History>[0]["data"],
+  busy: boolean,
+  error: string | null = null,
+) =>
+  renderToStaticMarkup(
+    createElement(History, {
+      data,
+      busy,
+      error,
+      refresh: vi.fn(),
+      more: vi.fn(),
+      selectedId: job.id,
+      selectedJob: { ...job, status: "processing" },
+    }),
+  );
+
+describe("dashboard state rendering", () => {
+  it("shows loading separately from empty history and API failure", () => {
+    expect(renderHistory(null, true)).toContain("Loading comparison history");
+    expect(renderHistory({ analyses: [], nextCursor: null }, false)).toContain(
+      "No comparisons yet",
+    );
+    const error = renderHistory(null, false, "Local analysis is temporarily unavailable.");
+    expect(error).toContain("History unavailable");
+    expect(error).not.toContain("No comparisons yet");
+  });
+
+  it("links history to the pinned run and uses the newest selected job status", () => {
+    const html = renderHistory({ analyses: [job], nextCursor: job.id }, false);
+    expect(html).toContain(`?run=${job.id}#run-details`);
+    expect(html).toContain("Processing");
+    expect(html).toContain("Load older comparisons");
+  });
+
+  it("shows pins and the real queue state before any analytics are available", () => {
+    const html = renderRun(job);
+    expect(html).toContain(`/commit/${job.baseSha}`);
+    expect(html).toContain(`/commit/${job.headSha}`);
+    expect(html).toContain('aria-current="step"');
+    expect(html).toContain("Waiting for a local analysis worker");
+    expect(html).not.toContain("Risk score");
+  });
+
+  it("renders only the published score, severity and coverage, including numeric zero and omissions", () => {
+    const html = renderRun({ ...job, status: "completed", result: pinnedReport });
+    expect(html).toContain("Changed files</dt><dd>1");
+    expect(html).toContain("Risk score</dt><dd>0");
+    expect(html).toContain("30%");
+    expect(html).toContain("Insufficient evidence");
+    expect(html).toContain("Static impact analysis is incomplete");
+    expect(html).toContain("1 changed file has omitted analysis or line evidence.");
+  });
+
+  it("preserves committed empty and legacy results and hides mismatched report data", () => {
+    const legacy = renderRun({
+      ...job,
+      analyzerVersion: "exact-diff-v1",
+      status: "completed",
+      result: {
+        repositoryUrl: job.repositoryUrl,
+        baseSha: job.baseSha,
+        headSha: job.headSha,
+        complete: true,
+        files: [],
+      },
+    });
+    expect(legacy).toContain("The two pinned commits have no file changes");
+    expect(legacy).toContain("Unavailable");
+    const mismatched = renderRun({
+      ...job,
+      status: "completed",
+      result: { ...pinnedReport, headSha: job.baseSha },
+    });
+    expect(mismatched).toContain("Summary unavailable for this saved run");
+    expect(mismatched).not.toContain("Risk score");
+  });
+
+  it("distinguishes a terminal analysis failure from a failed status request with retry", () => {
+    expect(
+      renderRun({
+        ...job,
+        status: "failed",
+        error: {
+          code: "DIFF_LIMIT",
+          message: "The selected revisions exceed the diff size or changed path limit.",
+        },
+      }),
+    ).toContain("DIFF_LIMIT");
+    expect(renderRun(null, "Could not reach the API.")).toContain("Retry status");
+    expect(renderRun(null, "Analysis not found.", true)).not.toContain("Retry status");
+  });
+});
+
+describe("dashboard API client", () => {
+  it("validates, submits, and reads the returned pins through the existing API paths", async () => {
+    const fetchApi = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ repositoryUrl: job.repositoryUrl }))
+      .mockResolvedValueOnce(Response.json(job, { status: 202 }))
+      .mockResolvedValueOnce(Response.json({ ...job, status: "processing" }))
+      .mockResolvedValueOnce(Response.json({ analyses: [job], nextCursor: null }));
+    const { signal } = new AbortController();
+
+    await expect(validateComparison(input, signal)).resolves.toBe(job.repositoryUrl);
+    await expect(submitComparison(input, signal)).resolves.toMatchObject({
+      baseSha: job.baseSha,
+      headSha: job.headSha,
+    });
+    await expect(getAnalysis(job.id, signal)).resolves.toMatchObject({ status: "processing" });
+    await expect(getHistory(job.id, signal)).resolves.toEqual({
+      analyses: [job],
+      nextCursor: null,
+    });
+    expect(fetchApi.mock.calls.map(([path]) => path)).toEqual([
+      "/api/v1/analyses/validate",
+      "/api/v1/analyses",
+      `/api/v1/analyses/${job.id}`,
+      `/api/v1/analyses?cursor=${job.id}`,
+    ]);
+    expect(fetchApi.mock.calls[1][1]).toMatchObject({
+      body: JSON.stringify(input),
+      method: "POST",
+      signal,
+    });
+  });
+
+  it("surfaces actionable API errors and rejects an unrelated run returned by the API", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: { code: "AMBIGUOUS_REVISION", message: "Use a qualified revision." } },
+          { status: 422 },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json(job));
+    const { signal } = new AbortController();
+
+    await expect(submitComparison(input, signal)).rejects.toMatchObject({
+      code: "AMBIGUOUS_REVISION",
+      message: "Use a qualified revision.",
+    });
+    await expect(getAnalysis(`analysis-${"b".repeat(64)}`, signal)).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+  });
+});
