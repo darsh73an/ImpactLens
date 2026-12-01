@@ -5,6 +5,7 @@
   "workspaces": [
     "packages/shared",
     "packages/code-analyzer",
+    "packages/graph-engine",
     "apps/web",
     "apps/api",
     "apps/worker"

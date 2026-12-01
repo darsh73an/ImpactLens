@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 15 of 30
-- **Current milestone:** M2 — JS/TS parser and symbol index complete
-- **Current feature:** Day 15 parser checkpoint is complete in `@impactlens/code-analyzer`.
-- **Next action:** Day 16 dependency graph persistence remains NOT STARTED.
+- **Current day:** Day 16 of 30
+- **Current milestone:** M3 — dependency graph and local impact report in progress
+- **Current feature:** Day 16 dependency graph construction, persistence and worker adjacency loading are complete.
+- **Next action:** Day 17 change mapping and bounded reverse BFS remains NOT STARTED.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -52,7 +52,7 @@ Update the status and evidence column immediately after completing each feature.
 | F20 | Import/export extraction and supported reference resolution | DONE | Day 13 verified checker-backed imports, re-exports, calls and references, including path aliases, cycles and explicit uncertainty. |
 | F21 | Revision-aware symbol identity and source locations | DONE | Tests verified stable declaration keys, revision-specific IDs, distinct nested and overloaded declarations, and exact UTF-16 spans and line ranges. |
 | F22 | Typed dependency-edge model and provenance | DONE | Dependency records include revision-scoped endpoints, exact source spans, evidence kind and runtime or type-only usage. |
-| F23 | In-memory adjacency graph | NOT STARTED | |
+| F23 | In-memory adjacency graph | DONE | The worker loads deterministic incoming and outgoing maps for confirmed relationships. Fixtures covered cycles, self-edges, isolated nodes, type-only usage and empty graphs. |
 | F24 | Bounded reverse-BFS impact analysis | NOT STARTED | |
 | F25 | Direct/transitive impact paths and uncertainty reporting | NOT STARTED | |
 | F26 | Express route and entry-point detection | NOT STARTED | |
@@ -81,6 +81,7 @@ Update the status and evidence column immediately after completing each feature.
 | F49 | Public Git retrieval and immutable revision resolution | DONE | The resolver pinned live branches, both tag types, and historical commits. It rejected a fork-only SHA and missing selections. Added 44 mocked HTTP tests. |
 | F50 | Local scope revision | DONE | Removed GitHub automation and App code. Clean install, local quality checks, 32 tests, production builds, and infrastructure smoke checks passed. |
 | F51 | Labelled JS/TS parser fixtures and cold-start baseline | DONE | The mixed fixture matched 22 labelled symbols and 30 cross-file relationships. Parser startup and peak RSS were measured at 13, 100 and 500 source files. |
+| F52 | Revision-scoped PostgreSQL graph persistence | DONE | Six PostgreSQL tests verified exact round trips, concurrent saves, isolation, unique and foreign-key constraints, rollback and integrity checks. |
 
 ---
 
@@ -92,7 +93,7 @@ Update the status and evidence column immediately after completing each feature.
 | Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
 | M1 | Manual public repository comparison | DONE | The compiled API accepted two concurrent submissions for the same public repository and pinned pair during a Redis outage. Both returned one run ID. After Redis restarted, the worker persisted the expected one-file diff in one attempt. |
 | M2 | JS/TS parser and symbol index | DONE | Days 11–15 verified Program creation, diagnostics, symbol identities, supported static relationships and explicit uncertainty. The checkpoint repeated the compiled labelled fixture and cold-start baseline, fixed resolution defects, and passed all local checks. |
-| M3 | Dependency graph and local impact report | NOT STARTED | Known changes produce the expected evidence paths in a pinned comparison. |
+| M3 | Dependency graph and local impact report | IN PROGRESS | Day 16 stores revision-scoped graphs and restores worker adjacency. Change mapping, evidence paths and local reporting are scheduled for later days. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
 | M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
 | M6 | Benchmarks, final validation and demo | NOT STARTED | Benchmarks and the local demo are reproducible. |
@@ -120,7 +121,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 13 | Dependency resolution | DONE | Verified supported imports, exports, calls and references with explicit uncertainty. Passed 12 new tests, 303 total tests, all local checks and a compiled analyzer smoke check. |
 | 14 | Parser fixtures and baseline | DONE | Verified manually labelled symbols and relationships, uncertainty and determinism. Recorded cold-start time and memory. Both full test modes passed all 305 tests. |
 | 15 | Parser checkpoint | DONE | Reviewed the Days 11–15 static analysis milestone, corrected unsupported binding and call classification, and documented verified constructs and limitations. Passed 308 tests, all local checks, and the compiled analyzer smoke and baseline. |
-| 16 | Dependency graph persistence | NOT STARTED | |
+| 16 | Dependency graph persistence | DONE | Built deterministic revision-scoped nodes and relationships, stored evidence atomically in PostgreSQL, and restored worker adjacency maps. Passed 324 tests across 20 files and the production graph round trip. |
 | 17 | Change mapping and reverse BFS | NOT STARTED | |
 | 18 | Route and entry-point tagging | NOT STARTED | |
 | 19 | Persist and serve impact reports | NOT STARTED | |
@@ -168,6 +169,8 @@ Update the relevant row at the end of each development day. The detailed objecti
 - [x] Symbol identities distinguish same-name declarations.
 - [x] Source locations are correct.
 - [x] Unresolved and dynamic references are reported.
+- [x] PostgreSQL stores revision-scoped graph nodes, typed relationships and source evidence.
+- [x] The worker loads confirmed incoming and outgoing adjacency from persisted rows.
 - [ ] Graph traversal handles cycles and respects limits.
 - [ ] Impact results include evidence paths.
 
@@ -460,6 +463,18 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Local verification.** `npm test` passed 308 tests across 17 files in 45.45 s, including all 12 integration tests with dedicated PostgreSQL 16.16 and Redis 7.4.12 instances. `npm run db:migrate` applied both migrations. The test containers and volumes were removed. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0. The web build prerendered `/`. An isolated, engine-strict `npm ci --ignore-scripts --offline` installed 430 packages using a combined local cache and preserved the lockfile. The compiled export in that copy resolved two relationships to a single fixture symbol. Git confirmed `README.md` and `PLAN.md` match their starting versions.
 - **Remaining limitations.** The results describe one pinned tree per call. Runtime dispatch and reassignment, dynamic loading, callbacks, reflection, injection, external package internals and CommonJS interop remain outside supported binding. Syntax-invalid files are omitted from symbol and dependency extraction. The compiler excludes standard library loading and installed dependencies and does not report semantic diagnostics. Stable keys may change when declarations move, are renamed, change signature, or exchange positions with indistinguishable declarations. The labelled fixture does not measure whole-repository or impact accuracy. The small fixture benchmarks do not measure dependency-index latency or establish repository capacity.
 - **Files changed.** Updated the dependency resolver, binding resolution, uncertainty types, dependency fixtures, label evaluator and tests, worker integration test setup and this tracker.
+
+### Day 16 verification notes
+
+- **Graph construction.** `@impactlens/graph-engine` consumes the normalized file inventory, symbol index and dependency index. The graph identity includes the repository ID, exact commit SHA, both analyzer versions and the configuration hash. Declaration nodes reuse analyzer IDs and stable keys. Module nodes derive a stable key from the repository and path and an ID from that key and the commit. Confirmed relationships point from the dependent to its dependency. An observation ID includes the graph scope, endpoints, relationship type, usage, resolution, evidence kind and UTF-16 offsets. Exact repeats collapse and distinct source sites remain distinct. The graph preserves declaration and evidence spans, type-only usage, and skipped-file metadata. Incoming and outgoing maps include isolated nodes and carry confirmed relationships. Unresolved, external, dynamic and ambiguous observations retain their reasons and source evidence with no target endpoint.
+- **Transactional persistence.** Migration `20261201010000_dependency_graph` adds `dependency_graph_revisions`, `source_symbols` for declaration and module nodes, and `dependency_edges` for observations. Composite foreign keys constrain edges to their own graph. Unique indexes cover graph scope, node keys, module paths and observations, including nullable target and reason values. Endpoint and path indexes support scoped lookup. Checks enforce identity, node roles, relationship type and usage, resolution and source coordinates. Declaration metadata uses validated JSON text so escaped JavaScript names round-trip through PostgreSQL. The worker uses batches of 250 rows in a single transaction. Concurrent matching saves reuse one immutable graph, and changed content at the same scope returns `GRAPH_CONFLICT`. A repeatable-read load validates the stored checksum and rebuilds the adjacency maps. Deleting a graph revision cascades to its rows.
+- **Limits and isolation.** The graph accepts at most 2,000 module records, 20,000 symbols, 20,000 dependency observations and 32 MiB of serialized records per revision. The store bounds reads and uses a 4.5-second statement timeout and a 15-second transaction timeout. The builder verifies repository and revision identities, paths and endpoint membership against the scoped analysis. It uses analyzer records as data and has no compiler, file or network access at runtime. Tests exercised synthetic Python and Java records through the same contract.
+- **Full test suite passed.** With `IMPACTLENS_TEST_DATABASE_URL` and `IMPACTLENS_TEST_REDIS_URL` set to the isolated PostgreSQL 16.16 and Redis 7.4.12 services, `npm test` passed **324 tests across 20 files** in 34.42 seconds. The 16 new tests comprise nine graph unit tests, one compiled analyzer fixture test and six real PostgreSQL integration tests. All 12 existing job integration tests also passed. Graph integration covered batches spanning 511 observations, separate connections, 12 concurrent saves, conflicting writes, revision and repository isolation, empty graphs, invalid references, database rollback and retry, cascade deletion, and detection of partial data.
+- **Production and schema checks passed.** `npm run db:generate`, `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` exited 0. The web build prerendered `/`. Prisma validation and format checks passed. `npm run db:migrate` applied all three migrations to an empty test database, a repeat deploy reported no pending migrations, and `prisma migrate diff --exit-code` found no schema drift.
+- **Compiled smoke check passed.** Node loaded the production analyzer and graph exports and the compiled worker store. The mixed fixture returned 13 sources and 22 symbols. It persisted and reloaded 35 nodes, 36 confirmed edges including five type-only edges, and 20 uncertain observations. Reversing the input order produced identical results. A lookup under a different commit SHA returned no graph.
+- **Clean-copy and cleanup checks passed.** An engine-strict `npm ci --ignore-scripts --offline` installed 431 packages from combined local npm caches. With Prisma pointed at the installed schema engine, client generation and the root production build passed in the clean copy. The lockfile stayed byte-identical. Whitespace checks covered all 11 new files. The isolated PostgreSQL and Redis containers, volumes, network and clean-copy directory were removed.
+- **Scope and limitations.** Graph persistence is available through the internal worker store for an already analyzed revision. The queue still runs the exact-diff stage. The store requires a caller-supplied configuration hash and preserves the source and resolution evidence emitted by the analyzer. The earlier parser limitations still apply. The limits are per graph and the fixture runs do not measure repository capacity or traversal performance. Day 17 remains `NOT STARTED`.
+- **Files changed.** Added the graph-engine workspace and fixtures, the worker graph store and PostgreSQL integration suite, and the graph migration. Updated the Prisma schema, workspace manifests and lockfile, Vitest configuration and this tracker. The Day 16 scope and acceptance documents are preserved. [README.md](README.md) · [PLAN.md](PLAN.md)
 
 ## 7. Update rules
 

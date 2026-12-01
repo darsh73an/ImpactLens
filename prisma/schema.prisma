@@ -75,3 +75,63 @@ model AnalysisJob {
   @@index([deliverySettled, id])
   @@map("analysis_jobs")
 }
+
+model DependencyGraphRevision {
+  id                        String           @id @db.Char(64)
+  repositoryId              String           @map("repository_id")
+  commitSha                 String           @map("commit_sha") @db.Char(40)
+  symbolAnalyzerVersion     String           @map("symbol_analyzer_version") @db.VarChar(128)
+  dependencyAnalyzerVersion String           @map("dependency_analyzer_version") @db.VarChar(128)
+  configHash                String           @map("config_hash") @db.Char(64)
+  contentHash               String           @map("content_hash") @db.Char(64)
+  nodes                     GraphNode[]
+  relationships             DependencyEdge[]
+
+  @@unique([repositoryId, commitSha, symbolAnalyzerVersion, dependencyAnalyzerVersion, configHash], map: "dependency_graph_revisions_scope_key")
+  @@map("dependency_graph_revisions")
+}
+
+model GraphNode {
+  graphId    String                  @map("graph_id") @db.Char(64)
+  id         String                  @db.Char(64)
+  key        String                  @db.Char(64)
+  kind       String
+  path       String
+  language   String
+  skipped    Boolean                 @default(false)
+  symbolData String?                 @map("symbol_data")
+  graph      DependencyGraphRevision @relation(fields: [graphId], references: [id], onDelete: Cascade)
+  incoming   DependencyEdge[]        @relation("TargetNode")
+  outgoing   DependencyEdge[]        @relation("SourceNode")
+
+  @@id([graphId, id])
+  @@unique([graphId, key])
+  @@index([graphId, path])
+  @@map("source_symbols")
+}
+
+model DependencyEdge {
+  graphId      String                  @map("graph_id") @db.Char(64)
+  id           String                  @db.Char(64)
+  sourceId     String                  @map("source_id") @db.Char(64)
+  targetId     String?                 @map("target_id") @db.Char(64)
+  kind         String
+  usage        String
+  status       String
+  reason       String?
+  evidenceKind String                  @map("evidence_kind")
+  startOffset  Int                     @map("start_offset")
+  startLine    Int                     @map("start_line")
+  startColumn  Int                     @map("start_column")
+  endOffset    Int                     @map("end_offset")
+  endLine      Int                     @map("end_line")
+  endColumn    Int                     @map("end_column")
+  graph        DependencyGraphRevision @relation(fields: [graphId], references: [id], onDelete: Cascade)
+  source       GraphNode               @relation("SourceNode", fields: [graphId, sourceId], references: [graphId, id], onDelete: Cascade)
+  target       GraphNode?              @relation("TargetNode", fields: [graphId, targetId], references: [graphId, id], onDelete: Cascade)
+
+  @@id([graphId, id])
+  @@unique([graphId, sourceId, targetId, kind, usage, status, reason, evidenceKind, startOffset, endOffset], map: "dependency_edges_observation_key")
+  @@index([graphId, targetId])
+  @@map("dependency_edges")
+}

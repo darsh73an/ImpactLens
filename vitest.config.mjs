@@ -9,6 +9,12 @@ export default defineConfig({
         find: /^@impactlens\/shared\/(analysis|analysis-store|database)$/,
         replacement: fileURLToPath(new URL("./packages/shared/src/$1.ts", import.meta.url)),
       },
+      {
+        find: "@impactlens/graph-engine",
+        replacement: fileURLToPath(
+          new URL("./packages/graph-engine/src/index.ts", import.meta.url),
+        ),
+      },
     ],
   },
   test: {
@@ -20,14 +26,21 @@ export default defineConfig({
         test: {
           name: "workspace",
           include: ["{apps,packages}/**/*.{test,spec}.ts"],
-          exclude: [...configDefaults.exclude, "packages/code-analyzer/**"],
+          exclude: [
+            ...configDefaults.exclude,
+            "packages/code-analyzer/**",
+            "packages/graph-engine/test/analyzer-graph.test.ts",
+          ],
         },
       },
       {
         extends: true,
         test: {
           name: "code-analyzer",
-          include: ["packages/code-analyzer/**/*.{test,spec}.ts"],
+          include: [
+            "packages/code-analyzer/**/*.{test,spec}.ts",
+            "packages/graph-engine/test/analyzer-graph.test.ts",
+          ],
           globalSetup: ["packages/code-analyzer/test/build-analyzer.mjs"],
           // Near-limit fixtures share the production compiler's fixed wall deadline.
           fileParallelism: false,
