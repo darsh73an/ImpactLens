@@ -1,0 +1,102 @@
+import {
+  nodeName,
+  type EvidenceIndex,
+  type Finding,
+  type ImpactRevision,
+  type Witness,
+} from "./impact-report";
+
+export const graphLimits = { nodes: 48, edges: 72 };
+export type GraphMode = "symbols" | "files";
+export type GraphFilter = "all" | Finding["usage"];
+export type GraphFocus = { nodeId: string; witness?: Witness; mode: GraphMode };
+
+export function selectGraphEvidence(
+  revision: Pick<
+    ImpactRevision,
+    "changedSymbols" | "changedModules" | "affectedSymbols" | "affectedFiles"
+  >,
+  evidence: EvidenceIndex,
+  {
+    mode,
+    usage,
+    query,
+    focus,
+    isolate,
+  }: { mode: GraphMode; usage: GraphFilter; query: string; focus?: GraphFocus; isolate: boolean },
+) {
+  const roots = [...revision.changedSymbols, ...revision.changedModules];
+  const changed = new Set(roots.map(({ id }) => id));
+  const findings = mode === "symbols" ? revision.affectedSymbols : revision.affectedFiles;
+  const eligibleRoots = mode === "symbols" ? revision.changedSymbols : revision.changedModules;
+  const matching = query.trim().toLowerCase();
+  function matches(id: string) {
+    if (!matching) return true;
+    const node = evidence.nodes.get(id);
+    return (
+      node &&
+      (node.path.toLowerCase().includes(matching) ||
+        nodeName(node).toLowerCase().includes(matching))
+    );
+  }
+
+  const candidates = findings.filter(
+    ({ shortestPath, usage: findingUsage }) =>
+      (usage === "all" || usage === findingUsage) && matches(shortestPath.nodeId),
+  );
+  const matchingRoots = eligibleRoots.filter(({ id }) => matches(id));
+  const shownNodes = new Map<string, number>();
+  const shownEdges = new Set<string>();
+
+  function add(id: string, witness?: Witness) {
+    const steps = witness?.steps.map((key) => evidence.edges.get(key)) ?? [];
+    const chain = new Map<string, number>([[witness?.startId ?? id, 0]]);
+    const edgeIds = new Set<string>();
+    let previous = witness?.startId;
+    for (const [offset, step] of steps.entries()) {
+      // Edges store dependent -> dependency. The witness is ordered from the change outward.
+      if (!step || step.edge.targetId !== previous) return false;
+      previous = step.edge.sourceId;
+      edgeIds.add(step.edge.id);
+      chain.set(previous, offset + 1);
+    }
+    if (witness && (previous !== id || witness.distance !== steps.length)) return false;
+    if ([...chain.keys()].some((key) => !evidence.nodes.has(key))) return false;
+    const newNodes = [...chain.keys()].filter((key) => !shownNodes.has(key)).length;
+    const newEdges = [...edgeIds].filter((key) => !shownEdges.has(key)).length;
+    if (
+      shownNodes.size + newNodes > graphLimits.nodes ||
+      shownEdges.size + newEdges > graphLimits.edges
+    )
+      return false;
+    for (const [key, depth] of chain) {
+      shownNodes.set(key, Math.min(depth, shownNodes.get(key) ?? depth));
+    }
+    for (const key of edgeIds) shownEdges.add(key);
+    return true;
+  }
+
+  const focused = focus ? add(focus.nodeId, focus.witness) : false;
+  let included = 0;
+  if (!isolate) {
+    const ordered = [...candidates].sort(
+      (a, b) => a.shortestPath.distance - b.shortestPath.distance,
+    );
+    for (const finding of ordered) {
+      const witness =
+        usage === "runtime" ? (finding.runtimePath ?? finding.shortestPath) : finding.shortestPath;
+      if (add(witness.nodeId, witness)) included++;
+    }
+    for (const { id } of matchingRoots) {
+      if (add(id)) included++;
+    }
+  }
+  return {
+    nodes: shownNodes,
+    edges: shownEdges,
+    changed,
+    focused,
+    included,
+    candidates: matchingRoots.length + candidates.length,
+  };
+}

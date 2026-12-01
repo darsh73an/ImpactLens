@@ -1,3 +1,4 @@
+import type { RepositoryFile } from "@impactlens/code-analyzer";
 import type { PinnedComparison } from "@impactlens/shared/analysis";
 
 export type { PinnedComparison };
@@ -45,6 +46,24 @@ export type TreeChange =
   | { kind: "renamed"; old: FileVersion; new: FileVersion; similarity: number };
 
 export type ChangedFile = TreeChange & { lines: LineDiff; analysis: AnalysisEligibility };
+
+type SourceOmissionReason =
+  | "non-regular-file"
+  | "unsafe-path"
+  | "path-limit"
+  | "generated"
+  | "file-size-limit"
+  | "file-count-limit"
+  | "tree-size-limit"
+  | "binary"
+  | "non-utf8"
+  | "incompatible-line-endings";
+
+export type RevisionSources = {
+  files: readonly RepositoryFile[];
+  omissions: readonly { path: string; reason: SourceOmissionReason }[];
+  otherFiles: number;
+};
 
 const errorMessages = {
   INVALID_COMPARISON: "Use a canonical public GitHub repository URL and two pinned commit SHAs.",

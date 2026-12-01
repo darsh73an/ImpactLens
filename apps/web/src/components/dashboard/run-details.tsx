@@ -1,7 +1,10 @@
 import { isPending } from "../../lib/analysis-client";
 import type { AnalysisJob } from "../../lib/analysis-client";
 import { comparisonSummary } from "../../lib/comparison-summary";
+import { readSavedReport } from "../../lib/impact-report";
 import { Icon } from "./icons";
+import { Tag } from "./report/evidence";
+import { Report } from "./report/report";
 import { RunStatus } from "./run-status";
 
 type Props = {
@@ -14,6 +17,7 @@ type Props = {
 export function RunDetails({ job, error, notFound, retry }: Props) {
   const status = job?.status;
   const summary = job && comparisonSummary(job);
+  const saved = job && readSavedReport(job);
   return (
     <section id="run-details" className="run-section" aria-labelledby="run-heading">
       <div className="section-heading">
@@ -66,24 +70,29 @@ export function RunDetails({ job, error, notFound, retry }: Props) {
               <span>
                 Attempts <strong>{job.attempts}</strong>
               </span>
+              {saved?.kind === "impact" && !saved.data.complete && (
+                <Tag tone="warning">Partial static analysis</Tag>
+              )}
             </div>
-            <ol className="run-steps" aria-label="Analysis progress">
-              <Step label="Queued" state={status === "queued" ? "current" : "done"} />
-              <Step
-                label="Processing"
-                state={
-                  status === "processing"
-                    ? "current"
-                    : status !== "queued" && job.startedAt
-                      ? "done"
-                      : "waiting"
-                }
-              />
-              <Step
-                label={status === "failed" ? "Failed" : "Completed"}
-                state={status === "failed" ? "failed" : status === "completed" ? "done" : "waiting"}
-              />
-            </ol>
+            {status !== "completed" && (
+              <ol className="run-steps" aria-label="Analysis progress">
+                <Step label="Queued" state={status === "queued" ? "current" : "done"} />
+                <Step
+                  label="Processing"
+                  state={
+                    status === "processing"
+                      ? "current"
+                      : status !== "queued" && job.startedAt
+                        ? "done"
+                        : "waiting"
+                  }
+                />
+                <Step
+                  label={status === "failed" ? "Failed" : "Completed"}
+                  state={status === "failed" ? "failed" : "waiting"}
+                />
+              </ol>
+            )}
             {isPending(job) && (
               <p className="run-description">
                 {status === "queued"
@@ -105,7 +114,21 @@ export function RunDetails({ job, error, notFound, retry }: Props) {
             )}
             {status === "completed" &&
               (summary ? (
-                <CompletedSummary summary={summary} />
+                saved ? (
+                  <Report
+                    key={job.id}
+                    job={job}
+                    saved={saved}
+                    overview={<CompletedSummary summary={summary} />}
+                  />
+                ) : (
+                  <div className="report-pane">
+                    <CompletedSummary summary={summary} />
+                    <p className="run-description">
+                      Detailed report evidence is unavailable for this saved run.
+                    </p>
+                  </div>
+                )
               ) : (
                 <p className="notice">
                   <Icon name="warning" />

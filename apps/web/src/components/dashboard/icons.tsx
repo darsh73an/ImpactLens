@@ -78,6 +78,24 @@ const icons = {
       <path d="M9 21h6m-3-4v4" />
     </>
   ),
+  overview: <path d="M3 4h7v7H3zm11 0h7v7h-7zM3 15h7v5H3zm11 0h7v5h-7z" />,
+  graph: (
+    <>
+      <rect x="3" y="9" width="6" height="6" rx="1" />
+      <rect x="15" y="3" width="6" height="6" rx="1" />
+      <rect x="15" y="15" width="6" height="6" rx="1" />
+      <path d="M9 12h3m0 0V6h3m-3 6v6h3" />
+    </>
+  ),
+  endpoints: <path d="M5 6h14M5 12h14M5 18h14M8 3v6m8 0v6m-6 0v6" />,
+  tests: <path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8" />,
+  external: <path d="M13 5h6v6m0-6-9 9m8 0v5H5V6h5" />,
+  search: (
+    <>
+      <circle cx="10.8" cy="10.8" r="5.8" />
+      <path d="m15 15 4 4" />
+    </>
+  ),
   spinner: <path d="M20 12a8 8 0 1 1-8-8" />,
 } satisfies Record<string, ReactNode>;
 

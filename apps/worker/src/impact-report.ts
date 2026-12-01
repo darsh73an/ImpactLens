@@ -15,8 +15,7 @@ import {
 } from "@impactlens/shared/analysis";
 
 import { analyzeComparisonRouteImpact, publicRouteKey } from "./comparison-route-impact.js";
-import type { ExactDiff } from "./diff-types.js";
-import type { RevisionSources } from "./revision-sources.js";
+import type { ExactDiff, RevisionSources } from "./diff-types.js";
 import { calculateRiskFactors } from "./risk-factors.js";
 import { scoreRisk } from "./risk-scoring.js";
 import { recommendRegressionTests } from "./test-recommendations.js";

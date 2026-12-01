@@ -4,12 +4,11 @@ import { buildDependencyGraph, DependencyGraphError } from "@impactlens/graph-en
 import type { ImpactOptions } from "@impactlens/graph-engine";
 import { analysisConfigHash, analysisVersion } from "@impactlens/shared/analysis";
 
-import type { ExactDiff, PinnedComparison } from "./diff-types.js";
+import type { ExactDiff, PinnedComparison, RevisionSources } from "./diff-types.js";
 import { withPinnedComparison } from "./exact-diff.js";
 import { buildImpactReport } from "./impact-report.js";
 import type { ReportRevision } from "./impact-report.js";
 import { readRevisionSources } from "./revision-sources.js";
-import type { RevisionSources } from "./revision-sources.js";
 import { testSourceStem } from "./test-discovery.js";
 
 async function analyzeRevision(

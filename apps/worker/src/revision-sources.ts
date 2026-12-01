@@ -4,25 +4,7 @@ import type { LanguageAnalyzer, RepositoryFile } from "@impactlens/code-analyzer
 import type { RunGit } from "./diff-git.js";
 import { isGeneratedFile } from "./diff-lines.js";
 import { assertComplete, decodeUtf8 } from "./diff-tree.js";
-import type { FileVersion } from "./diff-types.js";
-
-type SourceOmissionReason =
-  | "non-regular-file"
-  | "unsafe-path"
-  | "path-limit"
-  | "generated"
-  | "file-size-limit"
-  | "file-count-limit"
-  | "tree-size-limit"
-  | "binary"
-  | "non-utf8"
-  | "incompatible-line-endings";
-
-export type RevisionSources = {
-  files: readonly RepositoryFile[];
-  omissions: readonly { path: string; reason: SourceOmissionReason }[];
-  otherFiles: number;
-};
+import type { FileVersion, RevisionSources } from "./diff-types.js";
 
 function gitBlobHeader(file: FileVersion) {
   return `${file.objectId} blob ${String(file.bytes)}\n`;
@@ -34,7 +16,7 @@ export async function readRevisionSources(
   tree: ReadonlyMap<string, FileVersion>,
   { supports }: Pick<LanguageAnalyzer, "supports">,
 ): Promise<RevisionSources> {
-  const omissions: { path: string; reason: SourceOmissionReason }[] = [];
+  const omissions: RevisionSources["omissions"][number][] = [];
   const selected: (FileVersion & { bytes: number })[] = [];
   const files: RepositoryFile[] = [];
   let otherFiles = 0;
@@ -58,7 +40,7 @@ export async function readRevisionSources(
       continue;
     }
 
-    let reason: SourceOmissionReason | undefined;
+    let reason: RevisionSources["omissions"][number]["reason"] | undefined;
     if (file.mode !== "100644" && file.mode !== "100755") reason = "non-regular-file";
     // eslint-disable-next-line no-control-regex
     else if (!path.trim() || /[\\:\x00-\x1f\x7f-\x9f]/u.test(path)) reason = "unsafe-path";
