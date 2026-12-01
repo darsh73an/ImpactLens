@@ -1,6 +1,7 @@
 import ts from "typescript";
 
 import { resolveTypeScriptDependencies } from "./compiler-dependencies.js";
+import { prepareTypeScriptRoutes } from "./compiler-routes.js";
 import { createSymbolIndex } from "./compiler-symbols.js";
 import {
   createRepositoryHost,
@@ -10,6 +11,7 @@ import {
   supportedSource,
 } from "./repository-files.js";
 import type {
+  CompilerRequest,
   CompilerResult,
   ParseDiagnostic,
   RepositoryFile,
@@ -108,7 +110,7 @@ export function createTypeScriptProject(files: readonly RepositoryFile[]) {
     },
   };
   const program = ts.createProgram({ rootNames, options, host: compilerHost });
-  return { program, host, config, parsed, diagnostics };
+  return { program, host, config, parsed, diagnostics, files };
 }
 
 const severities = {
@@ -141,11 +143,11 @@ function sanitizeDiagnostic(
 export function describeTypeScriptProject(
   project: ReturnType<typeof createTypeScriptProject>,
   revision?: SourceRevision,
-  dependencies = false,
+  operation?: CompilerRequest["operation"],
 ): CompilerResult {
   const { program, config, parsed } = project;
-  const index = revision && createSymbolIndex(program, revision, dependencies);
-  const indexedSources = new Map<ts.SourceFile, string>();
+  const skipped: string[] = [];
+  const indexedFiles: [ts.SourceFile, TypeScriptParseResult["files"][number]][] = [];
   const roots = new Set(program.getRootFileNames());
   const sources = program
     .getSourceFiles()
@@ -186,25 +188,41 @@ export function describeTypeScriptProject(
       root: roots.has(source.fileName),
     };
     files.push(file);
-    if (!diagnosticsTruncated || index) {
+    if (!diagnosticsTruncated || revision) {
       const syntax = program.getSyntacticDiagnostics(source);
       if (!diagnosticsTruncated) diagnosticsTruncated = addDiagnostics(syntax, "syntax");
-      if (index) {
+      if (revision) {
         if (syntax.some((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)) {
-          index.skipFile(path);
+          skipped.push(path);
         } else {
-          index.addFile(source, file);
-          if (dependencies) indexedSources.set(source, path);
+          indexedFiles.push([source, file]);
         }
       }
     }
   }
   const result = { config, files, diagnostics, diagnosticsTruncated };
-  if (!index) return result;
+  if (!revision) return result;
+  const indexedSources = new Map(indexedFiles.map(([source, { path }]) => [source, path]));
+  const routes =
+    operation === "routes"
+      ? prepareTypeScriptRoutes(
+          program,
+          project.host,
+          indexedSources,
+          project.files.map(({ path }) => path),
+        )
+      : undefined;
+  const index = createSymbolIndex(program, revision, !!operation, routes?.callbacks);
+  for (const path of skipped) index.skipFile(path);
+  for (const [source, file] of indexedFiles) index.addFile(source, file);
   const indexed = { ...result, ...index.result };
-  if (!dependencies) return indexed;
-  return {
-    ...indexed,
-    ...resolveTypeScriptDependencies(program, project.host, index.declarations, indexedSources),
-  };
+  if (!operation) return indexed;
+  const dependencies = resolveTypeScriptDependencies(
+    program,
+    project.host,
+    index.declarations,
+    indexedSources,
+  );
+  if (!routes) return { ...indexed, ...dependencies };
+  return { ...indexed, ...dependencies, ...routes.collect(index.declarations) };
 }

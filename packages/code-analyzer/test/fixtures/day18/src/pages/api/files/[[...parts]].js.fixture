@@ -1,0 +1,2 @@
+import { shared } from "../../../../handlers";
+export default () => shared();

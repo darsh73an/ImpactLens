@@ -1,0 +1,4 @@
+import { load } from "./service";
+export function shared() { return load(); }
+export function gate() { return load(); }
+export function steady() { return "steady"; }

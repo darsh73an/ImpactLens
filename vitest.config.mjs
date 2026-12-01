@@ -30,6 +30,7 @@ export default defineConfig({
             ...configDefaults.exclude,
             "packages/code-analyzer/**",
             "packages/graph-engine/test/analyzer-graph.test.ts",
+            "apps/worker/test/comparison-route-impact.test.ts",
           ],
         },
       },
@@ -40,6 +41,7 @@ export default defineConfig({
           include: [
             "packages/code-analyzer/**/*.{test,spec}.ts",
             "packages/graph-engine/test/analyzer-graph.test.ts",
+            "apps/worker/test/comparison-route-impact.test.ts",
           ],
           globalSetup: ["packages/code-analyzer/test/build-analyzer.mjs"],
           // Near-limit fixtures share the production compiler's fixed wall deadline.

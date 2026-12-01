@@ -12,7 +12,6 @@ import type {
   SymbolIndex,
 } from "./types.js";
 
-const analyzerVersion = "typescript-symbols-v1";
 const signaturePrinter = ts.createPrinter({ removeComments: true });
 
 type Declaration = {
@@ -196,7 +195,9 @@ export function createSymbolIndex(
   program: ts.Program,
   revision: SourceRevision,
   trackNodes = false,
+  routeCallbacks?: ReadonlySet<ts.Node>,
 ) {
+  const analyzerVersion = routeCallbacks ? "typescript-route-symbols-v1" : "typescript-symbols-v1";
   const symbols: SourceSymbol[] = [];
   const declarations = new Map<ts.Node, SourceSymbol>();
   const symbolFilesSkipped: string[] = [];
@@ -217,7 +218,9 @@ export function createSymbolIndex(
 
     function visit(node: ts.Node, scope: Scope): Scope {
       const modifiers = modifiersOf(node);
-      const candidate = describeDeclaration(node, modifiers);
+      const candidate =
+        describeDeclaration(node, modifiers) ??
+        (routeCallbacks?.has(node) ? { kind: "function", name: "<route callback>" } : undefined);
       const nameNode = typeof candidate?.name === "object" ? candidate.name : undefined;
       const name = nameNode ? declarationName(nameNode) : candidate?.name;
       if (!candidate || typeof name !== "string") {

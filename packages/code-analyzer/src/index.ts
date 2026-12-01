@@ -7,14 +7,15 @@ import type {
   CompilerReply,
   CompilerRequest,
   CompilerResult,
-  DependencyAnalyzer,
   RepositoryFile,
+  RouteAnalyzer,
   SourceRevision,
   TypeScriptParseResult,
 } from "./types.js";
 
 export { SourceParseError };
 export type {
+  ApiRoute,
   DependencyAnalyzer,
   DependencyEndpoint,
   DependencyEvidence,
@@ -26,6 +27,10 @@ export type {
   ParsedSource,
   ParseResult,
   RepositoryFile,
+  RouteAnalyzer,
+  RouteIndex,
+  RouteObservation,
+  RouteSource,
   SourcePosition,
   SourceRange,
   SourceRevision,
@@ -90,12 +95,12 @@ let parsing = false;
 async function analyze(
   files: readonly RepositoryFile[],
   revision?: SourceRevision,
-  dependencies?: true,
+  operation?: CompilerRequest["operation"],
 ) {
   if (parsing) throw new SourceParseError("PARSER_BUSY");
   parsing = true;
   try {
-    return await runCompiler({ files: selectCompilerFiles(files), revision, dependencies });
+    return await runCompiler({ files: selectCompilerFiles(files), revision, operation });
   } catch (error) {
     if (error instanceof SourceParseError) throw error;
     throw new SourceParseError("PARSER_FAILED");
@@ -123,7 +128,7 @@ function normalizeRevision(revision: unknown): SourceRevision {
   return { repositoryId: revision.repositoryId, commitSha: revision.commitSha.toLowerCase() };
 }
 
-export const typeScriptAnalyzer: DependencyAnalyzer<TypeScriptParseResult> = {
+export const typeScriptAnalyzer: RouteAnalyzer<TypeScriptParseResult> = {
   supports: supportedSource,
   parse: (files) => analyze(files),
   async indexSymbols(files, revision) {
@@ -134,10 +139,15 @@ export const typeScriptAnalyzer: DependencyAnalyzer<TypeScriptParseResult> = {
     return result;
   },
   async resolveDependencies(files, revision) {
-    const result = await analyze(files, normalizeRevision(revision), true);
+    const result = await analyze(files, normalizeRevision(revision), "dependencies");
     if (!("dependencies" in result) || !("symbols" in result)) {
       throw new SourceParseError("PARSER_FAILED");
     }
+    return result;
+  },
+  async identifyRoutes(files, revision) {
+    const result = await analyze(files, normalizeRevision(revision), "routes");
+    if (!("routes" in result)) throw new SourceParseError("PARSER_FAILED");
     return result;
   },
 };

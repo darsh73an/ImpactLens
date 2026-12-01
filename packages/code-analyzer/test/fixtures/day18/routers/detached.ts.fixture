@@ -1,0 +1,4 @@
+import { Router } from "express";
+import { shared } from "../handlers";
+const detached = Router();
+detached.get("/private", shared);

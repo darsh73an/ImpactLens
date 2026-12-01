@@ -152,6 +152,66 @@ export interface DependencyAnalyzer<
   ) => Promise<Result & SymbolIndex & DependencyIndex>;
 }
 
+export type RouteSource = { path: string; range: SourceRange };
+
+export type ApiRoute = {
+  category: "PUBLIC_ENTRYPOINT";
+  framework: string;
+  /** null means that the framework delegates method dispatch to the handler. */
+  method: string | null;
+  path: string;
+  pathKind: "literal" | "parameterized";
+  /** Distinguishes separate application instances in the same repository. */
+  application?: { path: string; name: string };
+  registration: RouteSource;
+  mounts: readonly RouteSource[];
+  handlers: readonly {
+    symbolId: string;
+    role: "handler" | "middleware";
+    binding: RouteSource;
+    /** Present for middleware registered outside the endpoint declaration. */
+    registration?: RouteSource;
+  }[];
+};
+
+export type RouteObservation = {
+  framework: string;
+  status: "dynamic" | "unresolved" | "ambiguous";
+  reason:
+    | "route-path"
+    | "route-method"
+    | "handler"
+    | "mount-target"
+    | "unmounted-router"
+    | "mount-cycle"
+    | "registration-context"
+    | "duplicate-registration"
+    | "middleware-order"
+    | "middleware-path"
+    | "routing-convention";
+  source: RouteSource;
+  method?: string | null;
+  path?: string;
+};
+
+export type RouteIndex = {
+  revision: SourceRevision;
+  analyzerVersion: string;
+  dependencyAnalyzerVersion: string;
+  routeAnalyzerVersion: string;
+  routes: readonly ApiRoute[];
+  routeObservations: readonly RouteObservation[];
+};
+
+export interface RouteAnalyzer<
+  Result extends ParseResult = ParseResult,
+> extends DependencyAnalyzer<Result> {
+  identifyRoutes: (
+    files: readonly RepositoryFile[],
+    revision: SourceRevision,
+  ) => Promise<Result & SymbolIndex & DependencyIndex & RouteIndex>;
+}
+
 export type TypeScriptParseResult = ParseResult & {
   config: { path: string; status: "loaded" | "fallback" } | null;
   files: readonly (ParsedSource & {
@@ -181,12 +241,13 @@ export class SourceParseError extends Error {
 export type CompilerRequest = {
   files: readonly RepositoryFile[];
   revision?: SourceRevision;
-  dependencies?: true;
+  operation?: "dependencies" | "routes";
 };
 
 export type CompilerResult =
   | TypeScriptParseResult
   | (TypeScriptParseResult & SymbolIndex)
-  | (TypeScriptParseResult & SymbolIndex & DependencyIndex);
+  | (TypeScriptParseResult & SymbolIndex & DependencyIndex)
+  | (TypeScriptParseResult & SymbolIndex & DependencyIndex & RouteIndex);
 
 export type CompilerReply = { result: CompilerResult } | { error: SourceParseError["code"] };

@@ -1,0 +1,5 @@
+import * as express from "express";
+import * as handlers from "../handlers";
+export const leaf = express.Router();
+leaf.get("/:id", handlers.shared);
+leaf.patch("/:id", handlers.steady);
