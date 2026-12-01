@@ -61,6 +61,7 @@ export type RunGit = (
   args: readonly string[],
   maxBytes: number,
   outputLimit?: "REPOSITORY_LIMIT" | "DIFF_LIMIT" | "INCOMPLETE_DIFF",
+  input?: string,
 ) => Promise<Buffer>;
 
 export function createGitRunner(
@@ -82,7 +83,7 @@ export function createGitRunner(
     GIT_ALLOW_PROTOCOL: "https",
   };
 
-  return async (args, maxBytes, outputLimit = "INCOMPLETE_DIFF") => {
+  return async (args, maxBytes, outputLimit = "INCOMPLETE_DIFF", input) => {
     const remainingMs = deadline - performance.now();
     if (remainingMs <= 0) throw new DiffError("DIFF_TIMEOUT");
 
@@ -105,7 +106,7 @@ export function createGitRunner(
           ...gitSettings,
           ...args,
         ],
-        { cwd: workspace, env, detached: true, stdio: ["ignore", "pipe", "pipe"] },
+        { cwd: workspace, env, detached: true, stdio: ["pipe", "pipe", "pipe"] },
       );
       let failure: DiffError | undefined;
       let size = 0;
@@ -148,6 +149,10 @@ export function createGitRunner(
       child.once("error", () => {
         stop(new DiffError("GIT_FAILED"));
       });
+      child.stdin.on("error", () => {
+        // Early exit is also observed on the child. Never surface stdin or Git details.
+      });
+      child.stdin.end(input);
       child.once("close", (code, signal) => {
         clearTimeout(timer);
         if (failure) {

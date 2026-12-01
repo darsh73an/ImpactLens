@@ -153,7 +153,7 @@ export function analyzeComparisonImpact(
     }
     if (!oldRanges.length) continue;
     const previous = indexed("base", path);
-    if (!next || !previous) continue;
+    if (!previous) continue;
     for (const node of previous.symbols) {
       const range = overlappingRange(node, oldRanges);
       if (!range) continue;

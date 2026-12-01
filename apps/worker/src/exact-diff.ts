@@ -1,8 +1,9 @@
 import { withGitWorkspace } from "./diff-git.js";
+import type { RunGit } from "./diff-git.js";
 import { readLineChanges } from "./diff-lines.js";
-import { diffLimits, readTreeChanges } from "./diff-tree.js";
+import { diffLimits, readComparisonTrees } from "./diff-tree.js";
 import { DiffError } from "./diff-types.js";
-import type { ExactDiff, PinnedComparison } from "./diff-types.js";
+import type { ExactDiff, FileVersion, PinnedComparison } from "./diff-types.js";
 
 export { DiffError } from "./diff-types.js";
 export type {
@@ -42,8 +43,15 @@ function isPinnedComparison(input: unknown): input is PinnedComparison {
 
 let comparing = false;
 
-/** Worker entry point for the public repository and SHAs produced by the revision resolver. */
-export async function comparePinnedRevisions(input: PinnedComparison): Promise<ExactDiff> {
+/** Read only the exact Git objects in one isolated workspace. */
+export async function withPinnedComparison<T>(
+  input: PinnedComparison,
+  consume: (
+    run: RunGit,
+    diff: ExactDiff,
+    trees: { base: ReadonlyMap<string, FileVersion>; head: ReadonlyMap<string, FileVersion> },
+  ) => Promise<T>,
+): Promise<T> {
   if (!isPinnedComparison(input)) throw new DiffError("INVALID_COMPARISON");
   if (comparing) throw new DiffError("DIFF_BUSY");
   const { repositoryUrl, baseSha, headSha } = input;
@@ -66,9 +74,13 @@ export async function comparePinnedRevisions(input: PinnedComparison): Promise<E
         ],
         0,
       );
-      const changes = await readTreeChanges(run, baseSha, headSha, diffLimits);
+      const { base, head, changes } = await readComparisonTrees(run, baseSha, headSha, diffLimits);
       const files = await readLineChanges(run, changes, diffLimits);
-      return { repositoryUrl, baseSha, headSha, complete: true, files };
+      return consume(
+        run,
+        { repositoryUrl, baseSha, headSha, complete: true, files },
+        { base, head },
+      );
     });
   } catch (error) {
     if (error instanceof DiffError) throw error;
@@ -76,4 +88,8 @@ export async function comparePinnedRevisions(input: PinnedComparison): Promise<E
   } finally {
     comparing = false;
   }
+}
+
+export function comparePinnedRevisions(input: PinnedComparison): Promise<ExactDiff> {
+  return withPinnedComparison(input, (_run, diff) => Promise.resolve(diff));
 }

@@ -1,0 +1,102 @@
+import { SourceParseError, typeScriptAnalyzer } from "@impactlens/code-analyzer";
+import type { RouteAnalyzer, SourceRevision } from "@impactlens/code-analyzer";
+import { buildDependencyGraph, DependencyGraphError } from "@impactlens/graph-engine";
+import type { ImpactOptions } from "@impactlens/graph-engine";
+import { analysisConfigHash } from "@impactlens/shared/analysis";
+
+import type { ExactDiff, PinnedComparison } from "./diff-types.js";
+import { withPinnedComparison } from "./exact-diff.js";
+import { buildImpactReport } from "./impact-report.js";
+import type { ReportRevision } from "./impact-report.js";
+import { readRevisionSources } from "./revision-sources.js";
+import type { RevisionSources } from "./revision-sources.js";
+
+async function analyzeRevision(
+  { files, omissions, otherFiles }: RevisionSources,
+  revision: SourceRevision,
+  analyzer: RouteAnalyzer,
+): Promise<ReportRevision> {
+  const inputs = { selectedFiles: files.length, omissions, otherFiles };
+  let analysis;
+  try {
+    analysis = await analyzer.identifyRoutes(files, revision);
+  } catch (error) {
+    if (
+      error instanceof SourceParseError &&
+      (error.code === "PARSER_LIMIT" || error.code === "PARSER_TIMEOUT")
+    ) {
+      return {
+        inputs,
+        skipped: [],
+        diagnostics: [],
+        diagnosticsTruncated: false,
+        unavailable: error.code,
+      };
+    }
+    throw error;
+  }
+  const indexedPaths = new Set(analysis.files.map(({ path }) => path));
+  const invalidPaths = new Set(analysis.symbolFilesSkipped);
+  const skipped = files.flatMap<ReportRevision["skipped"][number]>(({ path }) => {
+    if (invalidPaths.has(path)) return [{ path, reason: "syntax-error" as const }];
+    if (analyzer.supports(path) && !indexedPaths.has(path))
+      return [{ path, reason: "not-indexed" as const }];
+    return [];
+  });
+  skipped.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const coverage = {
+    inputs,
+    skipped,
+    diagnostics: analysis.diagnostics,
+    diagnosticsTruncated: analysis.diagnosticsTruncated,
+  };
+  try {
+    const graph = buildDependencyGraph(
+      {
+        ...revision,
+        configHash: analysisConfigHash,
+        symbolAnalyzerVersion: analysis.analyzerVersion,
+        dependencyAnalyzerVersion: analysis.dependencyAnalyzerVersion,
+      },
+      analysis,
+    );
+    return { ...coverage, graph, routes: analysis };
+  } catch (error) {
+    if (error instanceof DependencyGraphError && error.code === "GRAPH_LIMIT")
+      return { ...coverage, unavailable: error.code };
+    throw error;
+  }
+}
+
+export async function analyzeComparisonSources(
+  diff: ExactDiff,
+  { base: baseSources, head: headSources }: { base: RevisionSources; head: RevisionSources },
+  analyzer: RouteAnalyzer,
+  options?: ImpactOptions,
+) {
+  const repositoryId = diff.repositoryUrl;
+  const base = await analyzeRevision(
+    baseSources,
+    { repositoryId, commitSha: diff.baseSha },
+    analyzer,
+  );
+  const head =
+    diff.baseSha === diff.headSha
+      ? base
+      : await analyzeRevision(headSources, { repositoryId, commitSha: diff.headSha }, analyzer);
+  return buildImpactReport(diff, { base, head }, options);
+}
+
+export async function analyzePinnedRevisions(
+  comparison: PinnedComparison,
+  analyzer: RouteAnalyzer = typeScriptAnalyzer,
+) {
+  // Release the scratch repository before compiler work. Only bounded text snapshots cross stages.
+  const { diff, base, head } = await withPinnedComparison(comparison, async (run, diff, trees) => {
+    const base = await readRevisionSources(run, trees.base, analyzer);
+    const head =
+      trees.base === trees.head ? base : await readRevisionSources(run, trees.head, analyzer);
+    return { diff, base, head };
+  });
+  return analyzeComparisonSources(diff, { base, head }, analyzer);
+}

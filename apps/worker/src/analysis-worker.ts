@@ -11,15 +11,19 @@ import {
   analysisQueueName,
   analysisVersion,
   createAnalysisQueue,
+  impactReportVersion,
   isAnalysisErrorCode,
+  legacyAnalysisVersion,
 } from "@impactlens/shared/analysis";
 import type { AnalysisErrorCode } from "@impactlens/shared/analysis";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
 
-import { classifyAnalysisFailure } from "./analysis-errors.js";
+import { classifyAnalysisFailure, ReportLimitError } from "./analysis-errors.js";
+import { analyzePinnedRevisions } from "./analysis-pipeline.js";
 import { comparePinnedRevisions, DiffError } from "./exact-diff.js";
 
 const maxStalledCount = 1;
+const maxReportBytes = 32 * 1024 * 1024;
 
 type Delivery = Job<Record<string, never>, void>;
 
@@ -33,7 +37,7 @@ class RetryableAnalysisError extends Error {}
 export function startAnalysisWorker({
   redisUrl,
   store,
-  compare = comparePinnedRevisions,
+  analyze = analyzePinnedRevisions,
   prefix,
   lockDuration = 30_000,
   stalledInterval = 5_000,
@@ -41,7 +45,9 @@ export function startAnalysisWorker({
 }: {
   redisUrl: string;
   store: AnalysisStore;
-  compare?: typeof comparePinnedRevisions;
+  analyze?: (
+    comparison: Parameters<typeof analyzePinnedRevisions>[0],
+  ) => ReturnType<typeof analyzePinnedRevisions>;
   prefix?: string;
   lockDuration?: number;
   stalledInterval?: number;
@@ -78,12 +84,13 @@ export function startAnalysisWorker({
       throw new RetryableAnalysisError("ANALYSIS_UNAVAILABLE");
     }
 
-    const { repositoryUrl, baseSha, headSha } = run;
+    const { repositoryUrl, baseSha, headSha, analyzerVersion, configHash } = run;
     const pinned = { repositoryUrl, baseSha, headSha };
+    const legacy = analyzerVersion === legacyAnalysisVersion;
     let failure: AnalysisErrorCode | undefined;
-    if (run.analyzerVersion !== analysisVersion || run.configHash !== analysisConfigHash) {
+    if ((!legacy && analyzerVersion !== analysisVersion) || configHash !== analysisConfigHash) {
       failure = "ANALYSIS_VERSION_UNAVAILABLE";
-    } else if (analysisIdentity(pinned).id !== id) {
+    } else if (analysisIdentity(pinned, analyzerVersion, configHash).id !== id) {
       failure = "INVALID_COMPARISON";
     } else if (run.attempts >= analysisAttempts) {
       failure = "ANALYSIS_INTERRUPTED";
@@ -100,13 +107,29 @@ export function startAnalysisWorker({
 
     let result;
     try {
-      result = await compare(pinned);
+      const analysis = legacy ? await comparePinnedRevisions(pinned) : await analyze(pinned);
       if (
-        result.repositoryUrl !== repositoryUrl ||
-        result.baseSha !== baseSha ||
-        result.headSha !== headSha
+        analysis.repositoryUrl !== repositoryUrl ||
+        analysis.baseSha !== baseSha ||
+        analysis.headSha !== headSha
       ) {
         throw new DiffError("INCOMPLETE_DIFF");
+      }
+      if ("reportVersion" in analysis) {
+        if (
+          analysis.reportVersion !== impactReportVersion ||
+          analysis.runId !== id ||
+          analysis.analyzerVersion !== analyzerVersion ||
+          analysis.configHash !== configHash
+        )
+          throw new DiffError("INVALID_COMPARISON");
+        // JSONB rejects escaped NULs and unpaired UTF-16 units in source-derived string values.
+        // Keep the canonical report JSON as text inside the existing result object.
+        const reportJson = JSON.stringify(analysis);
+        if (Buffer.byteLength(reportJson) > maxReportBytes) throw new ReportLimitError();
+        result = { reportJson };
+      } else {
+        result = analysis;
       }
     } catch (error) {
       const { code, retry } = classifyAnalysisFailure(error);

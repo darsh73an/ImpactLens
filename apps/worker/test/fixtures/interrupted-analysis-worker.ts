@@ -15,7 +15,7 @@ const worker = startAnalysisWorker({
   lockDuration: 1_000,
   stalledInterval: 200,
   reconcileInterval: 100,
-  compare: async () => {
+  analyze: async () => {
     process.send?.("processing");
     return new Promise<never>(() => {});
   },

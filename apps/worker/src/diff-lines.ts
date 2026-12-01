@@ -11,6 +11,10 @@ const generatedName =
   /(?:\.(?:generated|gen|min)\.[^/]+|(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock))$/;
 const generatedHeader = /^\s*(?:\/\/|\/\*|\*|#)\s*(?:@generated\b|code generated\b.*do not edit)/im;
 
+export function isGeneratedFile(path: string, text = "") {
+  return generatedName.test(path) || generatedHeader.test(text.slice(0, 2048));
+}
+
 function range(start: string, count = "1"): LineRange {
   const result = { start: Number(start), count: Number(count) };
   assertComplete(
@@ -123,8 +127,8 @@ function eligibility(
   ];
   const sources = sides.filter(({ file }) => file && sourceExtension.test(file.path));
   if (
-    sides.some(({ file }) => file && generatedName.test(file.path)) ||
-    sources.some(({ text }) => generatedHeader.test(text.slice(0, 2048)))
+    sides.some(({ file }) => file && isGeneratedFile(file.path)) ||
+    sources.some(({ file, text }) => file && isGeneratedFile(file.path, text))
   ) {
     return { status: "skipped", reason: "generated" };
   }

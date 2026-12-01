@@ -43,8 +43,17 @@ function unchanged(job: JobSnapshot): Prisma.AnalysisJobWhereInput {
 
 export function publicJob({ errorCode, ...job }: JobSummary & { result?: Prisma.JsonValue }) {
   const code = errorCode && isAnalysisErrorCode(errorCode) ? errorCode : "ANALYSIS_UNAVAILABLE";
+  const stored = job.result;
+  const report: unknown =
+    stored &&
+    typeof stored === "object" &&
+    !Array.isArray(stored) &&
+    typeof stored.reportJson === "string"
+      ? JSON.parse(stored.reportJson)
+      : stored;
   return {
     ...job,
+    ...(report !== undefined && { result: report }),
     error: job.status === "failed" ? { code, message: analysisErrors[code] } : null,
   };
 }

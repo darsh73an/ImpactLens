@@ -9,7 +9,9 @@ export type PinnedComparison = {
   headSha: string;
 };
 
-export const analysisVersion = "exact-diff-v1";
+export const legacyAnalysisVersion = "exact-diff-v1";
+export const analysisVersion = "impact-analysis-v1";
+export const impactReportVersion = "impact-report-v1";
 export const analysisConfigHash = sha256(JSON.stringify({}));
 export const analysisIdPattern = /^analysis-[0-9a-f]{64}(?![\s\S])/;
 export const analysisQueueName = "analysis";
@@ -43,6 +45,7 @@ export const analysisErrors = {
   ANALYSIS_INTERRUPTED: "The worker was interrupted too many times to complete the comparison.",
   ANALYSIS_UNAVAILABLE: "The worker or a required service could not complete the comparison.",
   ANALYSIS_VERSION_UNAVAILABLE: "The worker does not support this comparison version.",
+  REPORT_LIMIT: "The impact report exceeded its storage size limit.",
 } as const;
 
 export type AnalysisErrorCode = keyof typeof analysisErrors;

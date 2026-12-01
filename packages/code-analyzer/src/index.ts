@@ -14,6 +14,7 @@ import type {
 } from "./types.js";
 
 export { SourceParseError };
+export { parserLimits };
 export type {
   ApiRoute,
   DependencyAnalyzer,

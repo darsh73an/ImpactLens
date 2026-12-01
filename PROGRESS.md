@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 18 of 30
+- **Current day:** Day 19 of 30
 - **Current milestone:** M3 — dependency graph and local impact report in progress
-- **Current feature:** Day 18 route identification and endpoint impact mapping are complete.
-- **Next action:** Day 19 impact report persistence and delivery remain NOT STARTED.
+- **Current feature:** Day 19 impact report generation, persistence and delivery are complete.
+- **Next action:** Day 20 impact checkpoint is NOT STARTED.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -82,6 +82,7 @@ Update the status and evidence column immediately after completing each feature.
 | F50 | Local scope revision | DONE | Removed GitHub automation and App code. Clean install, local quality checks, 32 tests, production builds, and infrastructure smoke checks passed. |
 | F51 | Labelled JS/TS parser fixtures and cold-start baseline | DONE | The mixed fixture matched 22 labelled symbols and 30 cross-file relationships. Parser startup and peak RSS were measured at 13, 100 and 500 source files. |
 | F52 | Revision-scoped PostgreSQL graph persistence | DONE | Six PostgreSQL tests verified exact round trips, concurrent saves, isolation, unique and foreign-key constraints, rollback and integrity checks. |
+| F53 | Versioned impact reports by pinned run ID | DONE | Labelled reports matched exact Git changes, runtime and type-only paths, removed endpoints and uncertainty. PostgreSQL and BullMQ tests verified atomic publication, retries, stale-attempt rejection and version isolation. |
 
 ---
 
@@ -93,7 +94,7 @@ Update the status and evidence column immediately after completing each feature.
 | Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
 | M1 | Manual public repository comparison | DONE | The compiled API accepted two concurrent submissions for the same public repository and pinned pair during a Redis outage. Both returned one run ID. After Redis restarted, the worker persisted the expected one-file diff in one attempt. |
 | M2 | JS/TS parser and symbol index | DONE | Days 11–15 verified Program creation, diagnostics, symbol identities, supported static relationships and explicit uncertainty. The checkpoint repeated the compiled labelled fixture and cold-start baseline, fixed resolution defects, and passed all local checks. |
-| M3 | Dependency graph and local impact report | IN PROGRESS | Day 16 stores revision-scoped graphs and restores worker adjacency. Day 17 maps exact diff ranges and verifies bounded impact evidence. Day 18 identifies supported Express and Next.js endpoints and projects graph impact onto them with source evidence. Report persistence and the end-to-end checkpoint are scheduled for later days. |
+| M3 | Dependency graph and local impact report | IN PROGRESS | Days 16–18 verify persisted graphs, bounded impact paths, and endpoint tagging. Day 19 serves versioned reports by pinned run ID. Day 20 is the milestone checkpoint. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
 | M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
 | M6 | Benchmarks, final validation and demo | NOT STARTED | Benchmarks and the local demo are reproducible. |
@@ -124,7 +125,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 16 | Dependency graph persistence | DONE | Built deterministic revision-scoped nodes and relationships, stored evidence atomically in PostgreSQL, and restored worker adjacency maps. Passed 324 tests across 20 files and the production graph round trip. |
 | 17 | Change mapping and reverse BFS | DONE | Mapped changed lines and deleted declarations to pinned graphs, traced direct and transitive impact with evidence, and verified truncation. Passed 344 tests across 22 files, all local checks, and a compiled analyzer-to-PostgreSQL impact replay. |
 | 18 | Route and entry-point tagging | DONE | Matched 15 labelled route registrations, three base removals and nine head impacts. Passed 354 tests across 24 files, all local checks and compiled graph replay. |
-| 19 | Persist and serve impact reports | NOT STARTED | |
+| 19 | Persist and serve impact reports | DONE | The pinned worker publishes structured reports atomically. Passed 366 tests across 26 files, all local checks and compiled report replay. |
 | 20 | Impact checkpoint | NOT STARTED | |
 | 21 | Risk factors | NOT STARTED | |
 | 22 | Explainable scoring | NOT STARTED | |
@@ -174,6 +175,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 - [x] Graph traversal handles cycles and respects limits.
 - [x] Impact results include evidence paths.
 - [x] Labelled Express and Next.js fixtures verify route and handler identification, endpoint impact evidence and uncertainty.
+- [x] The analysis status API returns the persisted impact report with pinned, revision-local evidence and explicit completeness.
 
 ### Risk and test intelligence
 
@@ -499,6 +501,18 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Compiled smoke checks.** The production analyzer identified 15 base and 13 head registrations. The compiled worker reproduced all three removals and nine head impacts after reloading both pinned dependency graphs through a second PostgreSQL connection. A lookup at an unrelated SHA returned no graph. The compiled route impact replay produced SHA-256 `531ccc3f109f565fe8fbb0c1eaa36eda72183633717ba0750664435e9dd3f50a`. The built API reached PostgreSQL and returned HTTP 200 at `/health`. The built web returned HTTP 200 at `/`. The worker connected to Redis and exited 0.
 - **Scope and limitations.** The catalogue reflects supported static conventions. Express path expressions, regex and array patterns, callback wrappers and registrars, runtime method overrides and cross-file CommonJS router wiring remain outside the resolved patterns. Middleware registration order across modules and coverage of only part of a parameterized path remain uncertain. Next.js routing uses default file conventions and explicit exports. Custom config, rewrites, implicit methods and request-method logic inside Pages handlers are outside this milestone. Removed endpoints are inferred from the supported catalogue and relevant diff evidence. Report persistence and serving remain Day 19 work and are **NOT STARTED**.
 - **Files changed.** Added route collection and normalized contracts in `packages/code-analyzer`, the endpoint mapper in `apps/worker/src/comparison-route-impact.ts`, and the Day 18 fixtures and tests. Updated the compiler entry points, Vitest project configuration and this tracker.
+
+### Day 19 verification notes
+
+- **Pipeline.** New submissions use `impact-analysis-v1`. The worker fetches the pinned commits once into the existing bare Git workspace, computes the exact diff, and reads regular blobs from both bounded tree manifests in validated object-ID batches. The workspace is cleaned before compiler analysis. The worker runs the existing language-neutral route analyzer contract, builds a dependency graph for each pin, maps changes, traverses confirmed dependencies and projects endpoint impact. Equal pins reuse one source and compiler result. Only static Git, compiler and graph operations inspect repository data.
+- **Report contract.** `GET /api/v1/analyses/:id` returns `impact-report-v1` under `result` for a completed current run. The payload records the run ID, repository URL, exact SHAs, analyzer and configuration identities, changed files with Git ranges, changed modules and symbols, affected files and symbols, and affected endpoints. File and symbol findings describe distance, direct or transitive impact, the shortest path and a separate shortest runtime path when a type-only shortcut exists. Paths reference revision-local node and edge evidence. Each revision provides a GitHub blob URL prefix so a segment-encoded path and line fragment link to the exact evidence. Deleted declarations, removed endpoint registrations and their witnesses use the base pin. Per-revision summaries count actual findings and avoid merging base and head evidence.
+- **Coverage and limits.** The report separates unresolved, external, dynamic and ambiguous observations. It records unsupported changes, relevant source omissions, syntax and configuration diagnostics, unavailable analyzer stages and traversal budgets hit. `complete` describes completion of the supported static steps. `exactDiffComplete` describes changed-path accounting. Type-only witnesses from incomplete graph coverage or traversal carry `runtime-unconfirmed` when there is no confirmed runtime path. Candidate removals are downgraded to indeterminate when supported head source coverage is incomplete. Compiler and graph resource limits can produce a partial report with available evidence. Exact Git failures use the existing sanitized job errors. Reports over 32 MiB produce a terminal `REPORT_LIMIT` error. The existing JS/TS and framework coverage limits still apply.
+- **Atomic publication.** The worker writes canonical report JSON as text inside the existing PostgreSQL result object to round-trip source-derived NULs and unpaired UTF-16 values. The API decodes it for clients. The existing attempt-token update publishes the report and terminal status in one write before acknowledging BullMQ. A stale token cannot publish a report. A lost completion response can replay the saved result. Legacy `exact-diff-v1` jobs remain readable and can finish through the exact-diff processor under their original IDs.
+- **Labelled verification.** The fixture matched two changed files, two base changed symbols and three head changed symbols. It matched one base dependent and four head dependents, including a type-only alias. The removed Next.js endpoint retained its base registration, and the surviving endpoint traced three runtime calls with exact source lines. The report matched the four uncertainty classes and counts. Tests covered byte-identical replay after input reordering, a longer runtime path behind a type-only shortcut, traversal truncation, compiler limits, invalid and unsupported files, and malformed Git blob batches.
+- **Full verification.** `npm test` passed **366 tests across 26 files** in 54.90 seconds on Node.js 22.22.1 and Vitest 5.1.2. The 12 new tests comprise seven report tests, three source-boundary tests and two real-service integration tests. All 21 real-service integration tests ran on isolated PostgreSQL 16.16 and Redis 7.4.12. The production build, lint, typecheck, format and Git whitespace checks passed. The web build prerendered `/`. The three existing migrations applied to the isolated database.
+- **Compiled smoke checks.** The compiled Git pipeline reported the one-line `README` modification between the documented `octocat/hello-world` pins and marked its unsupported-source omission. A compiled TS fixture produced a complete report with a two-hop endpoint witness and identical bytes after input reordering. The built API returned that saved report at its pinned run ID with SHA-256 `e69e2945f8941a303278b7baf6cabfd8f63595f363f49f0295c242edde74831a`. The built website and API health route returned HTTP 200. The built worker connected to Redis and exited 0 in probe mode.
+- **Clean setup and cleanup.** Engine-strict `npm ci --ignore-scripts --offline` installed 431 packages from local caches in an isolated copy. Prisma client generation and the production build passed and the lockfile stayed byte-identical. Prisma validated the schema, a second migration deploy found no pending migrations, and the schema diff found no drift. A separate Git check covered whitespace in all six new files. The isolated services and temporary verification files were removed.
+- **Files and scope.** Added the pinned source reader, worker analysis pipeline, report projection and labelled fixtures. Updated worker dispatch, shared analysis identity and response handling, integration tests, workspace dependencies and Vitest configuration. `README.md` and `PLAN.md` were preserved. Day 20 is **NOT STARTED**.
 
 ## 7. Update rules
 

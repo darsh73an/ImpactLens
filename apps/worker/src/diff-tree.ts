@@ -100,13 +100,22 @@ export async function readTreeChanges(
   headSha: string,
   limits: Readonly<typeof diffLimits>,
 ): Promise<TreeChange[]> {
+  return (await readComparisonTrees(run, baseSha, headSha, limits)).changes;
+}
+
+export async function readComparisonTrees(
+  run: RunGit,
+  baseSha: string,
+  headSha: string,
+  limits: Readonly<typeof diffLimits>,
+) {
   // ls-tree accepts other tree-ish objects. Verify SHA identities and object types first.
   for (const sha of new Set([baseSha, headSha])) {
     const type = await run(["cat-file", "-t", sha], 16);
     assertComplete(type.toString("ascii") === "commit\n");
   }
   const base = await readTree(run, baseSha, limits);
-  if (headSha === baseSha) return [];
+  if (headSha === baseSha) return { base, head: base, changes: [] };
   const head = await readTree(run, headSha, limits);
   const oldPaths = changedPaths(base, head);
   const newPaths = changedPaths(head, base);
@@ -186,5 +195,5 @@ export async function readTreeChanges(
     }
   }
   assertComplete(!oldPaths.size && !newPaths.size);
-  return changes;
+  return { base, head, changes };
 }

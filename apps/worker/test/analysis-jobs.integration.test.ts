@@ -1,22 +1,35 @@
-import { fork } from "node:child_process";
+import { execFileSync, fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createConnection, createServer as createTcpServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import { Redis } from "ioredis";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { analysisIdentity, createAnalysisQueue } from "@impactlens/shared/analysis";
+import {
+  analysisIdentity,
+  createAnalysisQueue,
+  impactReportVersion,
+  legacyAnalysisVersion,
+} from "@impactlens/shared/analysis";
 import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
 import { createAnalysisStore } from "@impactlens/shared/analysis-store";
 import { createDatabase } from "@impactlens/shared/database";
 
+import { typeScriptAnalyzer } from "../../../packages/code-analyzer/test/compiled-analyzer.js";
 import { createApp } from "../../api/src/app.js";
+import { analyzePinnedRevisions } from "../src/analysis-pipeline.js";
 import { startAnalysisWorker } from "../src/analysis-worker.js";
+import * as gitWorkspace from "../src/diff-git.js";
 import { DiffError } from "../src/diff-types.js";
-import type { ExactDiff } from "../src/diff-types.js";
+import { buildImpactReport } from "../src/impact-report.js";
+import type { ImpactReport } from "../src/impact-report.js";
+import { emptyReportRevision, legacyRoute, reportFixture } from "./impact-report-fixture.js";
 
 const databaseUrl = process.env.IMPACTLENS_TEST_DATABASE_URL;
 const redisUrl = process.env.IMPACTLENS_TEST_REDIS_URL;
@@ -39,8 +52,14 @@ const reportSchema = z.looseObject({
   result: z.unknown().optional(),
 });
 
-function result(comparison: PinnedComparison): ExactDiff {
-  return { ...comparison, complete: true, files: [] };
+function result(comparison: PinnedComparison): ImpactReport {
+  return buildImpactReport(
+    { ...comparison, complete: true, files: [] },
+    {
+      base: emptyReportRevision(comparison.repositoryUrl, comparison.baseSha),
+      head: emptyReportRevision(comparison.repositoryUrl, comparison.headSha),
+    },
+  );
 }
 
 function deferred() {
@@ -51,7 +70,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function mockGitHub() {
+function mockGitHub(pins: { baseSha: string; headSha: string }) {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const href = input instanceof Request ? input.url : input;
     const url = new URL(href);
@@ -66,10 +85,10 @@ function mockGitHub() {
       });
     }
     const sha = url.pathname.endsWith("/base")
-      ? baseSha
+      ? pins.baseSha
       : url.pathname.endsWith("/later")
         ? laterSha
-        : headSha;
+        : pins.headSha;
     return Response.json({
       ref: `refs/heads/${url.pathname.split("/").at(-1) ?? ""}`,
       object: { type: "commit", sha },
@@ -93,14 +112,18 @@ async function listen(app: ReturnType<typeof createApp>) {
   };
 }
 
-async function setup(cleanup: (() => Promise<void>)[], retryDelayMs = 80) {
+async function setup(
+  cleanup: (() => Promise<void>)[],
+  retryDelayMs = 80,
+  pins = { baseSha, headSha },
+) {
   if (!databaseUrl || !redisUrl) throw new Error("Missing integration service URLs");
   const serviceRedisUrl = redisUrl;
-  mockGitHub();
+  mockGitHub(pins);
 
   const prefix = `impactlens-test-${randomUUID()}`;
   const repositoryUrl = `https://github.com/impactlens-fixture/${prefix}`;
-  const id = analysisIdentity({ repositoryUrl, baseSha, headSha }).id;
+  const id = analysisIdentity({ repositoryUrl, ...pins }).id;
   const database = createDatabase(databaseUrl);
   const store = createAnalysisStore(database);
   const queue = createAnalysisQueue(redisUrl, { prefix, retryDelayMs });
@@ -165,7 +188,7 @@ async function setup(cleanup: (() => Promise<void>)[], retryDelayMs = 80) {
   }
 
   function startWorker(
-    compare: (comparison: PinnedComparison) => Promise<ExactDiff> = (input) =>
+    compare: (comparison: PinnedComparison) => Promise<ImpactReport> = (input) =>
       Promise.resolve(result(input)),
     overrides: { redisUrl?: string; store?: typeof store } = {},
   ) {
@@ -173,7 +196,7 @@ async function setup(cleanup: (() => Promise<void>)[], retryDelayMs = 80) {
       redisUrl: overrides.redisUrl ?? serviceRedisUrl,
       store: overrides.store ?? store,
       prefix,
-      compare,
+      analyze: compare,
       lockDuration: 1_000,
       stalledInterval: 200,
       reconcileInterval: 100,
@@ -226,6 +249,57 @@ async function setup(cleanup: (() => Promise<void>)[], retryDelayMs = 80) {
   };
 }
 
+async function prepareGitFixture(cleanup: (() => Promise<void>)[]) {
+  const workspace = await mkdtemp(join(tmpdir(), "impactlens-report-git-"));
+  cleanup.push(() => rm(workspace, { recursive: true, force: true }));
+  const source = join(workspace, "source");
+  const bare = join(workspace, "bare");
+  await mkdir(source);
+  const git = (...args: string[]) =>
+    execFileSync("/usr/bin/git", args, {
+      cwd: source,
+      encoding: "utf8",
+      env: {
+        PATH: "/usr/bin:/bin",
+        HOME: workspace,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_AUTHOR_NAME: "Report Fixture",
+        GIT_AUTHOR_EMAIL: "report@example.test",
+        GIT_AUTHOR_DATE: "2000-01-01T00:00:00Z",
+        GIT_COMMITTER_NAME: "Report Fixture",
+        GIT_COMMITTER_EMAIL: "report@example.test",
+        GIT_COMMITTER_DATE: "2000-01-01T00:00:00Z",
+      },
+    }).trim();
+
+  async function commit(side: keyof typeof reportFixture) {
+    for (const { path, text } of reportFixture[side]) {
+      const destination = join(source, path);
+      await mkdir(dirname(destination), { recursive: true });
+      await writeFile(destination, text);
+    }
+    git("add", "--all");
+    git("commit", "--quiet", "-m", side);
+    return git("rev-parse", "HEAD");
+  }
+
+  git("init", "--quiet", "--template=");
+  const baseSha = await commit("base");
+  await rm(join(source, legacyRoute));
+  const headSha = await commit("head");
+  git("clone", "--quiet", "--bare", "--template=", source, bare);
+  const workspaceCalls = vi
+    .spyOn(gitWorkspace, "withGitWorkspace")
+    .mockImplementation(async (task) => {
+      const run = gitWorkspace.createGitRunner(bare);
+      return task((args, ...limits) =>
+        args[0] === "fetch" ? Promise.resolve(Buffer.alloc(0)) : run(args, ...limits),
+      );
+    });
+  return { baseSha, headSha, workspaceCalls };
+}
+
 describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Redis", () => {
   const cleanup: (() => Promise<void>)[] = [];
   afterEach(async () => {
@@ -239,6 +313,111 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     }
     if (failures.length) throw new AggregateError(failures, "Integration cleanup failed");
   }, 12_000);
+
+  it("reads exact Git trees, publishes labelled evidence by run ID, and serves legacy diff runs", async () => {
+    const { workspaceCalls, ...pins } = await prepareGitFixture(cleanup);
+    const f = await setup(cleanup, 80, pins);
+    f.startWorker((comparison) => analyzePinnedRevisions(comparison, typeScriptAnalyzer));
+    expect((await f.post()).status).toBe(202);
+    const completed = await f.atStatus("completed");
+    expect(completed).toMatchObject({
+      attempts: 1,
+      result: {
+        ...pins,
+        runId: f.id,
+        reportVersion: impactReportVersion,
+        exactDiffComplete: true,
+        complete: true,
+        summary: { changedFiles: 2, deleted: 1, modified: 1 },
+        files: [
+          { kind: "deleted", old: { path: legacyRoute }, lines: { deletions: 2 } },
+          { kind: "modified", new: { path: "logic.ts" }, lines: { additions: 2, deletions: 3 } },
+        ],
+        revisions: {
+          base: {
+            commitSha: pins.baseSha,
+            affectedEndpoints: [{ status: "removed", route: { path: "/api/legacy" } }],
+            summary: { changedSymbols: 2, affectedSymbols: { total: 1 } },
+          },
+          head: {
+            commitSha: pins.headSha,
+            affectedEndpoints: [
+              { route: { path: "/api/current" }, handlerImpact: { distance: 3 } },
+            ],
+            summary: { changedSymbols: 3, affectedSymbols: { total: 4, typeOnly: 1 } },
+          },
+        },
+      },
+    });
+    const reportEvidence = z
+      .object({
+        revisions: z.object({
+          head: z.object({
+            evidence: z.object({
+              nodes: z.array(z.object({ symbol: z.object({ name: z.string() }).optional() })),
+            }),
+          }),
+        }),
+      })
+      .parse(completed.result);
+    expect(
+      reportEvidence.revisions.head.evidence.nodes.some(({ symbol }) => symbol?.name === "\0"),
+    ).toBe(true);
+    const raw = await f.database.analysisJob.findUniqueOrThrow({ where: { id: f.id } });
+    expect(raw.result).toEqual({ reportJson: JSON.stringify(completed.result) });
+    expect((await f.post()).status).toBe(200);
+    expect(await f.atStatus("completed")).toEqual(completed);
+    expect(workspaceCalls).toHaveBeenCalledTimes(1);
+
+    const legacy = analysisIdentity(
+      { repositoryUrl: f.repositoryUrl, ...pins },
+      legacyAnalysisVersion,
+    );
+    await f.database.analysisJob.create({ data: legacy });
+    await f.queue.enqueue(legacy.id);
+    expect(await f.atStatus("completed", legacy.id)).toMatchObject({
+      result: { ...pins, complete: true, files: [{ kind: "deleted" }, { kind: "modified" }] },
+    });
+    expect(await f.atStatus("completed")).toEqual(completed);
+    expect(workspaceCalls).toHaveBeenCalledTimes(2);
+  }, 15_000);
+
+  it("keeps the report hidden when PostgreSQL rejects completion and publishes the retry", async () => {
+    const f = await setup(cleanup, 250);
+    const first = deferred();
+    const gate = deferred();
+    const complete = vi
+      .fn<typeof f.store.complete>()
+      .mockImplementationOnce(async (id) => {
+        try {
+          await f.database.analysisJob.update({
+            where: { id },
+            data: { status: "completed", attemptToken: null, finishedAt: new Date() },
+          });
+          throw new Error("Database accepted a completed run without a result");
+        } finally {
+          first.resolve();
+        }
+      })
+      .mockImplementation((...args) => f.store.complete(...args));
+    const analyze = vi.fn(async (input: PinnedComparison) => {
+      if (analyze.mock.calls.length > 1) await gate.promise;
+      return result(input);
+    });
+    expect((await f.post()).status).toBe(202);
+    f.startWorker(analyze, { store: { ...f.store, complete } });
+    try {
+      await first.promise;
+      expect(await f.atStatus("processing")).toMatchObject({ result: null, finishedAt: null });
+    } finally {
+      gate.resolve();
+    }
+    expect(await f.atStatus("completed")).toMatchObject({
+      attempts: 2,
+      result: { runId: f.id, reportVersion: impactReportVersion },
+    });
+    expect(complete).toHaveBeenCalledTimes(2);
+  }, 15_000);
 
   it("deduplicates concurrent submissions, persists lifecycle, and isolates revision pairs", async () => {
     const f = await setup(cleanup);
@@ -292,7 +471,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     const completed = await f.atStatus("completed");
     expect(completed).toMatchObject({
       attempts: 1,
-      result: { complete: true, baseSha, headSha },
+      result: { reportVersion: impactReportVersion, complete: true, baseSha, headSha },
     });
     expect(completed.finishedAt).toBeTypeOf("string");
     expect((await f.atQueueState("completed")).returnvalue).toBeNull();
@@ -310,7 +489,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
   it("retries transient Git failures with exponential backoff and the same pins", async () => {
     const f = await setup(cleanup, 250);
     const compare = vi
-      .fn<(input: PinnedComparison) => Promise<ExactDiff>>()
+      .fn<(input: PinnedComparison) => Promise<ImpactReport>>()
       .mockRejectedValue(new DiffError("GIT_TRANSIENT"));
     expect((await f.post()).status).toBe(202);
 
@@ -440,7 +619,21 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
       }),
     ).rejects.toThrow();
 
-    f.startWorker();
+    const gate = deferred();
+    const entered = deferred();
+    f.startWorker(async (input) => {
+      entered.resolve();
+      await gate.promise;
+      return result(input);
+    });
+    try {
+      await entered.promise;
+      expect(await f.atStatus("processing")).toMatchObject({ attempts: 2, result: null });
+      expect(await f.store.complete(f.id, oldToken, { reportJson: "{}" })).toBe(false);
+      expect(await f.atStatus("processing")).toMatchObject({ attempts: 2, result: null });
+    } finally {
+      gate.resolve();
+    }
     expect(await f.atStatus("completed")).toMatchObject({ attempts: 2 });
     expect(await f.store.recordAttemptFailure(f.id, oldToken, "GIT_FAILED")).toBe(false);
     expect(await f.atStatus("completed")).toMatchObject({ attempts: 2, error: null });
@@ -475,9 +668,11 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     const token = await f.store.claim(snapshot);
     if (!token) throw new Error("Missing claim");
     const { repositoryUrl, baseSha, headSha } = snapshot;
-    expect(await f.store.complete(f.id, token, result({ repositoryUrl, baseSha, headSha }))).toBe(
-      true,
-    );
+    expect(
+      await f.store.complete(f.id, token, {
+        reportJson: JSON.stringify(result({ repositoryUrl, baseSha, headSha })),
+      }),
+    ).toBe(true);
     f.startWorker(compare, { store: { ...f.store, readDelivery } });
 
     await vi.waitFor(async () => {
