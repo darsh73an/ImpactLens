@@ -8,6 +8,7 @@ const environmentSchema = z.object({
     .transform(Number)
     .pipe(z.number().int().min(0).max(65_535)),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, hostname: /./ }).optional(),
+  REDIS_URL: z.url({ protocol: /^rediss?$/, hostname: /./ }).optional(),
 });
 
 export function parseApiEnvironment(env: NodeJS.ProcessEnv) {

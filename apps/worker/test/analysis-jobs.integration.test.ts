@@ -1,0 +1,540 @@
+import { fork } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { EventEmitter, once } from "node:events";
+import { createServer } from "node:http";
+import { createConnection, createServer as createTcpServer } from "node:net";
+
+import { Redis } from "ioredis";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+import { analysisIdentity, createAnalysisQueue } from "@impactlens/shared/analysis";
+import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
+import { createAnalysisStore } from "@impactlens/shared/analysis-store";
+import { createDatabase } from "@impactlens/shared/database";
+
+import { createApp } from "../../api/src/app.js";
+import { startAnalysisWorker } from "../src/analysis-worker.js";
+import { DiffError } from "../src/diff-types.js";
+import type { ExactDiff } from "../src/diff-types.js";
+
+const databaseUrl = process.env.IMPACTLENS_TEST_DATABASE_URL;
+const redisUrl = process.env.IMPACTLENS_TEST_REDIS_URL;
+const realFetch = globalThis.fetch;
+const baseSha = "a".repeat(40);
+const headSha = "b".repeat(40);
+const laterSha = "c".repeat(40);
+const analysesPath = "/api/v1/analyses";
+const waitOptions = { timeout: 8_000, interval: 25 };
+
+const reportSchema = z.looseObject({
+  id: z.string(),
+  status: z.enum(["queued", "processing", "completed", "failed"]),
+  attempts: z.number(),
+  baseSha: z.string(),
+  headSha: z.string(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+  error: z.object({ code: z.string(), message: z.string() }).nullable(),
+  result: z.unknown().optional(),
+});
+
+function result(comparison: PinnedComparison): ExactDiff {
+  return { ...comparison, complete: true, files: [] };
+}
+
+function mockGitHub() {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const href = input instanceof Request ? input.url : input;
+    const url = new URL(href);
+    if (url.hostname !== "api.github.com") return realFetch(input, init);
+
+    const [, , owner, name, resource] = url.pathname.split("/");
+    if (!resource) {
+      return Response.json({
+        full_name: `${owner}/${name}`,
+        private: false,
+        visibility: "public",
+      });
+    }
+    const sha = url.pathname.endsWith("/base")
+      ? baseSha
+      : url.pathname.endsWith("/later")
+        ? laterSha
+        : headSha;
+    return Response.json({
+      ref: `refs/heads/${url.pathname.split("/").at(-1) ?? ""}`,
+      object: { type: "commit", sha },
+    });
+  });
+}
+
+async function listen(app: ReturnType<typeof createApp>) {
+  const server = createServer(app);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing listener address");
+  return {
+    request: (path: string, init?: RequestInit) =>
+      realFetch(`http://127.0.0.1:${String(address.port)}${path}`, init),
+    async close() {
+      server.close();
+      await once(server, "close");
+    },
+  };
+}
+
+async function setup(cleanup: (() => Promise<void>)[], retryDelayMs = 80) {
+  if (!databaseUrl || !redisUrl) throw new Error("Missing integration service URLs");
+  const serviceRedisUrl = redisUrl;
+  mockGitHub();
+
+  const prefix = `impactlens-test-${randomUUID()}`;
+  const repositoryUrl = `https://github.com/impactlens-fixture/${prefix}`;
+  const id = analysisIdentity({ repositoryUrl, baseSha, headSha }).id;
+  const database = createDatabase(databaseUrl);
+  const store = createAnalysisStore(database);
+  const queue = createAnalysisQueue(redisUrl, { prefix, retryDelayMs });
+
+  cleanup.push(async () => {
+    const client = new Redis(redisUrl, {
+      commandTimeout: 2_000,
+      maxRetriesPerRequest: 0,
+      retryStrategy: () => null,
+    });
+    try {
+      let cursor = "0";
+      do {
+        const [next, keys] = await client.scan(cursor, "MATCH", `${prefix}:*`);
+        if (keys.length) await client.del(...keys);
+        cursor = next;
+      } while (cursor !== "0");
+    } finally {
+      client.disconnect();
+      await queue.close();
+      try {
+        await database.analysisJob.deleteMany({ where: { repositoryUrl } });
+      } finally {
+        await database.$disconnect();
+      }
+    }
+  });
+
+  async function startApi(producer: AnalysisQueue = queue, analysisStore = store) {
+    const api = await listen(createApp(analysisStore, producer));
+    cleanup.push(() => api.close());
+    return api;
+  }
+
+  const api = await startApi();
+
+  function post(head = "head", send = api.request) {
+    return send(analysesPath, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repositoryUrl, base: "refs/heads/base", head: `refs/heads/${head}` }),
+    });
+  }
+
+  async function atStatus(status: z.infer<typeof reportSchema>["status"], runId = id) {
+    return vi.waitFor(async () => {
+      const response = await api.request(`${analysesPath}/${runId}`);
+      expect(response.status).toBe(200);
+      const report = reportSchema.parse(await response.json());
+      expect(report.status).toBe(status);
+      return report;
+    }, waitOptions);
+  }
+
+  async function atQueueState(state: string) {
+    return vi.waitFor(async () => {
+      const job = await queue.getJob(id);
+      expect(await job?.getState()).toBe(state);
+      if (!job) throw new Error("Missing job");
+      return job;
+    }, waitOptions);
+  }
+
+  function startWorker(
+    compare: (comparison: PinnedComparison) => Promise<ExactDiff> = (input) =>
+      Promise.resolve(result(input)),
+    overrides: { redisUrl?: string; store?: typeof store } = {},
+  ) {
+    const worker = startAnalysisWorker({
+      redisUrl: overrides.redisUrl ?? serviceRedisUrl,
+      store: overrides.store ?? store,
+      prefix,
+      compare,
+      lockDuration: 1_000,
+      stalledInterval: 200,
+      reconcileInterval: 100,
+    });
+    void worker.done.catch(() => undefined);
+    cleanup.push(() => worker.close());
+    return worker;
+  }
+
+  async function crashWorker() {
+    const child = fork(new URL("./fixtures/interrupted-analysis-worker.ts", import.meta.url), [], {
+      execArgv: ["--conditions=impactlens-source", "--import", "tsx"],
+      env: { ...process.env, IMPACTLENS_TEST_QUEUE_PREFIX: prefix },
+      stdio: ["ignore", "ignore", "inherit", "ipc"],
+    });
+    const exited = once(child, "exit");
+    cleanup.push(async () => {
+      child.kill("SIGKILL");
+      await exited;
+    });
+    let processing = false;
+    child.once("message", (message: unknown) => {
+      processing = message === "processing";
+    });
+    // The fixture sends this only after its claim is persisted and the processor is invoked.
+    await vi.waitFor(() => {
+      if (child.exitCode !== null) throw new Error("Worker child exited before processing");
+      expect(processing).toBe(true);
+    }, waitOptions);
+    child.kill("SIGKILL");
+    expect(await exited).toEqual([null, "SIGKILL"]);
+  }
+
+  await vi.waitFor(() => queue.getJob(id), waitOptions);
+  return {
+    api,
+    startApi,
+    database,
+    store,
+    queue,
+    repositoryUrl,
+    prefix,
+    id,
+    post,
+    atStatus,
+    atQueueState,
+    startWorker,
+    crashWorker,
+    redisUrl,
+    databaseUrl,
+  };
+}
+
+describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Redis", () => {
+  const cleanup: (() => Promise<void>)[] = [];
+  afterEach(async () => {
+    const failures: unknown[] = [];
+    for (const close of cleanup.splice(0).reverse()) {
+      try {
+        await close();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, "Integration cleanup failed");
+  }, 12_000);
+
+  it("deduplicates concurrent submissions, persists lifecycle, and isolates revision pairs", async () => {
+    const f = await setup(cleanup);
+    const otherDatabase = createDatabase(f.databaseUrl);
+    const otherQueue = createAnalysisQueue(f.redisUrl, { prefix: f.prefix });
+    cleanup.push(
+      () => otherDatabase.$disconnect(),
+      () => otherQueue.close(),
+    );
+    const otherApi = await f.startApi(otherQueue, createAnalysisStore(otherDatabase));
+    const responses = await Promise.all(
+      Array.from({ length: 24 }, (_, index) =>
+        f.post(index % 2 ? "head" : "alias", index % 2 ? f.api.request : otherApi.request),
+      ),
+    );
+    for (const response of responses) {
+      expect(response.status).toBe(202);
+      expect(response.headers.get("location")).toBe(`${analysesPath}/${f.id}`);
+      expect(reportSchema.parse(await response.json())).toMatchObject({
+        id: f.id,
+        baseSha,
+        headSha,
+        status: "queued",
+        attempts: 0,
+      });
+    }
+    expect(await f.database.analysisJob.count({ where: { repositoryUrl: f.repositoryUrl } })).toBe(
+      1,
+    );
+    await f.atQueueState("waiting");
+    const unknown = analysisIdentity({
+      repositoryUrl: f.repositoryUrl,
+      baseSha,
+      headSha: laterSha,
+    });
+    expect((await f.api.request(`${analysesPath}/${unknown.id}`)).status).toBe(404);
+
+    const gate = new EventEmitter();
+    const compare = vi.fn(async (input: PinnedComparison) => {
+      if (input.headSha === headSha) await once(gate, "release");
+      return result(input);
+    });
+    f.startWorker(compare);
+    try {
+      const processing = await f.atStatus("processing");
+      expect(processing).toMatchObject({ attempts: 1, finishedAt: null });
+      expect(processing.startedAt).toBeTypeOf("string");
+    } finally {
+      gate.emit("release");
+    }
+    const completed = await f.atStatus("completed");
+    expect(completed).toMatchObject({
+      attempts: 1,
+      result: { complete: true, baseSha, headSha },
+    });
+    expect(completed.finishedAt).toBeTypeOf("string");
+    expect((await f.atQueueState("completed")).returnvalue).toBeNull();
+    expect((await f.post()).status).toBe(200);
+    expect(compare).toHaveBeenCalledTimes(1);
+
+    const later = reportSchema.parse(await (await f.post("later")).json());
+    expect(later.id).not.toBe(f.id);
+    expect(await f.atStatus("completed", later.id)).toMatchObject({
+      result: { headSha: laterSha },
+    });
+    expect(await f.atStatus("completed")).toEqual(completed);
+  }, 15_000);
+
+  it("retries transient Git failures with exponential backoff and the same pins", async () => {
+    const f = await setup(cleanup, 250);
+    const compare = vi
+      .fn<(input: PinnedComparison) => Promise<ExactDiff>>()
+      .mockRejectedValue(new DiffError("GIT_TRANSIENT"));
+    expect((await f.post()).status).toBe(202);
+    f.startWorker(compare);
+    expect((await f.atQueueState("delayed")).delay).toBe(250);
+    expect(await f.atStatus("queued")).toMatchObject({ attempts: 1, error: null });
+    await vi.waitFor(async () => {
+      const job = await f.queue.getJob(f.id);
+      expect(job?.attemptsMade).toBe(2);
+      expect(job?.delay).toBe(500);
+      expect(await job?.getState()).toBe("delayed");
+    }, waitOptions);
+    expect(await f.atStatus("failed")).toMatchObject({
+      attempts: 3,
+      result: null,
+      error: { code: "GIT_TRANSIENT" },
+    });
+    expect((await f.atQueueState("failed")).attemptsMade).toBe(3);
+    expect(compare.mock.calls).toEqual(
+      Array.from({ length: 3 }, () => [{ repositoryUrl: f.repositoryUrl, baseSha, headSha }]),
+    );
+    expect((await f.post()).status).toBe(200);
+  }, 15_000);
+
+  it("stops on a permanent resource error and persists a sanitized diagnostic", async () => {
+    const f = await setup(cleanup);
+    const error = new DiffError("REPOSITORY_LIMIT");
+    error.message = "private local path and transport details";
+    const compare = vi.fn().mockRejectedValue(error);
+    expect((await f.post()).status).toBe(202);
+    f.startWorker(compare);
+    expect(await f.atStatus("failed")).toMatchObject({
+      attempts: 1,
+      result: null,
+      error: { code: "REPOSITORY_LIMIT" },
+    });
+    expect((await f.atQueueState("failed")).failedReason).toBe("REPOSITORY_LIMIT");
+    expect(compare).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers an active job after its worker process is killed", async () => {
+    const f = await setup(cleanup);
+    expect((await f.post()).status).toBe(202);
+    await f.crashWorker();
+    expect(await f.atStatus("processing")).toMatchObject({ attempts: 1 });
+    f.startWorker();
+    expect(await f.atStatus("completed")).toMatchObject({ attempts: 2 });
+    expect((await f.atQueueState("completed")).stalledCounter).toBe(1);
+  }, 15_000);
+
+  it("persists terminal failure after the BullMQ stall budget is exhausted", async () => {
+    const f = await setup(cleanup);
+    expect((await f.post()).status).toBe(202);
+    await f.crashWorker();
+    await f.crashWorker();
+    const compare = vi.fn((input: PinnedComparison) => Promise.resolve(result(input)));
+    f.startWorker(compare);
+    expect(await f.atStatus("failed")).toMatchObject({
+      attempts: 2,
+      error: { code: "ANALYSIS_INTERRUPTED" },
+    });
+    expect(compare).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it("redelivers after Redis connectivity returns and preserves the queued run during outage", async () => {
+    const f = await setup(cleanup);
+    const upstream = new URL(f.redisUrl);
+    let available = false;
+    const proxy = createTcpServer((incoming) => {
+      if (!available) {
+        incoming.destroy();
+        return;
+      }
+      const outgoing = createConnection({
+        host: upstream.hostname,
+        port: Number(upstream.port || 6379),
+      });
+      incoming.on("error", () => outgoing.destroy());
+      outgoing.on("error", () => incoming.destroy());
+      incoming.on("close", () => outgoing.destroy());
+      outgoing.on("close", () => incoming.destroy());
+      incoming.pipe(outgoing).pipe(incoming);
+    });
+    proxy.listen(0, "127.0.0.1");
+    await once(proxy, "listening");
+    cleanup.push(async () => {
+      proxy.close();
+      await once(proxy, "close");
+    });
+
+    const address = proxy.address();
+    if (!address || typeof address === "string") throw new Error("Missing proxy address");
+    const proxied = new URL(f.redisUrl);
+    proxied.hostname = "127.0.0.1";
+    proxied.port = String(address.port);
+    const queue = createAnalysisQueue(proxied.href, { prefix: f.prefix });
+    cleanup.push(() => queue.close());
+    const api = await f.startApi(queue);
+    f.startWorker(undefined, { redisUrl: proxied.href });
+
+    expect((await f.post("head", api.request)).status).toBe(202);
+    expect(await f.atStatus("queued")).toMatchObject({ attempts: 0 });
+    expect(await f.queue.getJob(f.id)).toBeUndefined();
+    available = true;
+    expect(await f.atStatus("completed")).toMatchObject({ attempts: 1 });
+    await f.atQueueState("completed");
+  }, 15_000);
+
+  it("recreates a missing delivery and rejects writes from stale attempts", async () => {
+    const f = await setup(cleanup);
+    expect((await f.post()).status).toBe(202);
+    await (await f.atQueueState("waiting")).remove();
+
+    const row = await f.store.readDelivery(f.id);
+    if (!row) throw new Error("Missing durable run");
+    const oldToken = await f.store.claim(row);
+    if (!oldToken) throw new Error("Missing first claim");
+    expect(await f.store.claim(row)).toBeUndefined();
+    await expect(
+      f.database.analysisJob.update({
+        where: { id: f.id },
+        data: { status: "completed" },
+      }),
+    ).rejects.toThrow();
+
+    f.startWorker();
+    expect(await f.atStatus("completed")).toMatchObject({ attempts: 2 });
+    expect(await f.store.recordAttemptFailure(f.id, oldToken, "GIT_FAILED")).toBe(false);
+    expect(await f.atStatus("completed")).toMatchObject({ attempts: 2, error: null });
+  });
+
+  it("replays a committed result without comparing again when the commit response is lost", async () => {
+    const f = await setup(cleanup);
+    const compare = vi.fn((input: PinnedComparison) => Promise.resolve(result(input)));
+    expect((await f.post()).status).toBe(202);
+    const complete = vi.fn<typeof f.store.complete>(async (...args) => {
+      await f.store.complete(...args);
+      throw new Error("simulated connection loss after the commit");
+    });
+    f.startWorker(compare, { store: { ...f.store, complete } });
+    expect(await f.atStatus("completed")).toMatchObject({ attempts: 1 });
+    await f.atQueueState("completed");
+    expect(compare).toHaveBeenCalledTimes(1);
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a committed result when the BullMQ delivery ends in failure", async () => {
+    const f = await setup(cleanup);
+    const compare = vi.fn((input: PinnedComparison) => Promise.resolve(result(input)));
+    expect((await f.post()).status).toBe(202);
+    const readDelivery = vi
+      .fn<typeof f.store.readDelivery>()
+      .mockRejectedValue(new Error("secret"));
+
+    // The first processor commits before a failure prevents its Redis acknowledgment.
+    const snapshot = await f.store.readDelivery(f.id);
+    if (!snapshot) throw new Error("Missing durable run");
+    const token = await f.store.claim(snapshot);
+    if (!token) throw new Error("Missing claim");
+    const { repositoryUrl, baseSha, headSha } = snapshot;
+    expect(await f.store.complete(f.id, token, result({ repositoryUrl, baseSha, headSha }))).toBe(
+      true,
+    );
+    f.startWorker(compare, { store: { ...f.store, readDelivery } });
+
+    await vi.waitFor(async () => {
+      const job = await f.database.analysisJob.findUniqueOrThrow({ where: { id: f.id } });
+      expect(job.deliverySettled).toBe(true);
+      expect(await f.queue.getJob(f.id)).toBeUndefined();
+    }, waitOptions);
+    expect(await f.atStatus("completed")).toMatchObject({ attempts: 1, error: null });
+    expect(compare).not.toHaveBeenCalled();
+    expect(readDelivery).toHaveBeenCalledTimes(3);
+  });
+
+  it("finishes active work on close and leaves the next run available", async () => {
+    const f = await setup(cleanup);
+    const gate = new EventEmitter();
+    const compare = vi.fn(async (input: PinnedComparison) => {
+      await once(gate, "release");
+      return result(input);
+    });
+    expect((await f.post()).status).toBe(202);
+    const worker = f.startWorker(compare);
+    let queuedId: string;
+    let draining: Promise<void>;
+    try {
+      await f.atStatus("processing");
+      const queued = await f.post("later");
+      expect(queued.status).toBe(202);
+      queuedId = reportSchema.parse(await queued.json()).id;
+      draining = worker.close();
+    } finally {
+      gate.emit("release");
+    }
+    await draining;
+    expect(await f.atStatus("completed")).toMatchObject({ attempts: 1 });
+    expect(await f.atStatus("queued", queuedId)).toMatchObject({ attempts: 0 });
+    expect(compare).toHaveBeenCalledTimes(1);
+  });
+
+  it("enforces the durable attempt budget after Redis loses the job", async () => {
+    const f = await setup(cleanup);
+    expect((await f.post()).status).toBe(202);
+    await (await f.atQueueState("waiting")).remove();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const row = await f.store.readDelivery(f.id);
+      if (!row) throw new Error("Missing durable run");
+      expect(await f.store.claim(row)).toBeTruthy();
+    }
+    const compare = vi.fn((input: PinnedComparison) => Promise.resolve(result(input)));
+    f.startWorker(compare);
+    expect(await f.atStatus("failed")).toMatchObject({
+      attempts: 3,
+      error: { code: "ANALYSIS_INTERRUPTED" },
+    });
+    await f.atQueueState("failed");
+    expect(compare).not.toHaveBeenCalled();
+  });
+
+  it("reconciles exhausted BullMQ deliveries when claim persistence fails", async () => {
+    const f = await setup(cleanup);
+    const readDelivery = vi
+      .fn<typeof f.store.readDelivery>()
+      .mockRejectedValue(new Error("secret"));
+    expect((await f.post()).status).toBe(202);
+    f.startWorker(undefined, { store: { ...f.store, readDelivery } });
+    expect(await f.atStatus("failed")).toMatchObject({
+      attempts: 0,
+      error: { code: "ANALYSIS_UNAVAILABLE" },
+    });
+    expect((await f.atQueueState("failed")).failedReason).toBe("ANALYSIS_UNAVAILABLE");
+    expect(readDelivery).toHaveBeenCalledTimes(3);
+  });
+});

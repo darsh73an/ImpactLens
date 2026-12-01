@@ -1,0 +1,104 @@
+import { createHash } from "node:crypto";
+
+import { Queue } from "bullmq";
+import { Redis } from "ioredis";
+
+export type PinnedComparison = {
+  repositoryUrl: string;
+  baseSha: string;
+  headSha: string;
+};
+
+export const analysisVersion = "exact-diff-v1";
+export const analysisConfigHash = sha256(JSON.stringify({}));
+export const analysisIdPattern = /^analysis-[0-9a-f]{64}(?![\s\S])/;
+export const analysisQueueName = "analysis";
+export const analysisJobName = "compare-pinned-revisions";
+export const analysisAttempts = 3;
+export const analysisRetryDelayMs = 1_000;
+
+function sha256(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+export function analysisIdentity(
+  { repositoryUrl, baseSha, headSha }: PinnedComparison,
+  analyzerVersion = analysisVersion,
+  configHash = analysisConfigHash,
+) {
+  const id = `analysis-${sha256(JSON.stringify([repositoryUrl, baseSha, headSha, analyzerVersion, configHash]))}`;
+  return { id, repositoryUrl, baseSha, headSha, analyzerVersion, configHash };
+}
+
+export const analysisErrors = {
+  INVALID_COMPARISON: "The stored repository URL or commit SHAs are invalid.",
+  REPOSITORY_LIMIT: "The selected revisions exceed the repository resource limits.",
+  DIFF_LIMIT: "The selected revisions exceed the diff size or changed path limit.",
+  DIFF_TIMEOUT: "The comparison exceeded the time limit.",
+  GIT_FAILED: "Git could not retrieve or read the selected commits.",
+  GIT_TRANSIENT: "GitHub could not serve the selected commits. Try again later.",
+  INCOMPLETE_DIFF: "The selected commits could not be compared completely.",
+  UNSUPPORTED_PATH: "The repository contains a path the worker cannot represent safely.",
+  WORKSPACE_FAILED: "The worker could not prepare or clean up the temporary workspace.",
+  ANALYSIS_INTERRUPTED: "The worker was interrupted too many times to complete the comparison.",
+  ANALYSIS_UNAVAILABLE: "The worker or a required service could not complete the comparison.",
+  ANALYSIS_VERSION_UNAVAILABLE: "The worker does not support this comparison version.",
+} as const;
+
+export type AnalysisErrorCode = keyof typeof analysisErrors;
+
+export function isAnalysisErrorCode(code: string): code is AnalysisErrorCode {
+  return Object.hasOwn(analysisErrors, code);
+}
+
+export function createAnalysisQueue(
+  redisUrl: string,
+  { prefix, retryDelayMs = analysisRetryDelayMs }: { prefix?: string; retryDelayMs?: number } = {},
+) {
+  const connection = new Redis(redisUrl, {
+    connectTimeout: 2_000,
+    commandTimeout: 2_000,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 0,
+    retryStrategy: (attempt) => Math.min(attempt * 250, 2_000),
+  });
+  // BullMQ propagates Redis errors to the queue; callers receive bounded command failures.
+  connection.on("error", () => {});
+  const queue = new Queue<Record<string, never>, void, typeof analysisJobName>(analysisQueueName, {
+    connection,
+    prefix,
+    skipMetasUpdate: true,
+    defaultJobOptions: {
+      attempts: analysisAttempts,
+      backoff: { type: "exponential", delay: retryDelayMs },
+      removeOnComplete: { age: 86_400, count: 1_000 },
+      removeOnFail: { age: 86_400, count: 1_000 },
+      stackTraceLimit: 0,
+    },
+  });
+  queue.on("error", () => {});
+
+  function checkConnection() {
+    if (connection.status !== "ready") throw new Error("Analysis queue is unavailable");
+  }
+
+  return {
+    async enqueue(id: string) {
+      checkConnection();
+      await queue.add(analysisJobName, {}, { jobId: id });
+    },
+    async getJob(id: string) {
+      checkConnection();
+      return queue.getJob(id);
+    },
+    async close() {
+      try {
+        await queue.close();
+      } finally {
+        connection.disconnect();
+      }
+    },
+  };
+}
+
+export type AnalysisQueue = ReturnType<typeof createAnalysisQueue>;

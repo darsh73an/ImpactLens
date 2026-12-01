@@ -1,0 +1,146 @@
+import { randomUUID } from "node:crypto";
+
+import {
+  analysisAttempts,
+  analysisErrors,
+  analysisIdentity,
+  isAnalysisErrorCode,
+} from "./analysis.js";
+import type { AnalysisErrorCode, PinnedComparison } from "./analysis.js";
+import type { Prisma, PrismaClient } from "./generated/prisma/client.js";
+
+const jobSummary = {
+  id: true,
+  repositoryUrl: true,
+  baseSha: true,
+  headSha: true,
+  analyzerVersion: true,
+  configHash: true,
+  status: true,
+  attempts: true,
+  errorCode: true,
+  createdAt: true,
+  updatedAt: true,
+  startedAt: true,
+  finishedAt: true,
+} satisfies Prisma.AnalysisJobSelect;
+
+type JobSummary = Prisma.AnalysisJobGetPayload<{ select: typeof jobSummary }>;
+
+const nonterminal = { in: ["queued", "processing"] } satisfies Prisma.EnumAnalysisStatusFilter;
+const deliveryState = { ...jobSummary, attemptToken: true } satisfies Prisma.AnalysisJobSelect;
+
+type JobSnapshot = Prisma.AnalysisJobGetPayload<{ select: typeof deliveryState }>;
+
+function unchanged(job: JobSnapshot): Prisma.AnalysisJobWhereInput {
+  return {
+    id: job.id,
+    status: job.status,
+    attempts: job.attempts,
+    attemptToken: job.attemptToken,
+  };
+}
+
+export function publicJob({ errorCode, ...job }: JobSummary & { result?: Prisma.JsonValue }) {
+  const code = errorCode && isAnalysisErrorCode(errorCode) ? errorCode : "ANALYSIS_UNAVAILABLE";
+  return {
+    ...job,
+    error: job.status === "failed" ? { code, message: analysisErrors[code] } : null,
+  };
+}
+
+export function createAnalysisStore(database: PrismaClient) {
+  return {
+    async submit(comparison: PinnedComparison) {
+      const identity = analysisIdentity(comparison);
+      // INSERT ... ON CONFLICT DO NOTHING lets concurrent API processes reuse one durable run.
+      await database.analysisJob.createMany({ data: identity, skipDuplicates: true });
+      return database.analysisJob.findUniqueOrThrow({
+        where: { id: identity.id },
+        select: jobSummary,
+      });
+    },
+
+    get(id: string) {
+      return database.analysisJob.findUnique({
+        where: { id },
+        select: { ...jobSummary, result: true },
+      });
+    },
+
+    readDelivery(id: string) {
+      return database.analysisJob.findUnique({ where: { id }, select: deliveryState });
+    },
+
+    unsettled(after: string | undefined) {
+      return database.analysisJob.findMany({
+        where: { deliverySettled: false, id: after ? { gt: after } : undefined },
+        orderBy: { id: "asc" },
+        take: 50,
+        select: deliveryState,
+      });
+    },
+
+    async claim(job: JobSnapshot) {
+      const token = randomUUID();
+      // A stalled delivery may reclaim processing. Older deliveries lose the right to write.
+      const changed = await database.analysisJob.updateMany({
+        where: {
+          AND: [unchanged(job), { status: nonterminal, attempts: { lt: analysisAttempts } }],
+        },
+        data: {
+          status: "processing",
+          attemptToken: token,
+          attempts: { increment: 1 },
+          startedAt: job.startedAt ?? new Date(),
+        },
+      });
+      return changed.count === 1 ? token : undefined;
+    },
+
+    async complete(id: string, token: string, result: Prisma.InputJsonObject) {
+      const changed = await database.analysisJob.updateMany({
+        where: { id, status: "processing", attemptToken: token },
+        data: { status: "completed", attemptToken: null, result, finishedAt: new Date() },
+      });
+      return changed.count === 1;
+    },
+
+    async recordAttemptFailure(id: string, token: string, terminalError?: AnalysisErrorCode) {
+      const changed = await database.analysisJob.updateMany({
+        where: { id, status: "processing", attemptToken: token },
+        data: terminalError
+          ? {
+              status: "failed",
+              attemptToken: null,
+              errorCode: terminalError,
+              finishedAt: new Date(),
+            }
+          : { status: "queued", attemptToken: null },
+      });
+      return changed.count === 1;
+    },
+
+    settleDelivery(job: JobSnapshot) {
+      return database.analysisJob.updateMany({
+        where: {
+          AND: [
+            unchanged(job),
+            { status: { in: ["completed", "failed"] }, deliverySettled: false },
+          ],
+        },
+        data: { deliverySettled: true, updatedAt: job.updatedAt },
+      });
+    },
+
+    async failPending(job: JobSnapshot, code: AnalysisErrorCode) {
+      const changed = await database.analysisJob.updateMany({
+        where: { AND: [unchanged(job), { status: nonterminal }] },
+        data: { status: "failed", attemptToken: null, errorCode: code, finishedAt: new Date() },
+      });
+      return changed.count === 1;
+    },
+  };
+}
+
+export type AnalysisStore = ReturnType<typeof createAnalysisStore>;

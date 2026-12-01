@@ -3,20 +3,25 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { loadEnvFile } from "node:process";
 
-import { app } from "./app.js";
-import { createDatabase } from "./database.js";
+import { createAnalysisQueue } from "@impactlens/shared/analysis";
+import { createAnalysisStore } from "@impactlens/shared/analysis-store";
+import { createDatabase } from "@impactlens/shared/database";
+
+import { createApp } from "./app.js";
 import { parseApiEnvironment } from "./environment.js";
 
-const server = createServer(app);
-
-function reportStartupError(error: unknown) {
+function reportStartupError(error: unknown, configurationMessage?: string) {
   const isListenError = error instanceof Error && "syscall" in error && error.syscall === "listen";
+  const databaseUnavailable =
+    error instanceof Error && error.message === "PostgreSQL connection check failed";
   console.error(
     JSON.stringify({
       level: "error",
       service: "api",
       event: isListenError ? "listen_failed" : "startup_failed",
-      message: error instanceof Error ? error.message : "Unknown error",
+      message:
+        configurationMessage ??
+        (databaseUnavailable ? "PostgreSQL connection check failed" : "Could not start the API"),
     }),
   );
   process.exitCode = 1;
@@ -30,8 +35,19 @@ async function start() {
     }
   }
 
-  const { PORT: port, DATABASE_URL: databaseUrl } = parseApiEnvironment(process.env);
+  let configuration: ReturnType<typeof parseApiEnvironment>;
+  try {
+    configuration = parseApiEnvironment(process.env);
+  } catch (error) {
+    reportStartupError(error, error instanceof Error ? error.message : "Invalid API configuration");
+    return;
+  }
+  const { PORT: port, DATABASE_URL: databaseUrl, REDIS_URL: redisUrl } = configuration;
   const database = databaseUrl ? createDatabase(databaseUrl) : undefined;
+  const queue = database && redisUrl ? createAnalysisQueue(redisUrl) : undefined;
+  const server = createServer(createApp(database && createAnalysisStore(database), queue));
+  const closeServices = () => Promise.all([database?.$disconnect(), queue?.close()]);
+
   try {
     if (database) {
       try {
@@ -46,7 +62,7 @@ async function start() {
     server.listen(port, "127.0.0.1");
     await listening;
   } catch (error) {
-    await database?.$disconnect();
+    await closeServices();
     throw error;
   }
 
@@ -62,9 +78,9 @@ async function start() {
   server.once("close", () => {
     process.off("SIGINT", shutdown);
     process.off("SIGTERM", shutdown);
-    void database?.$disconnect().catch(() => {
+    void closeServices().catch(() => {
       console.error(
-        JSON.stringify({ level: "error", service: "api", event: "database_disconnect_failed" }),
+        JSON.stringify({ level: "error", service: "api", event: "service_disconnect_failed" }),
       );
       process.exitCode = 1;
     });

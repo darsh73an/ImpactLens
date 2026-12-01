@@ -518,6 +518,8 @@ describe("worker boundary and Git isolation", () => {
     const tip = commit("large fixture for pack size enforcement");
     git(source, ["branch", "pack-size-test", tip]);
     const smallPack = createGitRunner(source, { ...gitLimits, packBytes: 1_024 });
-    await expect(smallPack(["repack", "-ad"], 0)).rejects.toMatchObject({ code: "GIT_FAILED" });
+    await expect(smallPack(["repack", "-ad"], 0)).rejects.toMatchObject({
+      code: "REPOSITORY_LIMIT",
+    });
   });
 });

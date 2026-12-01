@@ -1,34 +1,32 @@
-export interface PinnedComparison {
-  repositoryUrl: string;
-  baseSha: string;
-  headSha: string;
-}
+import type { PinnedComparison } from "@impactlens/shared/analysis";
 
-export interface ExactDiff extends PinnedComparison {
+export type { PinnedComparison };
+
+export type ExactDiff = PinnedComparison & {
   /** All changed paths are accounted for. Per-file line omissions are explicit. */
   complete: true;
   files: ChangedFile[];
-}
+};
 
-export interface FileVersion {
+export type FileVersion = {
   /** Repository-relative Git path. Treat as data, never as a local filename. */
   path: string;
   objectId: string;
   mode: "100644" | "100755" | "120000" | "160000";
   /** A gitlink references a commit and has no blob size. */
   bytes: number | null;
-}
+};
 
-export interface LineRange {
+export type LineRange = {
   /** One-based starting line, or the number of preceding lines for a zero-length range. */
   start: number;
   count: number;
-}
+};
 
-export interface DiffHunk {
+export type DiffHunk = {
   old: LineRange;
   new: LineRange;
-}
+};
 
 type LineOmission = "binary" | "non_utf8" | "oversized" | "non_regular_file";
 
@@ -55,6 +53,7 @@ const errorMessages = {
   DIFF_LIMIT: "The selected revisions exceed the diff size or changed path limit.",
   DIFF_TIMEOUT: "The comparison exceeded the time limit.",
   GIT_FAILED: "Git could not retrieve or read the selected commits within the worker limits.",
+  GIT_TRANSIENT: "GitHub could not serve the selected commits.",
   INCOMPLETE_DIFF: "The selected commits could not be compared completely.",
   UNSUPPORTED_PATH: "The repository contains a path the worker cannot represent safely.",
   WORKSPACE_FAILED: "The worker could not prepare or clean up the temporary workspace.",

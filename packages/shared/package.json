@@ -5,9 +5,36 @@
   "exports": {
     ".": {
       "types": "./src/index.ts"
+    },
+    "./analysis": {
+      "types": "./src/analysis.ts",
+      "impactlens-source": "./src/analysis.ts",
+      "default": "./dist/analysis.js"
+    },
+    "./database": {
+      "types": "./src/database.ts",
+      "impactlens-source": "./src/database.ts",
+      "default": "./dist/database.js"
+    },
+    "./analysis-store": {
+      "types": "./src/analysis-store.ts",
+      "impactlens-source": "./src/analysis-store.ts",
+      "default": "./dist/analysis-store.js"
     }
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --project tsconfig.build.json"
+  },
+  "type": "module",
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "bullmq": "6.7.10",
+    "ioredis": "6.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/redis-errors": "1.2.3"
   }
 }

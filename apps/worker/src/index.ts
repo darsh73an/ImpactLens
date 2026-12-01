@@ -1,7 +1,11 @@
 import { existsSync } from "node:fs";
 import { loadEnvFile } from "node:process";
 
-import { parseRedisUrl } from "./environment.js";
+import { createAnalysisStore } from "@impactlens/shared/analysis-store";
+import { createDatabase } from "@impactlens/shared/database";
+
+import { startAnalysisWorker } from "./analysis-worker.js";
+import { parseRedisUrl, parseWorkerDatabaseUrl } from "./environment.js";
 import { verifyQueueConnection } from "./queue.js";
 
 async function start() {
@@ -11,6 +15,47 @@ async function start() {
   }
 
   const redisUrl = parseRedisUrl(process.env.REDIS_URL);
+  const databaseUrl = parseWorkerDatabaseUrl(process.env.DATABASE_URL);
+  if (redisUrl && databaseUrl) {
+    const database = createDatabase(databaseUrl);
+    try {
+      const worker = startAnalysisWorker({ redisUrl, store: createAnalysisStore(database) });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      function shutdown() {
+        timer ??= setTimeout(() => {
+          console.error(JSON.stringify({ service: "worker", event: "shutdown_timed_out" }));
+          process.exit(1);
+        }, 45_000).unref();
+        void worker.close().catch(() => {
+          console.error(JSON.stringify({ service: "worker", event: "shutdown_failed" }));
+          process.exitCode = 1;
+        });
+      }
+
+      process.on("SIGINT", shutdown);
+      process.on("SIGTERM", shutdown);
+      console.log(JSON.stringify({ level: "info", service: "worker", event: "started" }));
+      try {
+        await worker.done;
+      } finally {
+        try {
+          await worker.close();
+        } finally {
+          clearTimeout(timer);
+          process.off("SIGINT", shutdown);
+          process.off("SIGTERM", shutdown);
+        }
+      }
+    } catch {
+      throw new Error("Analysis worker could not run");
+    } finally {
+      await database.$disconnect().catch(() => {
+        throw new Error("PostgreSQL disconnect failed");
+      });
+    }
+    return;
+  }
+
   if (redisUrl) {
     await verifyQueueConnection(redisUrl);
     console.log(JSON.stringify({ level: "info", service: "worker", event: "redis_connected" }));

@@ -29,6 +29,34 @@ const gitSettings = [
   "protocol.https.allow=always",
 ].flatMap((setting) => ["-c", setting]);
 
+// Git uses an English locale here. Inspect only bounded diagnostics and never surface them.
+export function classifyGitFailure(
+  command: string | undefined,
+  code: number | null,
+  signal: NodeJS.Signals | null,
+  diagnostics: string,
+) {
+  if (code === 124) return "DIFF_TIMEOUT";
+  if (
+    signal === "SIGXCPU" ||
+    signal === "SIGXFSZ" ||
+    /^(?:fatal|error): .*?(?:File too large|Out of memory|Cannot allocate memory|died of signal (?:24|25))\b/im.test(
+      diagnostics,
+    )
+  ) {
+    return "REPOSITORY_LIMIT";
+  }
+  if (
+    command === "fetch" &&
+    /^(?:fatal|error): .*?(?:the requested URL returned error: (?:429|5\d\d)\b|could not resolve host|failed to connect to|connection reset|operation timed out|remote end hung up unexpectedly|RPC failed; curl (?:18|28|52|55|56|92)\b)/im.test(
+      diagnostics,
+    )
+  ) {
+    return "GIT_TRANSIENT";
+  }
+  return "GIT_FAILED";
+}
+
 export type RunGit = (
   args: readonly string[],
   maxBytes: number,
@@ -61,8 +89,12 @@ export function createGitRunner(
     return new Promise<Buffer>((resolve, reject) => {
       // The limits apply to Git and its transport/indexing children.
       const child = spawn(
-        "/usr/bin/prlimit",
+        "/usr/bin/timeout",
         [
+          // Enforce a wall deadline even if the worker dies while Git is running.
+          "--kill-after=1s",
+          `${(Math.ceil(remainingMs) / 1000).toFixed(3)}s`,
+          "/usr/bin/prlimit",
           `--cpu=${String(limits.cpuSeconds)}`,
           `--as=${String(limits.addressSpaceBytes)}`,
           `--fsize=${String(limits.packBytes)}`,
@@ -79,6 +111,7 @@ export function createGitRunner(
       let size = 0;
       let stderrBytes = 0;
       const chunks: Buffer[] = [];
+      const diagnostics: Buffer[] = [];
 
       function stop(error: DiffError) {
         failure ??= error;
@@ -106,17 +139,30 @@ export function createGitRunner(
       });
       child.stderr.on("data", (chunk: Buffer) => {
         stderrBytes += chunk.length;
-        if (stderrBytes > 64 * 1024) stop(new DiffError("GIT_FAILED"));
+        if (stderrBytes > 64 * 1024) {
+          stop(new DiffError("GIT_FAILED"));
+        } else {
+          diagnostics.push(chunk);
+        }
       });
       child.once("error", () => {
         stop(new DiffError("GIT_FAILED"));
       });
-      child.once("close", (code) => {
+      child.once("close", (code, signal) => {
         clearTimeout(timer);
         if (failure) {
           reject(failure);
         } else if (code !== 0) {
-          reject(new DiffError("GIT_FAILED"));
+          reject(
+            new DiffError(
+              classifyGitFailure(
+                args[0],
+                code,
+                signal,
+                Buffer.concat(diagnostics).toString("utf8"),
+              ),
+            ),
+          );
         } else if (stderrBytes && (args[0] === "diff" || args[0] === "diff-tree")) {
           // Git can exit successfully even after warning that rename detection was skipped.
           reject(new DiffError("INCOMPLETE_DIFF"));

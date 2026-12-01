@@ -5,11 +5,11 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 9 of 30
-- **Current milestone:** M1 — Manual public repository comparison
-- **Current feature:** Exact revision diff extraction verified.
-- **Next action:** Day 10 remains NOT STARTED. Its first task is to persist comparison identities and enqueue the pinned SHAs.
-- **Last updated:** 2026-11-30
+- **Current day:** Day 10 of 30
+- **Current milestone:** M1 — Manual public repository comparison verified
+- **Current feature:** Local analysis jobs verified end to end.
+- **Next action:** Day 11 remains NOT STARTED.
+- **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
 
@@ -36,7 +36,7 @@ Update the status and evidence column immediately after completing each feature.
 | F04 | Express API scaffold and health endpoint | DONE | Workspace `dev` and `start` each returned HTTP 200 with `{"status":"ok"}` at `GET /health` and a JSON 404 for an unknown route. An injected handler failure returned a generic JSON 500 and logged `request_failed`. Attempting to bind the same port twice logged `listen_failed` and exited 1. |
 | F05 | Background worker scaffold | DONE | Workspace `dev` and `start` each logged a JSON `started` event. The compiled entry point exited 0. The temporary development watcher was stopped. |
 | F06 | PostgreSQL, Prisma and migrations | DONE | Prisma validated the schema and generated the client without `DATABASE_URL`. The migration applied on an empty volume, a repeat run found no pending migrations, and schema diff reported no difference. API development and compiled startup each logged `database_connected` after `SELECT 1`. |
-| F07 | Redis and BullMQ setup | DONE | Redis returned `PONG`. The worker logged `redis_connected` and `started` in development and compiled runs. The compiled probe closed its connections and exited 0. Local comparison job processing is scheduled for Day 10. |
+| F07 | Redis and BullMQ setup | DONE | Redis returned `PONG`. The worker logged `redis_connected` and `started` in development and compiled runs. The compiled probe closed its connections and exited 0. Day 10 verified the long-running worker and queue recovery against real Redis. |
 | F08 | ESLint, Prettier, Vitest and root scripts | DONE | Day 5 passed lint, format check, typecheck for all four workspaces and production builds for web, API and worker. Vitest 5.1.2 passed all 32 tests across six files. |
 | F09 | Docker Compose and `.env.example` | DONE | Docker Server 29.1.3 was reachable. Compose validation, startup and shutdown passed. Both containers reached `healthy`, and data survived a down/up cycle. Git excludes actual environment files and includes both templates. |
 | F10 | GitHub Actions CI | DESCOPED | The workflow was removed in the scope revision. Previously, `actionlint` 1.7.12 passed, both pinned action manifests resolved, and every workflow shell step passed locally in a clean copy. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
@@ -45,7 +45,7 @@ Update the status and evidence column immediately after completing each feature.
 | F13 | Webhook delivery deduplication | DESCOPED | Retry-safe handling remains planned for manual analysis submissions under F16. |
 | F14 | Pull-request metadata and base/head SHA retrieval | DESCOPED | Revision resolution for manual comparisons is tracked under F49. |
 | F15 | Changed-file and diff retrieval | DONE | The worker returned expected changes and old and new ranges for divergent fixtures. The compiled resolver and worker passed live checks on two public repositories. All 52 Day 9 tests passed. |
-| F16 | Idempotent analysis job creation and retries | NOT STARTED | |
+| F16 | Idempotent analysis job creation and retries | DONE | PostgreSQL and BullMQ reused one run across 24 concurrent requests. The 12 real-service integration tests verified lifecycle, retries, stalls, outages, shutdown, durable results, and recovery from partial writes. The compiled public comparison completed after Redis restarted. |
 | F17 | TypeScript Compiler API integration | NOT STARTED | |
 | F18 | JavaScript parsing through `allowJs` | NOT STARTED | |
 | F19 | Function, method, class and interface extraction | NOT STARTED | |
@@ -89,7 +89,7 @@ Update the status and evidence column immediately after completing each feature.
 |---|---|---|---|
 | M0 | Local project foundation | DONE | The clean install and all local quality, build and runtime checks passed. PostgreSQL and Redis were healthy, Prisma migrated a fresh database without drift, the built web and API returned HTTP 200, and the built worker connected to Redis. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
 | Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
-| M1 | Manual public repository comparison | IN PROGRESS | Public repository validation, exact SHA pinning, and tree comparison passed live. Milestone acceptance still requires one logical local job. |
+| M1 | Manual public repository comparison | DONE | The compiled API accepted two concurrent submissions for the same public repository and pinned pair during a Redis outage. Both returned one run ID. After Redis restarted, the worker persisted the expected one-file diff in one attempt. |
 | M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
 | M3 | Dependency graph and local impact report | NOT STARTED | Known changes produce the expected evidence paths in a pinned comparison. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
@@ -113,7 +113,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 7 | Public repository and revision input | DONE | Validated the comparison contract and verified public GitHub metadata access through the compiled local API. Vitest passed all 117 tests. |
 | 8 | Public Git retrieval and revision pinning | DONE | Pinned both revisions through the compiled loopback API. All 161 tests and the root quality and production build commands passed after isolating a stale Turbopack cache. |
 | 9 | Exact revision diff | DONE | Compared exact shallow commit trees, verified expected changes and ranges, recorded omissions, and rejected incomplete results. Passed 213 tests, all local quality and build checks, and two live comparisons. |
-| 10 | Local analysis jobs | NOT STARTED | |
+| 10 | Local analysis jobs | DONE | Added submission and status APIs, durable lifecycle and results, deterministic queue IDs, bounded retries and crash recovery. Passed 254 tests, quality and build checks, and one live queued public comparison after a Redis restart. |
 | 11 | TypeScript Compiler API | NOT STARTED | |
 | 12 | Symbol extraction | NOT STARTED | |
 | 13 | Dependency resolution | NOT STARTED | |
@@ -154,10 +154,10 @@ Update the relevant row at the end of each development day. The detailed objecti
 
 - [x] Public repository URLs and revision selections are validated.
 - [x] Base and head SHAs resolve through the API with mocked fixtures and live public repositories.
-- [ ] Base and head SHAs are persisted.
+- [x] Base and head SHAs are persisted.
 - [x] Exact tree comparison retrieves changed files and line ranges.
-- [ ] Repeated submissions and retries reuse one logical run.
-- [ ] Reports for different revision pairs remain separate.
+- [x] Repeated submissions and retries reuse one logical run.
+- [x] Reports for different revision pairs remain separate.
 
 ### Code analysis
 
@@ -247,6 +247,8 @@ Record important blockers and decisions. Include the date, impact, decision, and
 | 2026-11-30 | The host already had listeners on PostgreSQL and Redis standard ports. | The first Compose startup failed with “address already in use.” | Compose now publishes on loopback ports 15432 and 16379. Both services reached `healthy` after the change. |
 | 2026-11-30 | Prisma CLI brought in `effect@3.20.0` through `@prisma/config`. | The npm audit flagged a high-severity advisory. | A scoped npm override selects patched `effect@3.22.1`. The final dependency graph passed `npm ls` for those packages and `npm audit` reported zero vulnerabilities. [GitHub advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw) |
 | 2026-11-30 | The owner revised ImpactLens to a locally developed application for placement. | GitHub App, webhooks, Check Runs, PR comments, and GitHub Actions CI/CD are descoped. | Preserve core analysis and local automation. Plan public repository URLs and explicit revision selection. The owner publishes source manually. |
+
+| 2026-12-01 | PostgreSQL owns the comparison lifecycle and exact diff for each pinned identity. BullMQ delivers work by the same deterministic ID. | Submission stays durable during queue outages. Conditional writes prevent obsolete attempts from changing a result. | The worker reconciles unsettled deliveries and caps processing at three durable attempts. |
 
 ### Day 1 session notes
 
@@ -373,6 +375,19 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Live resolver and worker checks passed.** The compiled loopback resolver pinned `octocat/hello-world` at `553c2077f0edc3d5dc5d17262f6aa498e69d6f8e` and `7fd1a60b01f91b314f59955a4e4d4e80d8edf11d`. The worker found one `README` modification at old and new line 1 as expected from the published commit. It also compared `expressjs/express` tags `4.21.2` and `v5.1.0` at `1faf228935aa0a13111f92c28ee795be64ce3f0f` and `cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4`. An independent Git diff matched all 101 paths and statuses (3 added, 86 modified, 12 deleted), 2,003 additions, 4,137 deletions, and all 21 hunks in `lib/request.js`. The loopback server and temporary Git workspaces were cleaned up. [Hello-World commit](https://github.com/octocat/Hello-World/commit/7fd1a60b01f91b314f59955a4e4d4e80d8edf11d)
 - **Final checks passed.** `npm test` passed 213 tests across 10 files, including 52 new tests. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0. The unchanged web production build prerendered `/`. A separate whitespace check covered the new untracked files.
 - **Files changed.** Added `exact-diff.ts`, `diff-git.ts`, `diff-tree.ts`, `diff-lines.ts`, and `diff-types.ts` under `apps/worker/src` and `exact-diff.test.ts` under `apps/worker/test`. Updated this tracker. Day 10 remains `NOT STARTED`.
+
+### Day 10 verification notes
+
+- **Submission and status passed.** `POST /api/v1/analyses` uses the Day 7 validation and Day 8 resolver and returns the pinned SHAs, run ID, and `Location`. Pending runs return HTTP 202 and existing terminal runs return 200. `GET /api/v1/analyses/:id` returns PostgreSQL-backed state, attempt count, timestamps, a sanitized terminal error if relevant, and the stored exact diff after completion. Malformed IDs return 400, unknown IDs return 404, and unavailable persistence returns 503. The existing validation, resolution, and health routes passed regression tests.
+- **Identity and lifecycle passed.** The migration creates one `analysis_jobs` row per ordered canonical repository URL, SHA pair, analyzer version, and configuration hash. The current version is `exact-diff-v1` and uses the hash of the empty configuration object because Day 10 exposes fixed settings. The API uses an atomic PostgreSQL insert with conflict handling. BullMQ receives the corresponding deterministic job ID and an empty payload. The worker loads the pins from PostgreSQL, checks its delivery lock, and claims the row with a per-attempt token. The database validates the fields required for each of the four lifecycle states. State and result writes use conditional updates.
+- **Retry and recovery passed.** The production worker runs one comparison at a time. Transient Git transport or infrastructure failures can retry up to three starts with exponential delays of one and two seconds. Permanent validation, resource-limit, and unsupported diff failures stop immediately. A stalled delivery can be recovered once. The worker scans unsettled rows, recreates missing deliveries, and reconciles terminal outcomes. A saved result survives a lost acknowledgment and a stale Redis failure marker. The tested graceful drain finishes active work and leaves later jobs available. Git retains the Day 9 invocation restrictions and runs under an independent wall deadline.
+- **Automated verification passed.** With the integration service URLs set, `npm test` passed **254 tests across 13 files**, including 29 new unit tests and 12 new integration tests against PostgreSQL 16.16 and Redis 7.4.12. The integration suite exercised 24 concurrent requests through two independent API instances, SHA-pair isolation, queued/processing/completed/failed persistence, exponential delay and retry exhaustion, a permanent limit error, one and two worker process kills, Redis connectivity recovery, a missing delivery, stale attempt rejection, a lost commit response, contradictory Redis terminal state, graceful draining, and the durable retry cap.
+- **Local checks passed.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0. A separate whitespace check covered all 12 new paths. The root build emitted shared, API, and worker JavaScript and prerendered `/` for the web app. Engine-strict `npm ci` installed 429 packages into a separate NVMe-backed temporary directory and preserved the lockfile. Prisma client generation passed after placing its cache in the writable temporary directory, and the clean copy also passed the root production build. Both migrations applied on an empty database, a second deploy found no pending migrations, and Prisma format and schema drift checks passed.
+- **Live public queue check passed.** With Redis stopped, two concurrent requests for `octocat/hello-world` returned 202, the same run ID, and zero attempts. The pinned base was `553c2077f0edc3d5dc5d17262f6aa498e69d6f8e` and head was `7fd1a60b01f91b314f59955a4e4d4e80d8edf11d`. After Redis restarted, PostgreSQL and BullMQ reported completion after one attempt. The result contained one `README` modification with one deletion and one addition at old and new line 1. Another submission returned 200 for the same run. The compiled API and worker exited 0 on SIGTERM. [Hello-World commit](https://github.com/octocat/Hello-World/commit/7fd1a60b01f91b314f59955a4e4d4e80d8edf11d)
+- **Day 7–10 milestone review.** Day 7 covers validated public GitHub URLs and revision selectors. Day 8 resolves and verifies immutable commits. Day 9 accounts for expected changed paths, exact old and new line ranges, renames, and explicit omissions. Day 10 ties these stages together and satisfies the Phase 1 requirement for one logical local job that produces the expected diff for a known public comparison.
+- **Files changed.** Updated the API routes, startup, environment and HTTP tests. Added the worker processor, failure classifiers and integration fixtures, and updated the Git launcher and worker startup. Moved Prisma client generation and the database adapter into `packages/shared`, added the shared queue and store, and added the analysis migration. Updated workspace build, lint, and test configuration and this tracker. `README.md` and `PLAN.md` are preserved.
+- **Local operation.** Use the root `.env` for `DATABASE_URL` and `REDIS_URL`, run `npm run db:generate` and `npm run db:migrate`, and start both application workspaces. For the real-service test suite, set `IMPACTLENS_TEST_DATABASE_URL` and `IMPACTLENS_TEST_REDIS_URL` to dedicated test services after applying the migrations and then run `npm test`. The integration suite is opt-in so the existing service-free checks still run locally.
+- **Limitations and blockers.** PostgreSQL retains local run history. Identical terminal submissions reuse that history, including a failed run. BullMQ prunes old delivery records as later jobs finish. A hard process kill can leave a scratch directory under `$TMPDIR`, although Git has an independent deadline and the replacement attempt uses a fresh directory. GitHub availability and rate limits still apply when pinning new submissions. Verification covered one live repository and made no performance or capacity claims. No Day 10 blockers remain. Day 11 is `NOT STARTED`.
 
 ## 7. Update rules
 

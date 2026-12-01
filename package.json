@@ -3,10 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "workspaces": [
+    "packages/shared",
     "apps/web",
     "apps/api",
-    "apps/worker",
-    "packages/shared"
+    "apps/worker"
   ],
   "scripts": {
     "lint": "eslint . --max-warnings 0",
@@ -14,7 +14,7 @@
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspaces",
     "test": "vitest run",
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present --ignore-scripts",
     "infra:up": "docker compose up -d --wait --wait-timeout 75",
     "infra:down": "docker compose down",
     "db:generate": "prisma generate",

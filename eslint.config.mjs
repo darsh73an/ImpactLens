@@ -9,7 +9,7 @@ export default defineConfig([
     "**/out/",
     "**/coverage/",
     "**/next-env.d.ts",
-    "apps/api/src/generated/prisma/",
+    "packages/shared/src/generated/prisma/",
   ]),
   js.configs.recommended,
   {

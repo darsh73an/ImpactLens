@@ -33,3 +33,31 @@ describe("API routes", () => {
       });
   });
 });
+
+describe("analysis status routes", () => {
+  it("returns a sanitized 503 when analysis services are unconfigured", async () => {
+    await request(app)
+      .post("/api/v1/analyses")
+      .send({})
+      .expect(503)
+      .expect({
+        error: {
+          code: "ANALYSIS_UNAVAILABLE",
+          message: "Local analysis is temporarily unavailable.",
+        },
+      });
+  });
+
+  it("validates the analysis ID before looking it up", async () => {
+    await request(app)
+      .get("/api/v1/analyses/invalid")
+      .expect(400)
+      .expect("Cache-Control", "no-store")
+      .expect({
+        error: {
+          code: "INVALID_ANALYSIS_ID",
+          message: "Use the analysis ID returned at submission.",
+        },
+      });
+  });
+});

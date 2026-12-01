@@ -1,12 +1,15 @@
 import { json, Router } from "express";
 import type { ErrorRequestHandler, RequestHandler, Response } from "express";
 
+import { analysisIdPattern } from "@impactlens/shared/analysis";
+import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
+import { publicJob } from "@impactlens/shared/analysis-store";
+import type { AnalysisStore } from "@impactlens/shared/analysis-store";
+
 import { comparisonInputSchema } from "./comparison-input.js";
 import { githubDeadline } from "./github-api.js";
 import { checkPublicRepository } from "./public-repository.js";
 import { createRevisionResolver } from "./revision-resolution.js";
-
-export const comparisonValidation = Router();
 
 const inputMessages = {
   repositoryUrl:
@@ -86,7 +89,9 @@ const handleJsonError: ErrorRequestHandler = (error: unknown, _request, response
   }
 };
 
-function checkComparison(pinRevisions: boolean): RequestHandler {
+type PinnedHandler = (comparison: PinnedComparison, response: Response) => void | Promise<void>;
+
+function checkComparison(onPinned?: PinnedHandler): RequestHandler {
   return async (request, response) => {
     if (!request.is("application/json")) {
       sendError(response, 415, "UNSUPPORTED_MEDIA_TYPE", "Send an application/json request.");
@@ -113,7 +118,7 @@ function checkComparison(pinRevisions: boolean): RequestHandler {
       return;
     }
 
-    if (!pinRevisions) {
+    if (!onPinned) {
       response.json({ repositoryUrl: repositoryUrl.url, base, head });
       return;
     }
@@ -131,11 +136,10 @@ function checkComparison(pinRevisions: boolean): RequestHandler {
       return;
     }
 
-    response.json({
-      repositoryUrl: repositoryUrl.url,
-      baseSha: pinnedBase.sha,
-      headSha: pinnedHead.sha,
-    });
+    await onPinned(
+      { repositoryUrl: repositoryUrl.url, baseSha: pinnedBase.sha, headSha: pinnedHead.sha },
+      response,
+    );
   };
 }
 
@@ -177,15 +181,83 @@ function sendRevisionError(response: Response, field: "base" | "head", reason: R
   }
 }
 
-comparisonValidation.post(
-  "/api/v1/analyses/validate",
-  parseJson,
-  handleJsonError,
-  checkComparison(false),
-);
-comparisonValidation.post(
-  "/api/v1/analyses/resolve",
-  parseJson,
-  handleJsonError,
-  checkComparison(true),
-);
+const analysesPath = "/api/v1/analyses";
+
+const analysisUnavailable: RequestHandler = (_request, response) => {
+  sendAnalysisUnavailable(response);
+};
+
+function sendAnalysisUnavailable(response: Response) {
+  sendError(response, 503, "ANALYSIS_UNAVAILABLE", "Local analysis is temporarily unavailable.");
+}
+
+export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQueue) {
+  const router = Router();
+  router.post(`${analysesPath}/validate`, parseJson, handleJsonError, checkComparison());
+  router.post(
+    `${analysesPath}/resolve`,
+    parseJson,
+    handleJsonError,
+    checkComparison((comparison, response) => {
+      response.json(comparison);
+    }),
+  );
+
+  router.post(
+    analysesPath,
+    parseJson,
+    handleJsonError,
+    store && queue
+      ? checkComparison(async (comparison, response) => {
+          const job = await store.submit(comparison).catch(() => undefined);
+          if (!job) {
+            sendAnalysisUnavailable(response);
+            return;
+          }
+
+          const pending = job.status === "queued" || job.status === "processing";
+          if (pending) {
+            await queue.enqueue(job.id).catch(() => {
+              // The run itself is a durable delivery record. The worker will reconcile it.
+              console.warn(
+                JSON.stringify({ service: "api", event: "enqueue_deferred", id: job.id }),
+              );
+            });
+          }
+          response
+            .location(`${analysesPath}/${job.id}`)
+            .set("Cache-Control", "no-store")
+            .status(pending ? 202 : 200)
+            .json(publicJob(job));
+        })
+      : analysisUnavailable,
+  );
+
+  router.get(`${analysesPath}/:id`, async (request, response) => {
+    const { id } = request.params;
+    response.set("Cache-Control", "no-store");
+    if (!analysisIdPattern.test(id)) {
+      sendError(
+        response,
+        400,
+        "INVALID_ANALYSIS_ID",
+        "Use the analysis ID returned at submission.",
+      );
+      return;
+    }
+    if (!store) {
+      sendAnalysisUnavailable(response);
+      return;
+    }
+    const job = await store.get(id).catch(() => undefined);
+    if (job === undefined) {
+      sendAnalysisUnavailable(response);
+    } else if (!job) {
+      sendError(response, 404, "ANALYSIS_NOT_FOUND", "Analysis not found.");
+    } else {
+      response.json(publicJob(job));
+    }
+  });
+
+  return router;
+}
