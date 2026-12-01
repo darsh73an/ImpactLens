@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 21 of 30
+- **Current day:** Day 22 of 30
 - **Current milestone:** M4 — Risk engine and test recommendations IN PROGRESS
-- **Current feature:** Completed the Day 21 risk factors. New pinned reports include normalized complexity, dependency impact, and supported HTTP contract factors.
-- **Next action:** Day 22 explainable scoring remains NOT STARTED. Its scope begins with weight normalization, evidence coverage, score versions, and confirmed severity floors.
+- **Current feature:** Completed Day 22 explainable scoring. New pinned reports include a versioned risk score, weighted factor contributions, evidence coverage, and confirmed severity floors.
+- **Next action:** Day 23 regression test recommendations remain NOT STARTED. Rank fixture tests with traceable evidence and connect available test evidence to the score.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -62,8 +62,8 @@ Update the status and evidence column immediately after completing each feature.
 | F30 | Change complexity risk factor | DONE | Verified Git line churn yields a 0–100 factor. Omitted line evidence yields `null` and retains the known counts. |
 | F31 | Dependency impact risk factor | DONE | Pinned symbol, file, depth, and endpoint evidence yields a 0–100 factor. Runtime, type-only, runtime-unconfirmed, and incomplete evidence remain explicit. |
 | F32 | Test evidence gap and contract impact factors | IN PROGRESS | Day 21 completed the supported Express and Next.js HTTP contract factor. Test evidence gap calculation remains NOT STARTED. |
-| F33 | Missing-factor weight normalization and evidence coverage | NOT STARTED | |
-| F34 | Confirmed severity-floor rules | NOT STARTED | |
+| F33 | Missing-factor weight normalization and evidence coverage | DONE | `risk-score-v1` renormalizes available weights, explains each contribution, reports coverage independently, and withholds Low severity when core evidence is incomplete. |
+| F34 | Confirmed severity-floor rules | DONE | Pinned HTTP removal and five-entry-point fixtures enforced High severity with traceable evidence. Uncertain relationships supplied no override. The scorer's destructive schema rule passed with supplied fixture evidence. |
 | F35 | Test-file discovery and test recommendations | NOT STARTED | |
 | F36 | Public repository submission and comparison dashboard | NOT STARTED | |
 | F37 | Interactive dependency graph with React Flow | NOT STARTED | |
@@ -95,7 +95,7 @@ Update the status and evidence column immediately after completing each feature.
 | M1 | Manual public repository comparison | DONE | The compiled API accepted two concurrent submissions for the same public repository and pinned pair during a Redis outage. Both returned one run ID. After Redis restarted, the worker persisted the expected one-file diff in one attempt. |
 | M2 | JS/TS parser and symbol index | DONE | Days 11–15 verified Program creation, diagnostics, symbol identities, supported static relationships and explicit uncertainty. The checkpoint repeated the compiled labelled fixture and cold-start baseline, fixed resolution defects, and passed all local checks. |
 | M3 | Dependency graph and local impact report | DONE | Labelled fixture and live public submissions passed through the queue to persisted reports. Verified atomic graph and report publication, retries, stale-attempt protection and separate results for different SHA pairs. |
-| M4 | Risk engine and test recommendations | IN PROGRESS | Day 21 factors and raw evidence are verified. Aggregate scoring and test recommendations remain NOT STARTED. |
+| M4 | Risk engine and test recommendations | IN PROGRESS | Day 21 factors and Day 22 aggregate scoring are verified. Regression test recommendations and the test evidence gap factor remain NOT STARTED. |
 | M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
 | M6 | Benchmarks, final validation and demo | NOT STARTED | Benchmarks and the local demo are reproducible. |
 
@@ -128,7 +128,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 19 | Persist and serve impact reports | DONE | The pinned worker publishes structured reports atomically. Passed 366 tests across 26 files, all local checks and compiled report replay. |
 | 20 | Impact checkpoint | DONE | Matched 8 affected symbols, 7 affected files and 3 endpoints against independent fixture labels. Verified live public reports, transactional rollback and retry, revision isolation and all 367 tests. |
 | 21 | Risk factors | DONE | Computed normalized complexity, dependency impact, and supported contract factors with evidence and explicit unavailability. Passed 379 tests, local checks, and compiled smoke checks. |
-| 22 | Explainable scoring | NOT STARTED | |
+| 22 | Explainable scoring | DONE | Verified weighted scoring, evidence coverage, missing factors, versioned reports, and confirmed floors. Passed 399 tests, local checks, and compiled replay. |
 | 23 | Regression test recommendations | NOT STARTED | |
 | 24 | Dashboard submission and history | NOT STARTED | |
 | 25 | Interactive graph and report | NOT STARTED | |
@@ -180,10 +180,10 @@ Update the relevant row at the end of each development day. The detailed objecti
 ### Risk and test intelligence
 
 - [x] Pinned reports include deterministic complexity, dependency impact, and supported contract factors with raw evidence and explicit unavailable values.
-- [ ] Same inputs and model version produce the same risk score.
-- [ ] Missing factors are not silently treated as zero.
-- [ ] Evidence coverage is displayed separately.
-- [ ] Uncertain evidence does not trigger confirmed severity overrides.
+- [x] Same inputs and model version produce the same risk score.
+- [x] Missing factors are not silently treated as zero.
+- [x] Evidence coverage is reported separately from the risk score in the analysis API.
+- [x] Uncertain evidence does not trigger confirmed severity overrides.
 - [ ] Test recommendations explain why each test was selected.
 - [ ] Recommendations are not misrepresented as executed tests.
 
@@ -552,6 +552,17 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Compiled smoke checks.** The production worker and compiler returned `C = 2`, `D = 10`, and `A = 0` for a two-file TypeScript runtime fixture. Reversing file order reproduced identical report bytes with SHA-256 `36a508a0d30239c8c1f6d246320510c88e9ea861da9f216f5e2e9fd24fab3a02`. The built API health and web home returned HTTP 200, and the built worker Redis probe exited 0. Running the live smoke worker alongside the suite in the same database interfered with queue tests. Both passed on rerun with separate PostgreSQL and Redis databases. The compiled API and worker completed the pinned `octocat/hello-world` comparison in one attempt and returned `C = 2` for the README modification, with `D` and `A` unavailable. Repeating the submission reused the run ID and returned the same saved response.
 - **Limits and scope.** The complexity factor measures churn. Contract coverage is limited to supported HTTP method/path shapes, with separate applications that expose the same framework/method/path shape counted once. Exported function signatures, HTTP payload shapes, database schema changes, dynamic routing, and runtime compatibility are outside this coverage. Existing Git, parser, graph, traversal and report bounds apply. Factor calculation reads bounded evidence already produced during comparison and performs no additional traversal, repository I/O or code execution. The factor rules have no benchmark or predictive calibration. Day 22 and Day 23 remain **NOT STARTED**.
 - **Files changed.** Added `apps/worker/src/risk-factors.ts` and `apps/worker/test/risk-factors.test.ts`. Updated worker report and route projection, analysis delivery, shared comparison versioning, report and queue tests, and this tracker. Preserved `README.md` and `PLAN.md`.
+
+### Day 22 verification notes
+
+- **Prerequisites and delivery.** Confirmed Days 1–21 are recorded as DONE. New submissions use `impact-analysis-v3`, and `GET /api/v1/analyses/:id` returns `riskAssessment` in the persisted `impact-report-v1` result. The worker can still finish pending `exact-diff-v1`, `impact-analysis-v1`, and `impact-analysis-v2` runs with their respective report fields. The real Git queue test used the same pins for all four versions and verified separate run IDs, exact persisted JSON, and stable reads after resubmission.
+- **Score and coverage.** `risk-score-v1` divides the weighted sum by the available weight. The report shows configured weights, normalized weights, and point contributions for C, D, T, A, and H, with the evidence and availability reasons in `riskFactors`. A verified zero contributes zero points and its full weight. Unavailable factors have null scores, normalized weights, and contributions. The independent coverage ratio uses all configured weights as the denominator. Coverage levels are low below 50%, partial from 50% to below 80%, and high from 80%. Coverage status indicates partial evidence even at high coverage when a factor or core analysis is incomplete.
+- **Severity.** The scorer classifies the unrounded weighted score at 30, 50, and 75. Low requires complete core analysis and available C, D, and A factors. Parser limits, truncated traversal, unsupported changed sources, and affected endpoints without a resolved handler can withhold Low while retaining an available score. When every factor is unavailable, the score is null. Confirmed evidence can independently require at least High severity and leaves the weighted score intact.
+- **Confirmed floors.** A supported HTTP method/path removal needs complete contract evidence, a Git-backed edit, and a corroborating removal finding. A statically recognized wildcard method at the same path can still cover a removed method. The public entry point threshold defaults to five per model and counts distinct framework/method/path shapes with a resolved handler and evidence of a direct change or a runtime impact path. Floors cite their report evidence using JSON Pointer. The queue fixture returned a weighted score of `1235 / 70` with 70% coverage and High severity from the removed Next.js endpoint.
+- **Full verification.** `npm test` passed **399 tests across 28 files** in 70.17 seconds, including all 22 integration tests with isolated PostgreSQL 16 and Redis 7 services. `npm run db:migrate` applied all three existing migrations. `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run build`, and `git diff --check` passed. The production web build prerendered `/`.
+- **Compiled replay.** The production worker and compiler returned a score of 6.5, 70% coverage, and High severity for a removed Next.js route. Reversing fixture source order reproduced identical report bytes with SHA-256 `dc23b9153df1ef963189f9e899c908ddb816d639e4765634bea6a1b8450d7ce5`.
+- **Scope and limits.** The destructive schema floor was verified with supplied evidence in a unit test. The current analyzer has no schema evidence producer. Test and historical factors remain unavailable, so current reports have a maximum factor-weight coverage of 70%. Runtime deadlines can change which evidence an analysis collects. The scoring rules reproduce the same assessment for identical evidence and model versions. Predictive calibration and regression test recommendations remain future work.
+- **Files changed.** Added `risk-scoring.ts` and `risk-scoring.test.ts` in the worker. Updated worker report, route key typing, delivery version handling, report and integration fixtures, the shared analyzer version, and this tracker.
 
 ## 7. Update rules
 

@@ -14,6 +14,7 @@ import { z } from "zod";
 import {
   analysisIdentity,
   createAnalysisQueue,
+  factorImpactAnalysisVersion,
   impactReportVersion,
   legacyAnalysisVersion,
   previousImpactAnalysisVersion,
@@ -343,6 +344,13 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
           T: { score: null },
           H: { score: null },
         },
+        riskAssessment: {
+          modelVersion: "risk-score-v1",
+          score: 1235 / 70,
+          severity: "High",
+          evidenceCoverage: { ratio: 0.7, status: "partial" },
+          severityFloors: [{ reason: "breaking-public-api" }],
+        },
         files: [
           { kind: "deleted", old: { path: legacyRoute }, lines: { deletions: 2 } },
           { kind: "modified", new: { path: "logic.ts" }, lines: { additions: 2, deletions: 3 } },
@@ -412,9 +420,31 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
       },
     });
     expect(previousRun.result).not.toHaveProperty("riskFactors");
+    expect(previousRun.result).not.toHaveProperty("riskAssessment");
     expect(await f.atStatus("completed")).toEqual(completed);
     expect(workspaceCalls).toHaveBeenCalledTimes(3);
-  }, 15_000);
+
+    const factorsOnly = analysisIdentity(
+      { repositoryUrl: f.repositoryUrl, ...pins },
+      factorImpactAnalysisVersion,
+    );
+    expect(factorsOnly.id).not.toBe(f.id);
+    await f.database.analysisJob.create({ data: factorsOnly });
+    await f.queue.enqueue(factorsOnly.id);
+    const factorsRun = await f.atStatus("completed", factorsOnly.id);
+    expect(factorsRun).toMatchObject({
+      result: {
+        ...pins,
+        reportVersion: impactReportVersion,
+        runId: factorsOnly.id,
+        analyzerVersion: factorImpactAnalysisVersion,
+        riskFactors: { C: { score: 7 }, D: { score: 29 }, A: { score: 20 } },
+      },
+    });
+    expect(factorsRun.result).not.toHaveProperty("riskAssessment");
+    expect(await f.atStatus("completed")).toEqual(completed);
+    expect(workspaceCalls).toHaveBeenCalledTimes(4);
+  }, 20_000);
 
   it("matches independent impact labels after graph and report publication, rollback and retry", async () => {
     const { workspaceCalls, ...pins } = await prepareGitFixture(cleanup, milestoneFixture);

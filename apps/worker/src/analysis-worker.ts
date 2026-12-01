@@ -11,6 +11,7 @@ import {
   analysisQueueName,
   analysisVersion,
   createAnalysisQueue,
+  factorImpactAnalysisVersion,
   impactReportVersion,
   isAnalysisErrorCode,
   legacyAnalysisVersion,
@@ -92,9 +93,10 @@ export function startAnalysisWorker({
     const pinned = { repositoryUrl, baseSha, headSha };
     const legacy = analyzerVersion === legacyAnalysisVersion;
     const previousImpact = analyzerVersion === previousImpactAnalysisVersion;
+    const factorImpact = analyzerVersion === factorImpactAnalysisVersion;
     let failure: AnalysisErrorCode | undefined;
     if (
-      (!legacy && !previousImpact && analyzerVersion !== analysisVersion) ||
+      (!legacy && !previousImpact && !factorImpact && analyzerVersion !== analysisVersion) ||
       configHash !== analysisConfigHash
     ) {
       failure = "ANALYSIS_VERSION_UNAVAILABLE";
@@ -129,15 +131,19 @@ export function startAnalysisWorker({
       if ("reportVersion" in analysis) {
         if (
           analysis.reportVersion !== impactReportVersion ||
-          analysis.runId !== (previousImpact ? analysisIdentity(pinned).id : id) ||
+          analysis.runId !== analysisIdentity(pinned).id ||
           analysis.analyzerVersion !== analysisVersion ||
           analysis.configHash !== configHash
         )
           throw new DiffError("INVALID_COMPARISON");
-        const { riskFactors, ...impact } = analysis;
-        const report = previousImpact
-          ? { ...impact, runId: id, analyzerVersion }
-          : { ...impact, riskFactors };
+        const { riskAssessment, riskFactors, ...impact } = analysis;
+        const report = {
+          ...impact,
+          runId: id,
+          analyzerVersion,
+          ...(!previousImpact && { riskFactors }),
+          ...(!previousImpact && !factorImpact && { riskAssessment }),
+        };
         // JSONB rejects escaped NULs and unpaired UTF-16 units in source-derived string values.
         // Keep the canonical report JSON as text inside the existing result object.
         const reportJson = JSON.stringify(report);

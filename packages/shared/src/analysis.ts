@@ -11,7 +11,8 @@ export type PinnedComparison = {
 
 export const legacyAnalysisVersion = "exact-diff-v1";
 export const previousImpactAnalysisVersion = "impact-analysis-v1";
-export const analysisVersion = "impact-analysis-v2";
+export const factorImpactAnalysisVersion = "impact-analysis-v2";
+export const analysisVersion = "impact-analysis-v3";
 export const impactReportVersion = "impact-report-v1";
 export const analysisConfigHash = sha256(JSON.stringify({}));
 export const analysisIdPattern = /^analysis-[0-9a-f]{64}(?![\s\S])/;

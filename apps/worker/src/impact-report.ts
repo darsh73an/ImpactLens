@@ -9,10 +9,11 @@ import type {
 } from "@impactlens/graph-engine";
 import { analysisIdentity, impactReportVersion } from "@impactlens/shared/analysis";
 
-import { analyzeComparisonRouteImpact } from "./comparison-route-impact.js";
+import { analyzeComparisonRouteImpact, publicRouteKey } from "./comparison-route-impact.js";
 import type { ExactDiff } from "./diff-types.js";
 import type { RevisionSources } from "./revision-sources.js";
 import { calculateRiskFactors } from "./risk-factors.js";
+import { scoreRisk } from "./risk-scoring.js";
 
 type Side = "base" | "head";
 type RouteImpact = ReturnType<typeof analyzeComparisonRouteImpact>;
@@ -315,6 +316,50 @@ export function buildImpactReport(
     );
   }
   const revisions = { base: project("base", baseSha, base), head: project("head", headSha, head) };
+  const complete = revisions.base.complete && revisions.head.complete;
+  const riskFactors = calculateRiskFactors(
+    files,
+    revisions,
+    { base: coverageComplete(base), head: headCoverageComplete },
+    "routes" in base && "routes" in head ? { base: base.routes, head: head.routes } : undefined,
+  );
+  const breakingContracts: string[] = [];
+  if (riskFactors.A.score !== null && riskFactors.A.evidence.routeSurface && "routes" in head) {
+    const confirmedRemovals = new Set(
+      revisions.base.affectedEndpoints
+        .filter(({ status }) => status === "removed")
+        .map(({ route }) => publicRouteKey(route)),
+    );
+    const anyMethodRoutes = new Set(
+      head.routes.routes.filter(({ method }) => method === "*").map(publicRouteKey),
+    );
+    for (const [index, removal] of riskFactors.A.evidence.routeSurface.removed.entries()) {
+      // An explicit wildcard registration can still handle the removed method at this path.
+      if (
+        confirmedRemovals.has(publicRouteKey(removal)) &&
+        !anyMethodRoutes.has(publicRouteKey({ ...removal, method: "*" }))
+      ) {
+        breakingContracts.push(`/riskFactors/A/evidence/routeSurface/removed/${String(index)}`);
+      }
+    }
+  }
+
+  const affectedEntryPoints = new Map<string, string>();
+  let unresolvedAffectedHandler = false;
+  for (const side of ["head", "base"] as const) {
+    for (const [index, finding] of revisions[side].affectedEndpoints.entries()) {
+      if (finding.status !== "observed") continue;
+      if (!finding.route.handlers.some(({ role }) => role === "handler")) {
+        unresolvedAffectedHandler = true;
+        continue;
+      }
+      if (!finding.handlerImpact) continue;
+      const key = publicRouteKey(finding.route);
+      if (!affectedEntryPoints.has(key)) {
+        affectedEntryPoints.set(key, `/revisions/${side}/affectedEndpoints/${String(index)}`);
+      }
+    }
+  }
   return {
     reportVersion: impactReportVersion,
     runId,
@@ -323,7 +368,7 @@ export function buildImpactReport(
     headSha,
     analyzerVersion,
     configHash,
-    complete: revisions.base.complete && revisions.head.complete,
+    complete,
     exactDiffComplete: diff.complete,
     files,
     traversalLimits: { ...impactLimits, ...options?.limits },
@@ -336,12 +381,14 @@ export function buildImpactReport(
       skipped: files.filter(({ analysis }) => analysis.status === "skipped").length,
     },
     revisions,
-    riskFactors: calculateRiskFactors(
-      files,
-      revisions,
-      { base: coverageComplete(base), head: headCoverageComplete },
-      "routes" in base && "routes" in head ? { base: base.routes, head: head.routes } : undefined,
-    ),
+    riskFactors,
+    riskAssessment: scoreRisk(riskFactors, {
+      analysisComplete: complete && !unresolvedAffectedHandler,
+      confirmed: {
+        "breaking-public-api": breakingContracts,
+        "affected-public-entry-points": [...affectedEntryPoints.values()],
+      },
+    }),
   };
 }
 

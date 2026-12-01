@@ -78,7 +78,11 @@ function routeKey(route: ApiRoute, renamed?: ReadonlyMap<string, string>) {
 }
 
 /** Public method/path shape within a supported framework, independent of local app names. */
-export function publicRouteKey({ framework, method, path }: ApiRoute) {
+export function publicRouteKey({
+  framework,
+  method,
+  path,
+}: Pick<ApiRoute, "framework" | "method" | "path">) {
   return JSON.stringify([framework, method, path]);
 }
 

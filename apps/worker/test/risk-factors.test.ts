@@ -48,10 +48,17 @@ it("records genuine zeroes for equal Git trees even when their source analysis i
 
 it("measures text churn for unsupported files without inferring their dependencies or contracts", () => {
   const files = [unsupportedText("db/migration.sql", 6)];
-  const { C, D, A } = buildImpactReport({ ...diff, files }, revisions).riskFactors;
+  const report = buildImpactReport({ ...diff, files }, revisions);
+  const { C, D, A } = report.riskFactors;
   expect(C).toMatchObject({ score: 6, evidence: { additions: 6, deletions: 0 } });
   expect(D).toMatchObject({ score: null, reasons: ["changed-files-outside-analysis"] });
   expect(A).toMatchObject({ score: null, reasons: ["changed-files-outside-analysis"] });
+  expect(report.riskAssessment).toMatchObject({
+    score: 6,
+    severity: "Insufficient evidence",
+    severityFloors: [],
+    evidenceCoverage: { ratio: 0.3, level: "low", status: "partial" },
+  });
 });
 
 it("preserves known churn when one Git line diff is omitted without assigning a factor value", () => {
@@ -63,7 +70,8 @@ it("preserves known churn when one Git line diff is omitted without assigning a 
     analysis: { status: "skipped", reason: "binary" },
   };
   const files = [unsupportedText("readme.txt", 9), binary];
-  const { C, D, A, T, H } = buildImpactReport({ ...diff, files }, revisions).riskFactors;
+  const report = buildImpactReport({ ...diff, files }, revisions);
+  const { C, D, A, T, H } = report.riskFactors;
   expect(C).toMatchObject({
     score: null,
     reasons: ["line-diff-omitted"],
@@ -76,6 +84,11 @@ it("preserves known churn when one Git line diff is omitted without assigning a 
     },
   });
   expect([D.score, A.score, T.score, H.score]).toEqual([null, null, null, null]);
+  expect(report.riskAssessment).toMatchObject({
+    score: null,
+    severity: "Insufficient evidence",
+    evidenceCoverage: { ratio: 0, status: "unavailable" },
+  });
 });
 
 it("caps a large verified change while retaining unsaturated counts", () => {

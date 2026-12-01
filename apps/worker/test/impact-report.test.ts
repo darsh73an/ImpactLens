@@ -277,6 +277,26 @@ it("produces byte-identical complete reports when input tree and file order chan
   expect(JSON.stringify(replay)).toBe(JSON.stringify(report));
 });
 
+it("keeps the weighted score visible and cites a confirmed breaking HTTP contract floor", () => {
+  expect(report.riskAssessment).toMatchObject({
+    modelVersion: "risk-score-v1",
+    score: 1235 / 70,
+    severity: "High",
+    evidenceCoverage: { ratio: 0.7, level: "partial", status: "partial" },
+    severityFloors: [
+      {
+        reason: "breaking-public-api",
+        minimumSeverity: "High",
+        evidence: ["/riskFactors/A/evidence/routeSurface/removed/0"],
+      },
+    ],
+  });
+  expect(report.riskFactors.A.evidence.routeSurface?.removed[0]).toMatchObject({
+    path: "/api/legacy",
+    edit: { side: "base", source: { path: legacyRoute } },
+  });
+});
+
 it("explicitly marks truncated traversal and retains witnesses already found", async () => {
   const partial = await analyzeComparisonSources(diff, sources, typeScriptAnalyzer, {
     limits: { maxDepth: 1 },
@@ -305,6 +325,12 @@ it("explicitly marks truncated traversal and retains witnesses already found", a
       evidence: { revisions: { head: { affectedSymbols: { runtime: 1, runtimeUnconfirmed: 1 } } } },
     },
     A: { score: 20 },
+  });
+  expect(partial.riskAssessment).toMatchObject({
+    score: 510 / 45,
+    severity: "High",
+    evidenceCoverage: { ratio: 0.45, level: "low", status: "partial" },
+    severityFloors: [{ reason: "breaking-public-api" }],
   });
 });
 
@@ -350,6 +376,12 @@ it("preserves base evidence when head parsing exceeds a resource limit", async (
     },
   });
   expect(partial.riskFactors.D.reasons).toContain("head-analysis-unavailable");
+  expect(partial.riskAssessment).toMatchObject({
+    score: 7,
+    severity: "Insufficient evidence",
+    evidenceCoverage: { ratio: 0.3, level: "low", status: "partial" },
+    severityFloors: [],
+  });
 });
 
 it("accounts for unsupported changes, missing source files and syntax diagnostics", async () => {
@@ -525,7 +557,79 @@ it("keeps a route replaced by a dynamic path out of confirmed dependency and con
       evidence: { uncertainRouteSurface: 1 },
     },
   });
+  expect(result.riskAssessment).toMatchObject({
+    score: 2,
+    severity: "Insufficient evidence",
+    severityFloors: [],
+  });
 });
+
+it("preserves Low severity when an explicit wildcard still covers the removed method", async () => {
+  const path = "server.ts";
+  const prefix = 'import express from "express";\nconst app = express();\n';
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine(path, 3)] },
+    {
+      base: sourceFiles([{ path, text: prefix + 'app.get("/same", () => 1);\n' }]),
+      head: sourceFiles([{ path, text: prefix + 'app.all("/same", () => 1);\n' }]),
+    },
+    typeScriptAnalyzer,
+  );
+  expect(result.riskFactors.A.score).toBe(40);
+  expect(result.riskAssessment).toMatchObject({ severity: "Low", severityFloors: [] });
+});
+
+it.each([true, false])(
+  "requires five distinct entry points with confirmed handler impact (resolved: %s)",
+  async (resolved) => {
+    const path = "server.ts";
+    function server(value: number) {
+      const declarations = Array.from({ length: 5 }, (_, i) => {
+        const handler = resolved ? `() => ${String(value)}` : `lookup(${String(value)})`;
+        return `app.get("/item${String(i)}", ${handler});\n`;
+      });
+      return 'import express from "express";\nconst app = express();\n' + declarations.join("");
+    }
+    const file = changedFile(
+      { kind: "modified", old: fileVersion(path, "1"), new: fileVersion(path, "2") },
+      [{ old: { start: 3, count: 5 }, new: { start: 3, count: 5 } }],
+    );
+    const result = await analyzeComparisonSources(
+      { ...diff, files: [file] },
+      {
+        base: sourceFiles([{ path, text: server(1) }]),
+        head: sourceFiles([{ path, text: server(2) }]),
+      },
+      typeScriptAnalyzer,
+    );
+    expect(result.revisions.head.affectedEndpoints).toHaveLength(5);
+    expect(result.riskAssessment.score).toBeLessThan(30);
+    if (resolved) {
+      expect(result.riskAssessment).toMatchObject({
+        severity: "High",
+        confirmedAffectedEntryPoints: 5,
+        severityFloors: [
+          {
+            reason: "affected-public-entry-points",
+            evidence: Array.from(
+              { length: 5 },
+              (_, i) => `/revisions/head/affectedEndpoints/${String(i)}`,
+            ),
+          },
+        ],
+      });
+    } else {
+      expect(
+        result.revisions.head.affectedEndpoints.every(({ handlerImpact }) => !handlerImpact),
+      ).toBe(true);
+      expect(result.riskAssessment).toMatchObject({
+        severity: "Insufficient evidence",
+        confirmedAffectedEntryPoints: 0,
+        severityFloors: [],
+      });
+    }
+  },
+);
 
 it("distinguishes no observed dependencies from unresolved dependency evidence", async () => {
   const path = "isolated.ts";
