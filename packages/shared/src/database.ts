@@ -11,6 +11,7 @@ export function createDatabase(connectionString: string) {
     connectionString,
     connectionTimeoutMillis: 5_000,
     query_timeout: 5_000,
+    statement_timeout: 4_500,
   });
 
   return new PrismaClient({ adapter });

@@ -6,7 +6,9 @@ import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysi
 import { analysisHistoryPageSize, publicJob } from "@impactlens/shared/analysis-store";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
 
+import { limitAnalysisRequests } from "./analysis-admission.js";
 import { comparisonInputSchema } from "./comparison-input.js";
+import type { ComparisonInput } from "./comparison-input.js";
 import { githubDeadline } from "./github-api.js";
 import { checkPublicRepository } from "./public-repository.js";
 import { createRevisionResolver } from "./revision-resolution.js";
@@ -109,38 +111,60 @@ function checkComparison(onPinned?: PinnedHandler): RequestHandler {
       return;
     }
 
-    const { repositoryUrl, base, head } = parsed.data;
-    const signal = githubDeadline();
-    const result = await checkPublicRepository(repositoryUrl, signal);
-    if (result.status !== "public") {
-      const [status, code, message] = repositoryErrors[result.status];
-      sendError(response, status, code, message);
-      return;
+    const disconnect = new AbortController();
+    const onClose = () => {
+      disconnect.abort();
+    };
+    response.once("close", onClose);
+    try {
+      await verifyComparison(parsed.data, response, disconnect.signal, onPinned);
+    } catch (error) {
+      if (!disconnect.signal.aborted) throw error;
+    } finally {
+      response.off("close", onClose);
     }
-
-    if (!onPinned) {
-      response.json({ repositoryUrl: repositoryUrl.url, base, head });
-      return;
-    }
-
-    const resolve = createRevisionResolver(repositoryUrl, signal, result.defaultBranch);
-    const pinnedBase = await resolve(base);
-    if (pinnedBase.status !== "resolved") {
-      sendRevisionError(response, "base", pinnedBase.status);
-      return;
-    }
-    const pinnedHead =
-      base.kind === head.kind && base.value === head.value ? pinnedBase : await resolve(head);
-    if (pinnedHead.status !== "resolved") {
-      sendRevisionError(response, "head", pinnedHead.status);
-      return;
-    }
-
-    await onPinned(
-      { repositoryUrl: repositoryUrl.url, baseSha: pinnedBase.sha, headSha: pinnedHead.sha },
-      response,
-    );
   };
+}
+
+async function verifyComparison(
+  { repositoryUrl, base, head }: ComparisonInput,
+  response: Response,
+  disconnect: AbortSignal,
+  onPinned?: PinnedHandler,
+) {
+  const signal = AbortSignal.any([githubDeadline(), disconnect]);
+  const result = await checkPublicRepository(repositoryUrl, signal);
+  disconnect.throwIfAborted();
+  if (result.status !== "public") {
+    const [status, code, message] = repositoryErrors[result.status];
+    sendError(response, status, code, message);
+    return;
+  }
+
+  if (!onPinned) {
+    response.json({ repositoryUrl: repositoryUrl.url, base, head });
+    return;
+  }
+
+  const resolve = createRevisionResolver(repositoryUrl, signal, result.defaultBranch);
+  const pinnedBase = await resolve(base);
+  disconnect.throwIfAborted();
+  if (pinnedBase.status !== "resolved") {
+    sendRevisionError(response, "base", pinnedBase.status);
+    return;
+  }
+  const pinnedHead =
+    base.kind === head.kind && base.value === head.value ? pinnedBase : await resolve(head);
+  disconnect.throwIfAborted();
+  if (pinnedHead.status !== "resolved") {
+    sendRevisionError(response, "head", pinnedHead.status);
+    return;
+  }
+
+  await onPinned(
+    { repositoryUrl: repositoryUrl.url, baseSha: pinnedBase.sha, headSha: pinnedHead.sha },
+    response,
+  );
 }
 
 type ResolutionError = Exclude<
@@ -193,9 +217,18 @@ function sendAnalysisUnavailable(response: Response) {
 
 export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQueue) {
   const router = Router();
-  router.post(`${analysesPath}/validate`, parseJson, handleJsonError, checkComparison());
+  const writeLimit = limitAnalysisRequests(60, 16);
+  const readLimit = limitAnalysisRequests(180, 8);
+  router.post(
+    `${analysesPath}/validate`,
+    writeLimit,
+    parseJson,
+    handleJsonError,
+    checkComparison(),
+  );
   router.post(
     `${analysesPath}/resolve`,
+    writeLimit,
     parseJson,
     handleJsonError,
     checkComparison((comparison, response) => {
@@ -205,6 +238,7 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
 
   router.post(
     analysesPath,
+    writeLimit,
     parseJson,
     handleJsonError,
     store && queue
@@ -226,15 +260,13 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
           }
           response
             .location(`${analysesPath}/${job.id}`)
-            .set("Cache-Control", "no-store")
             .status(pending ? 202 : 200)
             .json(publicJob(job));
         })
       : analysisUnavailable,
   );
 
-  router.get(analysesPath, async (request, response) => {
-    response.set("Cache-Control", "no-store");
+  router.get(analysesPath, readLimit, async (request, response) => {
     const { cursor } = request.query;
     if (cursor !== undefined && (typeof cursor !== "string" || !analysisIdPattern.test(cursor))) {
       sendError(
@@ -257,10 +289,9 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
     });
   });
 
-  router.get(`${analysesPath}/:id`, async (request, response) => {
+  router.get(`${analysesPath}/:id`, readLimit, async (request, response) => {
     const { id } = request.params;
-    response.set("Cache-Control", "no-store");
-    if (!analysisIdPattern.test(id)) {
+    if (typeof id !== "string" || !analysisIdPattern.test(id)) {
       sendError(
         response,
         400,

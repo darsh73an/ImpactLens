@@ -497,6 +497,27 @@ describe("worker boundary and Git isolation", () => {
     });
   });
 
+  it("isolates Git from inherited repository and configuration variables", async () => {
+    vi.stubEnv("GIT_DIR", source);
+    vi.stubEnv("GIT_CONFIG_COUNT", "1");
+    vi.stubEnv("GIT_CONFIG_KEY_0", "impactlens.marker");
+    vi.stubEnv("GIT_CONFIG_VALUE_0", "ambient-configuration");
+    try {
+      await withGitWorkspace(async (isolated) => {
+        expect((await isolated(["rev-parse", "--is-bare-repository"], 8)).toString()).toBe(
+          "true\n",
+        );
+        await expect(isolated(["config", "--get", "impactlens.marker"], 128)).rejects.toMatchObject(
+          {
+            code: "GIT_FAILED",
+          },
+        );
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("uses a deadline shared by all Git commands", async () => {
     const expired = createGitRunner(bare, { ...gitLimits, wallTimeMs: 0 });
     await expect(expired(["version"], 100)).rejects.toMatchObject({ code: "DIFF_TIMEOUT" });

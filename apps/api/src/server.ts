@@ -45,7 +45,10 @@ async function start() {
   const { PORT: port, DATABASE_URL: databaseUrl, REDIS_URL: redisUrl } = configuration;
   const database = databaseUrl ? createDatabase(databaseUrl) : undefined;
   const queue = database && redisUrl ? createAnalysisQueue(redisUrl) : undefined;
-  const server = createServer(createApp(database && createAnalysisStore(database), queue));
+  const server = createServer(
+    { headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1_000 },
+    createApp(database && createAnalysisStore(database), queue),
+  );
   const closeServices = () => Promise.all([database?.$disconnect(), queue?.close()]);
 
   try {

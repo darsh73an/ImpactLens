@@ -69,6 +69,13 @@ const renderHistory = (
   );
 
 describe("dashboard state rendering", () => {
+  it("escapes markup in dashboard error text", () => {
+    const text = '<img alt="repository text">';
+    const html = renderRun(job, text);
+    expect(html).toContain("&lt;img alt=&quot;repository text&quot;&gt;");
+    expect(html).not.toContain(text);
+  });
+
   it("renders a backend-generated completed report and keeps exact-diff history browsable", () => {
     const { baseSha, headSha, repositoryUrl } = job;
     const result = buildImpactReport(

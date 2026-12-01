@@ -1,46 +1,61 @@
+import { isLocalRequest } from "@impactlens/shared/local-http";
+
+import { runIdPattern } from "./analysis-client";
+
 const endpoint = "/api/v1/analyses";
-const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?$/i;
 const inputLimit = 4096;
+const jsonMediaType = /^application\/json(?:\s*;|$)/i;
+let activeInputs = 0;
 
 function errorResponse(status: number, code: string, message: string) {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  if (status === 408 || status === 413 || status === 415 || status === 429) {
+    // An early rejection may leave unread upload bytes on the connection.
+    headers.set("Connection", "close");
+  }
   return Response.json(
     { error: { code, message } },
     {
       status,
-      headers: { "Cache-Control": "no-store" },
+      headers,
     },
   );
 }
 
-async function readInput(request: Request) {
+async function readInput(request: Request, signal: AbortSignal) {
   const reader = request.body?.getReader();
   if (!reader) return new Uint8Array(0);
   const input = new Uint8Array(inputLimit);
   let size = 0;
+  const cancel = () => void reader.cancel().catch(() => undefined);
+  signal.addEventListener("abort", cancel, { once: true });
   try {
+    if (signal.aborted) cancel();
+    signal.throwIfAborted();
     for (;;) {
       const { value, done } = await reader.read();
+      signal.throwIfAborted();
       if (done) return input.slice(0, size);
       if (size + value.length > inputLimit) {
-        void reader.cancel().catch(() => undefined);
+        cancel();
         return null;
       }
       input.set(value, size);
       size += value.length;
     }
   } finally {
+    signal.removeEventListener("abort", cancel);
     reader.releaseLock();
   }
 }
 
 export async function proxyAnalysis(request: Request, segments: string[] = []) {
-  const host = request.headers.get("host");
-  const origin = request.headers.get("origin");
   if (
-    !host ||
-    !localHost.test(host) ||
-    request.headers.get("sec-fetch-site") === "cross-site" ||
-    (origin !== null && origin !== `http://${host}` && origin !== `https://${host}`)
+    !isLocalRequest(
+      request.headers.get("host"),
+      request.headers.get("origin"),
+      request.headers.get("sec-fetch-site"),
+    )
   ) {
     return errorResponse(403, "LOCAL_ACCESS_ONLY", "Open ImpactLens on the local machine.");
   }
@@ -48,8 +63,7 @@ export async function proxyAnalysis(request: Request, segments: string[] = []) {
   const { method } = request;
   const [segment] = segments;
   const history = method === "GET" && !segments.length;
-  const detail =
-    method === "GET" && segments.length === 1 && /^analysis-[0-9a-f]{64}(?![\s\S])/.test(segment);
+  const detail = method === "GET" && segments.length === 1 && runIdPattern.test(segment);
   const submission = method === "POST" && !segments.length;
   const validation = method === "POST" && segments.length === 1 && segment === "validate";
   if (!history && !detail && !submission && !validation) {
@@ -66,13 +80,28 @@ export async function proxyAnalysis(request: Request, segments: string[] = []) {
   if (method === "POST") {
     const contentType = request.headers.get("content-type") ?? "";
     const contentEncoding = request.headers.get("content-encoding");
-    if (
-      !/^application\/json(?:\s*;|$)/i.test(contentType) ||
-      (contentEncoding && contentEncoding !== "identity")
-    ) {
+    if (!jsonMediaType.test(contentType) || (contentEncoding && contentEncoding !== "identity")) {
       return errorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "Send an uncompressed JSON request.");
     }
-    const input = await readInput(request).catch(() => undefined);
+    if (activeInputs >= 16) {
+      const response = errorResponse(
+        429,
+        "LOCAL_RATE_LIMITED",
+        "Too many local analysis requests. Try again shortly.",
+      );
+      response.headers.set("Retry-After", "1");
+      return response;
+    }
+    const deadline = AbortSignal.timeout(5_000);
+    activeInputs++;
+    const input = await readInput(request, AbortSignal.any([request.signal, deadline]))
+      .catch(() => undefined)
+      .finally(() => {
+        activeInputs--;
+      });
+    if (deadline.aborted) {
+      return errorResponse(408, "REQUEST_TIMEOUT", "The JSON request took too long to read.");
+    }
     if (input === null) {
       return errorResponse(413, "REQUEST_TOO_LARGE", "The JSON request must be at most 4 KiB.");
     }
@@ -94,12 +123,31 @@ export async function proxyAnalysis(request: Request, segments: string[] = []) {
       redirect: "error",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),
     });
+    if (!upstream.body || !jsonMediaType.test(upstream.headers.get("content-type") ?? "")) {
+      void upstream.body?.cancel().catch(() => undefined);
+      return errorResponse(
+        502,
+        "INVALID_API_RESPONSE",
+        "The local ImpactLens API returned an unexpected response.",
+      );
+    }
     const responseHeaders = new Headers({
       "Cache-Control": "no-store",
       "Content-Type": "application/json",
     });
     const location = upstream.headers.get("location");
-    if (location) responseHeaders.set("Location", location);
+    if (
+      submission &&
+      upstream.ok &&
+      location?.startsWith(`${endpoint}/`) &&
+      runIdPattern.test(location.slice(endpoint.length + 1))
+    ) {
+      responseHeaders.set("Location", location);
+    }
+    const retryAfter = upstream.headers.get("retry-after");
+    if (upstream.status === 429 && retryAfter && /^[1-9]\d?$/.test(retryAfter)) {
+      responseHeaders.set("Retry-After", retryAfter);
+    }
     return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
   } catch {
     return errorResponse(

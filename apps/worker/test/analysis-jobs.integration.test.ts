@@ -827,18 +827,21 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     expect((await snapshots.load(baseKey)).status).toBe("hit");
     expect(await snapshots.load(partialKey)).toEqual({ status: "miss" });
 
-    const limit = await preparePinnedImpact(
-      comparison,
-      {
-        ...typeScriptAnalyzer,
-        identifyRoutes: () => Promise.reject(new SourceParseError("PARSER_LIMIT")),
-      },
-      analysisVersion,
-      { snapshots },
-    );
-    expect(limit.report.revisions.head.unavailable).toBe("PARSER_LIMIT");
-    expect(limit.graphs).toHaveLength(1);
-    expect(limit.publications.size).toBe(0);
+    for (const code of ["PARSER_LIMIT", "PARSER_TIMEOUT"] as const) {
+      const partial = await preparePinnedImpact(
+        comparison,
+        {
+          ...typeScriptAnalyzer,
+          identifyRoutes: () => Promise.reject(new SourceParseError(code)),
+        },
+        analysisVersion,
+        { snapshots },
+      );
+      expect(partial.report).toMatchObject({ complete: false, exactDiffComplete: true });
+      expect(partial.report.revisions.head.unavailable).toBe(code);
+      expect(partial.graphs).toHaveLength(1);
+      expect(partial.publications.size).toBe(0);
+    }
   }, 20_000);
 
   it("indexes unchanged importers against the new revision's compiler configuration", async () => {

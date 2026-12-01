@@ -21,7 +21,7 @@ describe("local analysis bridge", () => {
       Promise.resolve(
         new Response('{"status":"queued"}', {
           status: 202,
-          headers: { Location: `${path}/${id}` },
+          headers: { "Content-Type": "application/json", Location: `${path}/${id}` },
         }),
       ),
     );
@@ -43,7 +43,7 @@ describe("local analysis bridge", () => {
       });
       const response = await proxyAnalysis(request, segments);
       expect(response.status).toBe(202);
-      expect(response.headers.get("location")).toBe(`${path}/${id}`);
+      expect(response.headers.get("location")).toBe(segments.length ? null : `${path}/${id}`);
       expect(response.headers.get("cache-control")).toBe("no-store");
       expect(await response.json()).toEqual({ status: "queued" });
       const call = fetchUpstream.mock.lastCall;
@@ -76,6 +76,7 @@ describe("local analysis bridge", () => {
       new Headers({ host: "public.example" }),
       new Headers({ origin: "https://public.example" }),
       new Headers({ "sec-fetch-site": "cross-site" }),
+      new Headers({ "sec-fetch-site": "same-site" }),
     ]) {
       expect((await proxyAnalysis(localRequest({ headers }))).status).toBe(403);
     }
@@ -92,7 +93,9 @@ describe("local analysis bridge", () => {
       headers: { "content-type": "application/json" },
       body: "x".repeat(4097),
     });
-    expect((await proxyAnalysis(oversized)).status).toBe(413);
+    const response = await proxyAnalysis(oversized);
+    expect(response.status).toBe(413);
+    expect(response.headers.get("connection")).toBe("close");
     expect(fetchUpstream).not.toHaveBeenCalled();
   });
 
@@ -100,6 +103,82 @@ describe("local analysis bridge", () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("private details"));
     const response = await proxyAnalysis(localRequest());
     expect(response.status).toBe(503);
-    expect(await response.text()).toContain("API_UNAVAILABLE");
+    const body = await response.text();
+    expect(body).toContain("API_UNAVAILABLE");
+    expect(body).not.toContain("private details");
+  });
+
+  it("rejects an unexpected upstream document and never promotes a foreign location", async () => {
+    const fetchUpstream = vi.spyOn(globalThis, "fetch");
+    fetchUpstream.mockResolvedValueOnce(
+      new Response("private document", {
+        headers: { "content-type": "text/html" },
+      }),
+    );
+    const unexpected = await proxyAnalysis(localRequest());
+    expect(unexpected.status).toBe(502);
+    expect(await unexpected.text()).not.toContain("private document");
+
+    fetchUpstream.mockResolvedValueOnce(
+      Response.json(
+        {},
+        {
+          status: 202,
+          headers: { Location: `https://remote.example${path}/${id}` },
+        },
+      ),
+    );
+    const submission = await proxyAnalysis(
+      localRequest({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+    expect(submission.headers.get("location")).toBeNull();
+  });
+
+  it("preserves valid retry advice from the local request limiter", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json(
+        {},
+        {
+          status: 429,
+          headers: { "Retry-After": "12" },
+        },
+      ),
+    );
+    const response = await proxyAnalysis(localRequest());
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("12");
+  });
+
+  it("cancels slow uploads, bounds concurrent body readers and releases them", async () => {
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => deadline.signal);
+    const fetchUpstream = vi.spyOn(globalThis, "fetch");
+    const cancel = vi.fn();
+    function upload() {
+      const body = new ReadableStream({ cancel });
+      const request = localRequest({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+        ...{ duplex: "half" },
+      });
+      return proxyAnalysis(request);
+    }
+    const pending = Array.from({ length: 16 }, upload);
+    const rejected = await upload();
+    expect(rejected.status).toBe(429);
+    expect(rejected.headers.get("connection")).toBe("close");
+    deadline.abort();
+    for (const response of await Promise.all(pending)) {
+      expect(response.status).toBe(408);
+      expect(response.headers.get("connection")).toBe("close");
+    }
+    expect(cancel).toHaveBeenCalledTimes(16);
+    expect((await upload()).status).toBe(408);
+    expect(fetchUpstream).not.toHaveBeenCalled();
   });
 });

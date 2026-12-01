@@ -6,7 +6,7 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: /^@impactlens\/shared\/(analysis|analysis-store|database)$/,
+        find: /^@impactlens\/shared\/(analysis|analysis-store|database|local-http)$/,
         replacement: fileURLToPath(new URL("./packages/shared/src/$1.ts", import.meta.url)),
       },
       {

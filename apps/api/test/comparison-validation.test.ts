@@ -49,7 +49,7 @@ describe("POST /api/v1/analyses/validate", () => {
           "User-Agent": "ImpactLens",
           "X-GitHub-Api-Version": "2026-03-10",
         },
-        signal: timeout.mock.results[0]?.value as AbortSignal,
+        signal: expect.any(AbortSignal) as AbortSignal,
       },
     );
   });

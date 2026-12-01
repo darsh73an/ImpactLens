@@ -20,6 +20,11 @@
       "types": "./src/analysis-store.ts",
       "impactlens-source": "./src/analysis-store.ts",
       "default": "./dist/analysis-store.js"
+    },
+    "./local-http": {
+      "types": "./src/local-http.ts",
+      "impactlens-source": "./src/local-http.ts",
+      "default": "./dist/local-http.js"
     }
   },
   "scripts": {

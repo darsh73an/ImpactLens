@@ -15,6 +15,7 @@ it("configures PostgreSQL timeouts and passes the adapter to the Prisma client",
     connectionString,
     connectionTimeoutMillis: 5_000,
     query_timeout: 5_000,
+    statement_timeout: 4_500,
   });
   expect(PrismaClient).toHaveBeenCalledExactlyOnceWith({
     adapter: vi.mocked(PrismaPg).mock.instances[0],
