@@ -144,10 +144,17 @@ export function describeFixture(result: SymbolIndex & DependencyIndex) {
 }
 
 export function measureAccuracy(expected: readonly string[], actual: readonly string[]) {
-  const unmatched = new Set(expected);
-  const falsePositives = actual.filter((item) => !unmatched.delete(item));
+  const unmatched = new Map<string, number>();
+  for (const item of expected) unmatched.set(item, (unmatched.get(item) ?? 0) + 1);
+  const falsePositives = actual.filter((item) => {
+    const count = unmatched.get(item) ?? 0;
+    if (count === 0) return true;
+    if (count === 1) unmatched.delete(item);
+    else unmatched.set(item, count - 1);
+    return false;
+  });
   const truePositives = actual.length - falsePositives.length;
-  const falseNegatives = [...unmatched];
+  const falseNegatives = [...unmatched].flatMap(([item, count]) => Array<string>(count).fill(item));
   return {
     truePositives,
     falsePositives,

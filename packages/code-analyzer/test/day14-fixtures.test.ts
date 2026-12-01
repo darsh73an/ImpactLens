@@ -12,6 +12,25 @@ import {
 } from "./day14-fixture.js";
 
 describe("Day 14 mixed analyzer fixture", () => {
+  it("counts each occurrence when equivalent labels describe multiple sites", () => {
+    expect(measureAccuracy(["repeated", "repeated"], ["repeated", "repeated"])).toEqual({
+      truePositives: 2,
+      falsePositives: [],
+      falseNegatives: [],
+      precision: 1,
+      recall: 1,
+      f1: 1,
+    });
+    expect(measureAccuracy(["repeated", "repeated"], ["repeated", "unexpected"])).toEqual({
+      truePositives: 1,
+      falsePositives: ["unexpected"],
+      falseNegatives: ["repeated"],
+      precision: 0.5,
+      recall: 0.5,
+      f1: 0.5,
+    });
+  });
+
   it("matches manually labelled symbols and cross-file dependencies with no extras", async () => {
     const result = await typeScriptAnalyzer.resolveDependencies(fixtureFiles, fixtureRevision);
     const { symbols, edges, uncertainties } = describeFixture(result);

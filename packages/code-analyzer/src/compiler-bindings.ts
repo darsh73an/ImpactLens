@@ -23,6 +23,12 @@ type BindingResult = Binding | DependencyUncertainty;
 type ModuleResult = ts.SourceFile | DependencyUncertainty;
 type ExportStar = { specifier: ts.StringLiteralLike; typeOnly: boolean };
 
+function isCommonJsExport(symbol: ts.Symbol): boolean {
+  return !!symbol.declarations?.some(
+    (node) => ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node),
+  );
+}
+
 function aliasLookup(node: ts.Declaration, checker: ts.TypeChecker): Lookup | undefined {
   const clause = ts.isImportSpecifier(node)
     ? node.parent.parent
@@ -90,11 +96,27 @@ export function createBindingResolver(
   const moduleCache = ts.createModuleResolutionCache(repositoryRoot, (path) => path, options);
   const modules = new WeakMap<ts.StringLiteralLike, ModuleResult>();
   const stars = new WeakMap<ts.SourceFile, readonly ExportStar[]>();
+  const commonJsExports = new WeakMap<ts.SymbolTable, boolean>();
   let steps = 0;
 
   function countStep() {
     steps += 1;
     if (steps > parserLimits.maxBindingSteps) throw new SourceParseError("PARSER_LIMIT");
+  }
+
+  function hasCommonJsExports(exports: ts.SymbolTable): boolean {
+    const cached = commonJsExports.get(exports);
+    if (cached !== undefined) return cached;
+    let found = false;
+    for (const symbol of exports.values()) {
+      countStep();
+      if (isCommonJsExport(symbol)) {
+        found = true;
+        break;
+      }
+    }
+    commonJsExports.set(exports, found);
+    return found;
   }
 
   function resolveModule(specifier: ts.StringLiteralLike): ModuleResult {
@@ -215,11 +237,18 @@ export function createBindingResolver(
       }
       if (!firstVisit(names, name, typeOnly)) continue;
 
-      const explicit = checker
-        .getSymbolAtLocation(source)
-        ?.exports?.get(ts.escapeLeadingUnderscores(name));
-      if (explicit) {
-        enqueue({ symbol: explicit }, typeOnly);
+      const moduleExports = checker.getSymbolAtLocation(source)?.exports;
+      const exported = moduleExports?.get(ts.escapeLeadingUnderscores(name));
+      if (exported) {
+        // The checker also synthesizes named exports from CommonJS assignments.
+        if (isCommonJsExport(exported)) {
+          unavailable ??= unsupported;
+        } else enqueue({ symbol: exported }, typeOnly);
+      } else if (
+        moduleExports?.has(ts.InternalSymbolName.ExportEquals) ||
+        (name === "default" && moduleExports && hasCommonJsExports(moduleExports))
+      ) {
+        unavailable ??= unsupported;
       } else if (name !== "default") {
         const exports = exportStars(source);
         for (let i = exports.length - 1; i >= 0; i -= 1) {

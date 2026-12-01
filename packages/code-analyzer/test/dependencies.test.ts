@@ -70,7 +70,7 @@ export const count = 1;`,
     const index = await analyzer.indexSymbols(files(sources), revision);
     expect(result.symbols).toEqual(index.symbols);
     expect(result.revision).toEqual(revision);
-    expect(result.dependencyAnalyzerVersion).toBe("typescript-dependencies-v2");
+    expect(result.dependencyAnalyzerVersion).toBe("typescript-dependencies-v3");
   });
 
   it("resolves path aliases, namespace members and re-exports through excluded roots", async () => {
@@ -352,6 +352,72 @@ import { run as fromPackage } from "fixture-workspace/lib";
 fromPath(); fromPackage();`,
     });
     expect(result.sites("src/main.ts", "call").map(({ target }) => target)).toEqual(["run", "run"]);
+  });
+
+  it("reports unsupported CommonJS export bindings through named, default and namespace imports", async () => {
+    const result = await analyze({
+      "named.cjs": "exports.run = function run() {};",
+      "default.cjs": "module.exports = function run() {};",
+      "main.mts": `import namedDefault, { run } from "./named.cjs";
+import legacy from "./default.cjs";
+import * as named from "./named.cjs";
+namedDefault.run(); run(); legacy(); named.run();`,
+    });
+    const imports = result.sites("main.mts", "import");
+    expect(imports).toHaveLength(4);
+    expect(imports[3].dep).toMatchObject({ status: "resolved", target: { path: "named.cjs" } });
+    const calls = result.sites("main.mts", "call");
+    expect(calls.map(({ text }) => text)).toEqual([
+      "namedDefault.run",
+      "run",
+      "legacy",
+      "named.run",
+    ]);
+    for (const { dep } of [...imports.slice(0, 3), ...calls]) {
+      expect(dep).toMatchObject({ status: "unresolved", reason: "unsupported-syntax" });
+      expect(dep).not.toHaveProperty("target");
+    }
+  });
+
+  it("confirms cross-file calls only when the declaration supports the call form", async () => {
+    const result = await analyze({
+      "library.js": `export async function asyncFn() {}
+export function* generator() {}
+export function Ordinary() {}
+export const expression = async function () {};
+export const arrow = () => {};
+export class Class { method() {} }`,
+      "main.js": `import { asyncFn, generator, Ordinary, expression, arrow, Class } from "./library.js";
+new asyncFn(); new generator(); new expression(); new arrow();
+asyncFn(); generator(); expression(); arrow(); Class();
+new Ordinary(); new Class(); new Class().method(); new (new Class().method)();`,
+    });
+    const constructs = result.sites("main.js", "construct");
+    const calls = result.sites("main.js", "call");
+    expect(constructs.map(({ text, target }) => [text, target])).toEqual([
+      ["asyncFn", "unresolved"],
+      ["generator", "unresolved"],
+      ["expression", "unresolved"],
+      ["arrow", "unresolved"],
+      ["Ordinary", "Ordinary"],
+      ["Class", "Class"],
+      ["Class", "Class"],
+      ["(new Class().method)", "unresolved"],
+      ["Class", "Class"],
+    ]);
+    expect(calls.map(({ target }) => target)).toEqual([
+      "asyncFn",
+      "generator",
+      "expression",
+      "arrow",
+      "unresolved",
+      "method",
+    ]);
+    for (const { dep, target } of [...constructs, ...calls]) {
+      if (target !== "unresolved") continue;
+      expect(dep).toMatchObject({ status: "unresolved", reason: "incompatible-call-target" });
+      expect(dep).not.toHaveProperty("target");
+    }
   });
 
   it("keeps output deterministic across input order and pins all symbol endpoints to the requested revision", async () => {

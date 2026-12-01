@@ -207,7 +207,6 @@ async function setup(cleanup: (() => Promise<void>)[], retryDelayMs = 80) {
     expect(await exited).toEqual([null, "SIGKILL"]);
   }
 
-  await vi.waitFor(() => queue.getJob(id), waitOptions);
   return {
     api,
     startApi,

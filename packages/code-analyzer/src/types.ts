@@ -122,6 +122,7 @@ export type DependencyUncertainty =
         | "missing-symbol"
         | "unindexed-target"
         | "type-only-binding"
+        | "incompatible-call-target"
         | "unsupported-syntax";
     }
   | { status: "external"; reason: "external-module" }

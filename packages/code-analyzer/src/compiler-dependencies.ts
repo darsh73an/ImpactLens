@@ -21,6 +21,7 @@ import type {
 } from "./types.js";
 
 const typeOnlyBinding = { status: "unresolved", reason: "type-only-binding" } as const;
+const incompatibleCall = { status: "unresolved", reason: "incompatible-call-target" } as const;
 
 type Resolver = ReturnType<typeof createBindingResolver>;
 type Lookup = Parameters<Resolver["resolve"]>[0];
@@ -67,37 +68,44 @@ function isTypeOnlyHeritage(clause: ts.HeritageClause) {
   );
 }
 
-function concreteCall(node: ts.Node, construct: boolean): boolean {
-  if (ts.isClassLike(node)) return construct && !hasDeclareModifier(node);
-  if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) return !!node.body;
-  if (ts.isMethodDeclaration(node)) return !construct && !!node.body;
+function callUncertainty(node: ts.Node, construct: boolean): DependencyUncertainty | undefined {
+  if (ts.isClassLike(node)) {
+    if (hasDeclareModifier(node)) return dynamic;
+    return construct ? undefined : incompatibleCall;
+  }
+  if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) {
+    if (!node.body) return dynamic;
+    const async = ts
+      .getModifiers(node)
+      ?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+    return construct && (async || node.asteriskToken) ? incompatibleCall : undefined;
+  }
+  if (ts.isArrowFunction(node)) return construct ? incompatibleCall : undefined;
+  if (ts.isMethodDeclaration(node)) {
+    if (!node.body) return dynamic;
+    return construct ? incompatibleCall : undefined;
+  }
   if (ts.isVariableDeclaration(node)) {
-    return (
+    if (
       ts.isVariableDeclarationList(node.parent) &&
       !!(node.parent.flags & ts.NodeFlags.Const) &&
-      !!node.initializer &&
-      directCallable(node.initializer, construct)
-    );
+      node.initializer
+    ) {
+      return callUncertainty(unwrapExpression(node.initializer), construct);
+    }
   }
-  if (ts.isExportAssignment(node)) return directCallable(node.expression, construct);
+  if (ts.isExportAssignment(node)) {
+    return callUncertainty(unwrapExpression(node.expression), construct);
+  }
   if (ts.isPropertyDeclaration(node)) {
-    return (
-      !!node.initializer &&
-      !!ts
-        .getModifiers(node)
-        ?.some((modifier) => modifier.kind === ts.SyntaxKind.ReadonlyKeyword) &&
-      directCallable(node.initializer, construct)
-    );
+    if (
+      node.initializer &&
+      ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ReadonlyKeyword)
+    ) {
+      return callUncertainty(unwrapExpression(node.initializer), construct);
+    }
   }
-  return false;
-}
-
-function directCallable(node: ts.Expression, construct: boolean) {
-  const expression = unwrapExpression(node);
-  return (
-    ts.isFunctionExpression(expression) ||
-    (construct ? ts.isClassExpression(expression) : ts.isArrowFunction(expression))
-  );
+  return dynamic;
 }
 
 function hasDeclareModifier(node: ts.ClassLikeDeclaration) {
@@ -216,14 +224,17 @@ export function resolveTypeScriptDependencies(
           !(ts.isClassLike(targetNode) || target?.kind === "class")
         )
           endpoint = dynamic;
-        else if (
-          calling &&
-          targetNode &&
-          !concreteCall(targetNode, evidence === "construct" || kind === "EXTENDS")
-        ) {
-          endpoint = dynamic;
-        } else if (!target) endpoint = unindexed;
-        else endpoint = { status: "resolved", target: { path: target.path, symbolId: target.id } };
+        else {
+          const uncertainty =
+            calling && targetNode
+              ? callUncertainty(targetNode, evidence === "construct" || kind === "EXTENDS")
+              : undefined;
+          endpoint =
+            uncertainty ??
+            (target
+              ? { status: "resolved", target: { path: target.path, symbolId: target.id } }
+              : unindexed);
+        }
       }
       const dependency: StaticDependency = {
         kind,
@@ -471,5 +482,5 @@ export function resolveTypeScriptDependencies(
   }
 
   for (const [source, path] of sources) addFile(source, path);
-  return { dependencyAnalyzerVersion: "typescript-dependencies-v2", dependencies };
+  return { dependencyAnalyzerVersion: "typescript-dependencies-v3", dependencies };
 }
