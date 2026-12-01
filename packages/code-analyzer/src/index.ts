@@ -85,7 +85,7 @@ function runCompiler(request: CompilerRequest): Promise<CompilerResult> {
       clearTimeout(timer);
       if (code === 0 && reply && !failure) {
         if ("result" in reply) resolve(reply.result);
-        else reject(new SourceParseError(reply.error));
+        else reject(new SourceParseError(reply.error, reply.limit));
       } else reject(failure ?? new SourceParseError("PARSER_FAILED"));
     });
   });

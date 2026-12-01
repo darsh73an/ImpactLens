@@ -1,3 +1,5 @@
+import { timeStage } from "./analysis-timing.js";
+import type { AnalysisTimings } from "./analysis-timing.js";
 import { traceImpact } from "@impactlens/graph-engine";
 import type { DependencyGraph, GraphNode, ImpactOptions } from "@impactlens/graph-engine";
 
@@ -65,6 +67,7 @@ export function analyzeComparisonImpact(
   { repositoryUrl, baseSha, headSha, files }: ExactDiff,
   { base, head }: { base: DependencyGraph; head: DependencyGraph },
   options?: ImpactOptions,
+  timings?: AnalysisTimings,
 ) {
   if (
     base.scope.repositoryId !== repositoryUrl ||
@@ -167,10 +170,12 @@ export function analyzeComparisonImpact(
     const nodes = [...changed[side].values()].sort((a, b) => compareText(a.id, b.id));
     return {
       changed: nodes,
-      impact: traceImpact(
-        graph,
-        nodes.map(({ id }) => id),
-        options,
+      impact: timeStage(timings, "traversal", () =>
+        traceImpact(
+          graph,
+          nodes.map(({ id }) => id),
+          options,
+        ),
       ),
     };
   }

@@ -11,7 +11,10 @@ if (parentPort) {
     const project = createTypeScriptProject(files, additionalRootPaths);
     reply = { result: describeTypeScriptProject(project, revision, operation) };
   } catch (error) {
-    reply = { error: error instanceof SourceParseError ? error.code : "PARSER_FAILED" };
+    reply =
+      error instanceof SourceParseError
+        ? { error: error.code, limit: error.limit }
+        : { error: "PARSER_FAILED" };
   }
   parentPort.postMessage(reply);
 }

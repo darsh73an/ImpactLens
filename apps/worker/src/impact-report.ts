@@ -1,3 +1,5 @@
+import { timeStage } from "./analysis-timing.js";
+import type { AnalysisTimings } from "./analysis-timing.js";
 import type { ParseResult, RouteIndex } from "@impactlens/code-analyzer";
 import { buildDependencyGraph, impactLimits } from "@impactlens/graph-engine";
 import type {
@@ -263,6 +265,7 @@ export function buildImpactReport(
   { base, head }: Record<Side, ReportRevision>,
   options?: ImpactOptions,
   version: string = analysisVersion,
+  timings?: AnalysisTimings,
 ) {
   const {
     id: runId,
@@ -304,6 +307,7 @@ export function buildImpactReport(
     { base: baseInput.graph, head: headInput.graph },
     { base: baseInput.routes, head: headInput.routes },
     options,
+    timings,
   );
   const headCoverageComplete = coverageComplete(head);
   function project(side: Side, commitSha: string, revision: ReportRevision) {
@@ -326,50 +330,62 @@ export function buildImpactReport(
   const complete = revisions.base.complete && revisions.head.complete;
   const testRecommendations =
     version === analysisVersion ? recommendRegressionTests(revisions, { base, head }) : undefined;
-  const riskFactors = calculateRiskFactors(
-    files,
-    revisions,
-    { base: coverageComplete(base), head: headCoverageComplete },
-    "routes" in base && "routes" in head ? { base: base.routes, head: head.routes } : undefined,
-    testRecommendations?.gap,
-  );
-  const breakingContracts: string[] = [];
-  if (riskFactors.A.score !== null && riskFactors.A.evidence.routeSurface && "routes" in head) {
-    const confirmedRemovals = new Set(
-      revisions.base.affectedEndpoints
-        .filter(({ status }) => status === "removed")
-        .map(({ route }) => publicRouteKey(route)),
+  const { riskFactors, riskAssessment } = timeStage(timings, "risk", () => {
+    const riskFactors = calculateRiskFactors(
+      files,
+      revisions,
+      { base: coverageComplete(base), head: headCoverageComplete },
+      "routes" in base && "routes" in head ? { base: base.routes, head: head.routes } : undefined,
+      testRecommendations?.gap,
     );
-    const anyMethodRoutes = new Set(
-      head.routes.routes.filter(({ method }) => method === "*").map(publicRouteKey),
-    );
-    for (const [index, removal] of riskFactors.A.evidence.routeSurface.removed.entries()) {
-      // An explicit wildcard registration can still handle the removed method at this path.
-      if (
-        confirmedRemovals.has(publicRouteKey(removal)) &&
-        !anyMethodRoutes.has(publicRouteKey({ ...removal, method: "*" }))
-      ) {
-        breakingContracts.push(`/riskFactors/A/evidence/routeSurface/removed/${String(index)}`);
+    const breakingContracts: string[] = [];
+    if (riskFactors.A.score !== null && riskFactors.A.evidence.routeSurface && "routes" in head) {
+      const confirmedRemovals = new Set(
+        revisions.base.affectedEndpoints
+          .filter(({ status }) => status === "removed")
+          .map(({ route }) => publicRouteKey(route)),
+      );
+      const anyMethodRoutes = new Set(
+        head.routes.routes.filter(({ method }) => method === "*").map(publicRouteKey),
+      );
+      for (const [index, removal] of riskFactors.A.evidence.routeSurface.removed.entries()) {
+        // An explicit wildcard registration can still handle the removed method at this path.
+        if (
+          confirmedRemovals.has(publicRouteKey(removal)) &&
+          !anyMethodRoutes.has(publicRouteKey({ ...removal, method: "*" }))
+        ) {
+          breakingContracts.push(`/riskFactors/A/evidence/routeSurface/removed/${String(index)}`);
+        }
       }
     }
-  }
 
-  const affectedEntryPoints = new Map<string, string>();
-  let unresolvedAffectedHandler = false;
-  for (const side of ["head", "base"] as const) {
-    for (const [index, finding] of revisions[side].affectedEndpoints.entries()) {
-      if (finding.status !== "observed") continue;
-      if (!finding.route.handlers.some(({ role }) => role === "handler")) {
-        unresolvedAffectedHandler = true;
-        continue;
-      }
-      if (!finding.handlerImpact) continue;
-      const key = publicRouteKey(finding.route);
-      if (!affectedEntryPoints.has(key)) {
-        affectedEntryPoints.set(key, `/revisions/${side}/affectedEndpoints/${String(index)}`);
+    const affectedEntryPoints = new Map<string, string>();
+    let unresolvedAffectedHandler = false;
+    for (const side of ["head", "base"] as const) {
+      for (const [index, finding] of revisions[side].affectedEndpoints.entries()) {
+        if (finding.status !== "observed") continue;
+        if (!finding.route.handlers.some(({ role }) => role === "handler")) {
+          unresolvedAffectedHandler = true;
+          continue;
+        }
+        if (!finding.handlerImpact) continue;
+        const key = publicRouteKey(finding.route);
+        if (!affectedEntryPoints.has(key)) {
+          affectedEntryPoints.set(key, `/revisions/${side}/affectedEndpoints/${String(index)}`);
+        }
       }
     }
-  }
+    return {
+      riskFactors,
+      riskAssessment: scoreRisk(riskFactors, {
+        analysisComplete: complete && !unresolvedAffectedHandler,
+        confirmed: {
+          "breaking-public-api": breakingContracts,
+          "affected-public-entry-points": [...affectedEntryPoints.values()],
+        },
+      }),
+    };
+  });
   return {
     reportVersion: testRecommendations ? impactReportVersion : previousImpactReportVersion,
     runId,
@@ -393,13 +409,7 @@ export function buildImpactReport(
     revisions,
     testRecommendations,
     riskFactors,
-    riskAssessment: scoreRisk(riskFactors, {
-      analysisComplete: complete && !unresolvedAffectedHandler,
-      confirmed: {
-        "breaking-public-api": breakingContracts,
-        "affected-public-entry-points": [...affectedEntryPoints.values()],
-      },
-    }),
+    riskAssessment,
   };
 }
 

@@ -244,11 +244,19 @@ export function resolveTypeScriptDependencies(
         ...endpoint,
       };
       outputBytes += Buffer.byteLength(JSON.stringify(dependency));
-      if (
-        dependencies.length >= parserLimits.maxDependencies ||
-        outputBytes > parserLimits.maxDependencyBytes
-      ) {
-        throw new SourceParseError("PARSER_LIMIT");
+      if (dependencies.length >= parserLimits.maxDependencies) {
+        throw new SourceParseError("PARSER_LIMIT", {
+          resource: "dependency-records",
+          observed: dependencies.length + 1,
+          maximum: parserLimits.maxDependencies,
+        });
+      }
+      if (outputBytes > parserLimits.maxDependencyBytes) {
+        throw new SourceParseError("PARSER_LIMIT", {
+          resource: "dependency-bytes",
+          observed: outputBytes,
+          maximum: parserLimits.maxDependencyBytes,
+        });
       }
       dependencies.push(dependency);
     }

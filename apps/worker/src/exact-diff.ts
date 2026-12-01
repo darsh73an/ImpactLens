@@ -51,6 +51,7 @@ export async function withPinnedComparison<T>(
     diff: ExactDiff,
     trees: { base: ReadonlyMap<string, FileVersion>; head: ReadonlyMap<string, FileVersion> },
   ) => Promise<T>,
+  workspace: typeof withGitWorkspace = withGitWorkspace,
 ): Promise<T> {
   if (!isPinnedComparison(input)) throw new DiffError("INVALID_COMPARISON");
   if (comparing) throw new DiffError("DIFF_BUSY");
@@ -58,7 +59,7 @@ export async function withPinnedComparison<T>(
 
   comparing = true;
   try {
-    return await withGitWorkspace(async (run) => {
+    return await workspace(async (run) => {
       await run(
         [
           "fetch",

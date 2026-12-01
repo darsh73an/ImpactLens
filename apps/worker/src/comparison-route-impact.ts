@@ -1,3 +1,4 @@
+import type { AnalysisTimings } from "./analysis-timing.js";
 import type {
   ApiRoute,
   RouteIndex,
@@ -275,10 +276,11 @@ export function analyzeComparisonRouteImpact(
   graphs: { base: DependencyGraph; head: DependencyGraph },
   indexes: { base: RouteIndex; head: RouteIndex },
   options?: ImpactOptions,
+  timings?: AnalysisTimings,
 ) {
   for (const side of ["base", "head"] as const) validateRouteIndex(graphs[side], indexes[side]);
   if (indexes.base.routeAnalyzerVersion !== indexes.head.routeAnalyzerVersion) invalidIndex();
-  const impact = analyzeComparisonImpact(diff, graphs, options);
+  const impact = analyzeComparisonImpact(diff, graphs, options, timings);
   const changes = indexChanges(diff.files);
   const headKeys = new Set(indexes.head.routes.map((route) => routeKey(route)));
   const couldBePresent = createRemovalCheck(graphs.head, indexes.head.routeObservations, changes);

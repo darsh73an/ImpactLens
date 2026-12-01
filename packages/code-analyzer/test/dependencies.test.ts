@@ -483,7 +483,14 @@ writeFileSync(${JSON.stringify(marker)}, "executed");`,
         }),
         revision,
       ),
-    ).rejects.toMatchObject({ code: "PARSER_LIMIT" });
+    ).rejects.toMatchObject({
+      code: "PARSER_LIMIT",
+      limit: {
+        resource: "dependency-records",
+        observed: parserLimits.maxDependencies + 1,
+        maximum: parserLimits.maxDependencies,
+      },
+    });
     const longPath = `${"x".repeat(900)}.ts`;
     await expect(
       analyzer.resolveDependencies(
@@ -492,7 +499,10 @@ writeFileSync(${JSON.stringify(marker)}, "executed");`,
         }),
         revision,
       ),
-    ).rejects.toMatchObject({ code: "PARSER_LIMIT" });
+    ).rejects.toMatchObject({
+      code: "PARSER_LIMIT",
+      limit: { resource: "dependency-bytes", maximum: parserLimits.maxDependencyBytes },
+    });
     await expect(analyzer.resolveDependencies([], revision)).resolves.toMatchObject({
       dependencies: [],
     });

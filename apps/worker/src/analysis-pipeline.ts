@@ -3,7 +3,10 @@ import type { RouteAnalyzer, SourceRevision } from "@impactlens/code-analyzer";
 import { buildDependencyGraph, DependencyGraphError } from "@impactlens/graph-engine";
 import type { ImpactOptions } from "@impactlens/graph-engine";
 import { analysisConfigHash, analysisVersion } from "@impactlens/shared/analysis";
+import { performance } from "node:perf_hooks";
 
+import { recordTiming, timeStage } from "./analysis-timing.js";
+import type { AnalysisTimings } from "./analysis-timing.js";
 import type { ExactDiff, PinnedComparison, RevisionSources } from "./diff-types.js";
 import { withPinnedComparison } from "./exact-diff.js";
 import { buildImpactReport } from "./impact-report.js";
@@ -16,6 +19,7 @@ async function analyzeRevision(
   revision: SourceRevision,
   analyzer: RouteAnalyzer,
   indexTests: boolean,
+  timings?: AnalysisTimings,
 ): Promise<ReportRevision> {
   const inputs = { selectedFiles: files.length, omissions, otherFiles };
   const testRoots = indexTests
@@ -28,6 +32,7 @@ async function analyzeRevision(
       ...omissions.filter(({ path }) => testSourceStem(path)).map(({ path }) => path),
     ].sort();
   let analysis;
+  const compilerStarted = timings ? performance.now() : 0;
   try {
     const indexed = await analyzer.identifyRoutes(files, revision, testRoots);
     analysis = indexTests
@@ -51,6 +56,8 @@ async function analyzeRevision(
       };
     }
     throw error;
+  } finally {
+    recordTiming(timings, "compiler", compilerStarted);
   }
   const indexedPaths = new Set(analysis.files.map(({ path }) => path));
   const invalidPaths = new Set(analysis.symbolFilesSkipped);
@@ -69,14 +76,16 @@ async function analyzeRevision(
     diagnosticsTruncated: analysis.diagnosticsTruncated,
   };
   try {
-    const graph = buildDependencyGraph(
-      {
-        ...revision,
-        configHash: analysisConfigHash,
-        symbolAnalyzerVersion: analysis.analyzerVersion,
-        dependencyAnalyzerVersion: analysis.dependencyAnalyzerVersion,
-      },
-      analysis,
+    const graph = timeStage(timings, "graph", () =>
+      buildDependencyGraph(
+        {
+          ...revision,
+          configHash: analysisConfigHash,
+          symbolAnalyzerVersion: analysis.analyzerVersion,
+          dependencyAnalyzerVersion: analysis.dependencyAnalyzerVersion,
+        },
+        analysis,
+      ),
     );
     return { ...coverage, graph, routes: analysis };
   } catch (error) {
@@ -92,6 +101,7 @@ async function prepareComparisonImpact(
   analyzer: RouteAnalyzer,
   options?: ImpactOptions,
   version: string = analysisVersion,
+  timings?: AnalysisTimings,
 ) {
   const repositoryId = diff.repositoryUrl;
   const indexTests = version === analysisVersion;
@@ -100,6 +110,7 @@ async function prepareComparisonImpact(
     { repositoryId, commitSha: diff.baseSha },
     analyzer,
     indexTests,
+    timings,
   );
   const head =
     diff.baseSha === diff.headSha
@@ -109,12 +120,16 @@ async function prepareComparisonImpact(
           { repositoryId, commitSha: diff.headSha },
           analyzer,
           indexTests,
+          timings,
         );
   // Order shared revision writes consistently when comparisons run concurrently.
   const graphs = (base === head ? [base] : [base, head])
     .flatMap((revision) => ("graph" in revision ? [revision.graph] : []))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
-  return { report: buildImpactReport(diff, { base, head }, options, version), graphs };
+  const report = timeStage(timings, "report", () =>
+    buildImpactReport(diff, { base, head }, options, version, timings),
+  );
+  return { report, graphs };
 }
 
 export async function analyzeComparisonSources(
@@ -130,15 +145,26 @@ export async function preparePinnedImpact(
   comparison: PinnedComparison,
   analyzer: RouteAnalyzer = typeScriptAnalyzer,
   version: string = analysisVersion,
+  {
+    timings,
+    workspace,
+  }: { timings?: AnalysisTimings; workspace?: Parameters<typeof withPinnedComparison>[2] } = {},
 ) {
   // Release the scratch repository before compiler work. Only bounded text snapshots cross stages.
-  const { diff, base, head } = await withPinnedComparison(comparison, async (run, diff, trees) => {
-    const base = await readRevisionSources(run, trees.base, analyzer);
-    const head =
-      trees.base === trees.head ? base : await readRevisionSources(run, trees.head, analyzer);
-    return { diff, base, head };
+  const started = timings ? performance.now() : 0;
+  const { diff, base, head } = await withPinnedComparison(
+    comparison,
+    async (run, diff, trees) => {
+      const base = await readRevisionSources(run, trees.base, analyzer);
+      const head =
+        trees.base === trees.head ? base : await readRevisionSources(run, trees.head, analyzer);
+      return { diff, base, head };
+    },
+    workspace,
+  ).finally(() => {
+    recordTiming(timings, "git", started);
   });
-  return prepareComparisonImpact(diff, { base, head }, analyzer, undefined, version);
+  return prepareComparisonImpact(diff, { base, head }, analyzer, undefined, version, timings);
 }
 
 export async function analyzePinnedRevisions(

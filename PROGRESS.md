@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 25 of 30 — DONE
-- **Current milestone:** Days 21–25 — Risk, regression recommendations and local dashboard DONE
-- **Current feature:** Completed the interactive dependency graph and detailed inspection of saved impact reports.
-- **Next action:** Day 26 baseline benchmarking remains NOT STARTED.
+- **Current day:** Day 26 of 30 — DONE
+- **Current milestone:** M6 — Benchmarks, final validation and demo IN PROGRESS
+- **Current feature:** Completed the measured full-index baseline and identified the Day 20 Express parser limit.
+- **Next action:** Day 27 remains NOT STARTED.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -71,7 +71,7 @@ Update the status and evidence column immediately after completing each feature.
 | F39 | Base-revision snapshot creation and lookup | DEFERRED | Optional after full-index benchmarks. |
 | F40 | Incremental graph update and invalidation | DEFERRED | Optional after full-index benchmarks. |
 | F41 | Safe full-index fallback for snapshot reuse | DEFERRED | Required if snapshot reuse is enabled. |
-| F42 | Graph storage and analysis benchmarks | NOT STARTED | |
+| F42 | Graph storage and analysis benchmarks | DONE | Recorded 111 complete cold and warm full-index runs with stage timings, RSS, labelled impact accuracy, relational writes and graph reloads. Replayed the Express dependency-record limit. |
 | F43 | Security, integration and end-to-end test coverage | NOT STARTED | |
 | F44 | Optional evidence-grounded AI explanations | DEFERRED | Outside the 30-day critical path. |
 | F45 | Final demo, documentation and measured resume evidence | NOT STARTED | |
@@ -97,7 +97,7 @@ Update the status and evidence column immediately after completing each feature.
 | M3 | Dependency graph and local impact report | DONE | Labelled fixture and live public submissions passed through the queue to persisted reports. Verified atomic graph and report publication, retries, stale-attempt protection and separate results for different SHA pairs. |
 | M4 | Risk engine and test recommendations | DONE | Days 21–23 verified deterministic factors and scoring, missing-factor normalization, confirmed severity floors, ranked static test recommendations, and evidence-gated test-gap scoring. |
 | M5 | Local dashboard and optional indexing optimization | DONE | Closed the Days 21–25 acceptance checkpoint. A complete local comparison exposes pinned paths, risk factors, ranked tests and source links. Optional snapshot reuse stays deferred pending baseline and parity evidence. |
-| M6 | Benchmarks, final validation and demo | NOT STARTED | Benchmarks and the local demo are reproducible. |
+| M6 | Benchmarks, final validation and demo | IN PROGRESS | Day 26 established the reproducible full-index baseline across 16, 160 and 480 sources. |
 
 ---
 
@@ -132,7 +132,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 23 | Regression test recommendations | DONE | Ranked static test links and labelled filename suggestions with pinned evidence, reported test gaps, and connected sufficient evidence to scoring. Passed 411 tests, local quality checks, and compiled report replay. |
 | 24 | Dashboard submission and history | DONE | Validated and submitted a public GitHub comparison in Chromium. Observed the exact pins, queued, processing and completed states, an empty comparison, and persisted history. Passed 426 tests, local quality checks, and production builds. |
 | 25 | Interactive graph and report | DONE | Verified the full local comparison journey, evidence navigation, bounded graph, removed code and endpoint findings, browser states, and accessibility. Passed 433 tests and all local checks. |
-| 26 | Benchmark the baseline | NOT STARTED | |
+| 26 | Benchmark the baseline | DONE | Measured 111 complete full-index comparisons, matched the labelled impact paths, investigated the Express record cap, and passed all 433 tests and local checks. |
 | 27 | Optional snapshot reuse | NOT STARTED | |
 | 28 | Benchmark review | NOT STARTED | |
 | 29 | Local security and end-to-end validation | NOT STARTED | |
@@ -201,7 +201,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 
 - [ ] Security checks pass.
 - [ ] Integration and end-to-end tests pass.
-- [ ] Benchmark scripts and results are saved.
+- [x] Benchmark scripts and results are saved.
 - [ ] README and PLAN match actual behavior.
 - [ ] Demo can be reproduced from documented steps.
 - [ ] Resume metrics are backed by actual measurements.
@@ -606,6 +606,39 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Full verification.** `npm test -- --maxWorkers=1` passed **433 tests across 33 files** in 94.32 seconds with Node.js 22.22.1, Vitest 5.1.2, PostgreSQL 16.16 and Redis 7.4.12. The seven added tests check the graph budgets, separate path witnesses, safe source links, saved report versions, and the PostgreSQL–Express–web bridge. All 25 real-service tests ran. A run alongside other verification commands hit existing compiler deadlines under load. The serial run passed with the existing resource limits. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. An engine-strict clean installation added 448 packages, generated Prisma Client and built all production workspaces. The clean installation and build preserved the lockfile byte for byte.
 - **Scope and limits.** The graph depicts stored static impact witnesses. Alternate branches and unresolved relationships may be absent from the saved graph projection. Risk and recommendations reflect the available evidence and tests were not run against the analyzed repositories. Older saved comparisons expose the stages recorded by their analyzer version. The database schema, analyzer behavior, worker resource limits and HTTP routes retain their Day 24 contracts. All three existing migrations applied to the isolated verification databases. The Day 25 preview listeners, containers, network and volumes were stopped and removed. Both older preview ports, 3300 and 3310, served ImpactLens. The environment hid their process IDs and denied the targeted socket close, so both listeners remain. `README.md` and `PLAN.md` match HEAD. Day 26 remains **NOT STARTED**.
 - **Files changed.** Added report panes, graph projection, responsive report styles, frontend tests and the web integration test under `apps/web`. The worker moved a type declaration so the web app can reuse the persisted report contract. Updated the React Flow dependency, this tracker and the rendered screenshots.
+
+### Day 26 verification notes
+
+- **Prerequisites and benchmark.** Confirmed Days 1–25 are recorded as DONE. The benchmark measures fresh full-index comparisons through BullMQ, the compiled worker, the bounded Git object reader, the compiler, graph construction and traversal, risk scoring and the PostgreSQL publish transaction. Controlled mixed JS/TS fixtures use a generated two-commit Git bundle and include independently labelled file, symbol and Next.js endpoint impact. PostgreSQL reload checks graph checksums and reconstructs adjacency maps. [Methodology and reproduction commands](docs/baseline-benchmark.md)
+- **Express investigation.** Replayed the Day 20 pair `1faf228935aa0a13111f92c28ee795be64ce3f0f` → `cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4` via production HTTPS Git in both `impact-analysis-v1` and `impact-analysis-v4`. The base tried to emit dependency record 20,001 against the configured 20,000-record maximum. It received `PARSER_LIMIT` with safe internal metadata identifying the resource. The 8 MiB serialized dependency budget is a separate guard. The full uncapped record count is unknown. Both runs accounted for all 101 changed paths. The head emitted 18,551 dependency records and yielded 2,186 nodes, 4,114 confirmed edges and 14,437 uncertain observations, matching the previous head graph counts. [Raw Express replays](docs/evidence/day26/express.json)
+- **Exploratory workload.** The 800-source smoke run completed, and a separate cold diagnostic run reached the configured five-second `PARSER_TIMEOUT` on each revision. The summed compiler interval in that sample was 10.37 s. A subsequent 800-source warm series reached the benchmark harness's original four-minute process timeout before publishing a result. The published workload uses 480 sources for its large fixture, and the harness timeout scales with sample count. The exploratory runs do not establish an analyzer capacity limit.
+- **Environment and sample sizes.** Ubuntu 26.04.1 LTS x86-64, Linux 7.0.0-44-generic, Intel Core i5-12450H with 12 available logical CPUs, 7,461,351,424 bytes RAM and an ext4 NVMe scratch directory. Used Node.js 22.22.1, TypeScript 6.0.3, Git 2.53.0, Docker Engine 29.1.3, PostgreSQL 16.16 and Redis 7.4.12. The worker used `impact-analysis-v4` at ImpactLens HEAD `b3da70ec960ea00e16e5afe53c5cd5d685a31560` plus the Day 26 changes. All 111 measured comparisons completed in one attempt. Each size used five independent cold processes and 32 warm samples in one process after two unrecorded jobs. The operating-system and service caches followed normal behavior. Fixture SHAs, exact timings, graph hashes and stable report hashes are saved with each workload. [Raw baseline samples](docs/evidence/day26/baseline.json)
+
+Latency in milliseconds. Cold cells are medians. Warm cells are median / nearest-rank p95.
+
+| Fixture / mode | Submit to commit | Accepted to commit | Git | Compiler | Graph build | Reverse BFS | Risk | Report | PostgreSQL write | PostgreSQL reload |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Small cold | 1270.34 | 1233.78 | 149.46 | 944.61 | 17.44 | 0.72 | 1.00 | 3.61 | 100.84 | 28.67 |
+| Small warm | 1190.95 / 1249.91 | 1186.88 / 1246.69 | 155.99 / 174.02 | 974.40 / 1033.85 | 3.13 / 5.11 | 0.04 / 0.09 | 0.04 / 0.22 | 0.24 / 0.72 | 45.93 / 60.22 | 16.88 / 23.00 |
+| Medium cold | 1812.71 | 1774.42 | 229.75 | 1079.16 | 59.01 | 0.88 | 1.32 | 8.57 | 365.14 | 71.40 |
+| Medium warm | 1671.64 / 1792.72 | 1667.86 / 1789.36 | 303.42 / 332.91 | 1086.76 / 1159.36 | 17.71 / 29.94 | 0.11 / 0.16 | 0.11 / 0.43 | 0.98 / 1.64 | 259.92 / 289.37 | 34.56 / 43.88 |
+| Large cold | 2858.27 | 2813.62 | 504.39 | 1280.50 | 108.07 | 1.17 | 1.57 | 7.69 | 881.53 | 102.88 |
+| Large warm | 2735.79 / 2875.30 | 2732.53 / 2872.30 | 623.59 / 639.15 | 1294.99 / 1416.62 | 52.68 / 82.31 | 0.22 / 0.34 | 0.25 / 0.46 | 2.19 / 5.43 | 748.43 / 828.01 | 67.25 / 79.72 |
+
+| Fixture | Sources per revision | Source bytes per revision | Nodes / confirmed edges / uncertain per revision | Graph row bytes, both revisions | Report JSON bytes | Cold max RSS MiB | Warm process peak RSS MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Small | 16 | 1,208 | 32 / 24 / 0 | 43,150 | 17,562 | 243.55 | 282.97 |
+| Medium | 160 | 12,110 | 320 / 240 / 0 | 425,472 | 46,307 | 255.44 | 345.40 |
+| Large | 480 | 36,370 | 960 / 720 / 0 | 1,275,750 | 124,179 | 268.20 | 531.55 |
+
+- **Labelled accuracy.** The small, medium and large fixtures matched 3, 12 and 36 affected symbols, the same counts for affected files, and 1, 4 and 12 endpoints, respectively. All nine fixture/category results had zero false positives and zero false negatives, giving precision, recall and F1 of 1.000 against these labels. All cold and warm report digests matched within each fixture, and both graphs reloaded with matching checksums after each publication.
+- **Observed bottlenecks and limitations.** The compiler was the largest timed stage at all three sizes. For the large warm fixture, PostgreSQL publication and Git ingestion followed at 748.43 ms and 623.59 ms median. Warm reverse BFS was 0.22 ms median with these paths and graph sizes. End-to-end measurement includes the local queue and durable publication. The fixture path uses offline Git bundles and excludes API revision resolution and the browser. Peak RSS covers the worker and compiler threads. Warm RSS is a process high-water mark that also reflects prior jobs and readbacks. Graph row bytes exclude indexes, WAL and disk allocation. The repeated fixture topology, compact source text, and serial local setup limit the comparison to this workload.
+
+- **Verification.** `npm test -- --maxWorkers=1` passed all 433 tests across 33 files in 99.17 s, with the real-service integration suites against PostgreSQL 16.16 and Redis 7.4.12. All three migrations applied. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` passed, along with whitespace checks on the new paths. The production web build prerendered `/`. Both dependency-limit guards are covered by the existing overflow test with the new internal reasons asserted. The benchmark summaries were recomputed independently from the saved raw timings. The isolated PostgreSQL and Redis containers, network, and volumes were removed.
+- **Clean setup.** An engine-strict clean copy installed 448 packages with `npm ci --ignore-scripts`, generated Prisma Client 7.10.1, built all production workspaces and preserved the lockfile byte for byte. The initial offline install lacked a cached tarball. The successful run used the registry and a writable cache.
+- **Files changed.** Added the fixture generator and benchmark runners under `apps/worker/benchmark`, the reproduction notes and raw measurements under `docs`, and opt-in stage timing in the worker. Added bounded dependency-limit details to the compiler error path and extended the overflow test.
+
+- **Scope.** The benchmark records timings outside the report. The normal worker uses HTTPS Git retrieval and the existing resource limits. The Express replay reads untrusted repository content as data. The dashboard, report contracts, database schema, `README.md` and `PLAN.md` were preserved. Day 27 remains **NOT STARTED**.
 
 ## 7. Update rules
 

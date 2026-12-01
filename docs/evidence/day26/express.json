@@ -1,0 +1,114 @@
+{
+  "comparison": {
+    "repositoryUrl": "https://github.com/expressjs/express",
+    "baseSha": "1faf228935aa0a13111f92c28ee795be64ce3f0f",
+    "headSha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4"
+  },
+  "parserLimits": {
+    "maxFiles": 2000,
+    "maxPathBytes": 1024,
+    "maxPathSegments": 64,
+    "maxFileBytes": 524288,
+    "maxJsonBytes": 65536,
+    "maxTreeBytes": 8388608,
+    "maxDiagnostics": 200,
+    "maxSymbols": 20000,
+    "maxSymbolBytes": 16777216,
+    "maxDependencies": 20000,
+    "maxDependencyBytes": 8388608,
+    "maxBindingSteps": 200000,
+    "timeoutMs": 5000
+  },
+  "replays": [
+    {
+      "version": "impact-analysis-v1",
+      "revisions": [
+        {
+          "sha": "1faf228935aa0a13111f92c28ee795be64ce3f0f",
+          "files": 153,
+          "textBytes": 592439,
+          "supplementalRoots": 0,
+          "code": "PARSER_LIMIT",
+          "limit": {
+            "resource": "dependency-records",
+            "observed": 20001,
+            "maximum": 20000
+          }
+        },
+        {
+          "sha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+          "files": 143,
+          "textBytes": 540988,
+          "supplementalRoots": 0,
+          "indexedSources": 142,
+          "symbols": 2044,
+          "dependencies": 18551
+        }
+      ],
+      "changedFiles": 101,
+      "complete": false,
+      "exactDiffComplete": true,
+      "graphs": [
+        {
+          "sha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+          "nodes": 2186,
+          "edges": 4114,
+          "uncertainties": 14437
+        }
+      ],
+      "timingsMs": {
+        "git": 4606.030032,
+        "compiler": 3809.2467350000015,
+        "graph": 386.81523299999935,
+        "traversal": 1.50690300000133,
+        "risk": 0.9797129999988101,
+        "report": 15.672114999999394
+      }
+    },
+    {
+      "version": "impact-analysis-v4",
+      "revisions": [
+        {
+          "sha": "1faf228935aa0a13111f92c28ee795be64ce3f0f",
+          "files": 153,
+          "textBytes": 592439,
+          "supplementalRoots": 0,
+          "code": "PARSER_LIMIT",
+          "limit": {
+            "resource": "dependency-records",
+            "observed": 20001,
+            "maximum": 20000
+          }
+        },
+        {
+          "sha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+          "files": 143,
+          "textBytes": 540988,
+          "supplementalRoots": 0,
+          "indexedSources": 142,
+          "symbols": 2044,
+          "dependencies": 18551
+        }
+      ],
+      "changedFiles": 101,
+      "complete": false,
+      "exactDiffComplete": true,
+      "graphs": [
+        {
+          "sha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+          "nodes": 2186,
+          "edges": 4114,
+          "uncertainties": 14437
+        }
+      ],
+      "timingsMs": {
+        "git": 5380.258089999999,
+        "compiler": 3717.4330690000006,
+        "graph": 329.733741,
+        "traversal": 1.180051999996067,
+        "risk": 0.30572899999970105,
+        "report": 16.966175000001385
+      }
+    }
+  ]
+}

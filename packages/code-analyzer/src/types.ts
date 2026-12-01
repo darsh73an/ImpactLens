@@ -233,7 +233,14 @@ const errorMessages = {
 } as const;
 
 export class SourceParseError extends Error {
-  constructor(readonly code: keyof typeof errorMessages) {
+  constructor(
+    readonly code: keyof typeof errorMessages,
+    readonly limit?: {
+      resource: "dependency-records" | "dependency-bytes";
+      observed: number;
+      maximum: number;
+    },
+  ) {
     super(errorMessages[code]);
     this.name = "SourceParseError";
   }
@@ -252,4 +259,6 @@ export type CompilerResult =
   | (TypeScriptParseResult & SymbolIndex & DependencyIndex)
   | (TypeScriptParseResult & SymbolIndex & DependencyIndex & RouteIndex);
 
-export type CompilerReply = { result: CompilerResult } | { error: SourceParseError["code"] };
+export type CompilerReply =
+  | { result: CompilerResult }
+  | { error: SourceParseError["code"]; limit?: SourceParseError["limit"] };
