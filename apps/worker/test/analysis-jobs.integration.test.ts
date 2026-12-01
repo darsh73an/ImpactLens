@@ -16,6 +16,7 @@ import {
   createAnalysisQueue,
   impactReportVersion,
   legacyAnalysisVersion,
+  previousImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
 import { createAnalysisStore } from "@impactlens/shared/analysis-store";
@@ -335,6 +336,13 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
         exactDiffComplete: true,
         complete: true,
         summary: { changedFiles: 2, deleted: 1, modified: 1 },
+        riskFactors: {
+          C: { score: 7, evidence: { additions: 2, deletions: 5 } },
+          D: { score: 29, evidence: { confirmedEndpoints: 2, maxRuntimeDepth: 3 } },
+          A: { score: 20, evidence: { anchoredChanges: 1 } },
+          T: { score: null },
+          H: { score: null },
+        },
         files: [
           { kind: "deleted", old: { path: legacyRoute }, lines: { deletions: 2 } },
           { kind: "modified", new: { path: "logic.ts" }, lines: { additions: 2, deletions: 3 } },
@@ -386,6 +394,26 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     });
     expect(await f.atStatus("completed")).toEqual(completed);
     expect(workspaceCalls).toHaveBeenCalledTimes(2);
+
+    const previous = analysisIdentity(
+      { repositoryUrl: f.repositoryUrl, ...pins },
+      previousImpactAnalysisVersion,
+    );
+    expect(previous.id).not.toBe(f.id);
+    await f.database.analysisJob.create({ data: previous });
+    await f.queue.enqueue(previous.id);
+    const previousRun = await f.atStatus("completed", previous.id);
+    expect(previousRun).toMatchObject({
+      result: {
+        ...pins,
+        reportVersion: impactReportVersion,
+        runId: previous.id,
+        analyzerVersion: previousImpactAnalysisVersion,
+      },
+    });
+    expect(previousRun.result).not.toHaveProperty("riskFactors");
+    expect(await f.atStatus("completed")).toEqual(completed);
+    expect(workspaceCalls).toHaveBeenCalledTimes(3);
   }, 15_000);
 
   it("matches independent impact labels after graph and report publication, rollback and retry", async () => {

@@ -12,6 +12,7 @@ import { analysisIdentity, impactReportVersion } from "@impactlens/shared/analys
 import { analyzeComparisonRouteImpact } from "./comparison-route-impact.js";
 import type { ExactDiff } from "./diff-types.js";
 import type { RevisionSources } from "./revision-sources.js";
+import { calculateRiskFactors } from "./risk-factors.js";
 
 type Side = "base" | "head";
 type RouteImpact = ReturnType<typeof analyzeComparisonRouteImpact>;
@@ -247,6 +248,8 @@ function reportRevision(
   };
 }
 
+export type ImpactRevision = ReturnType<typeof reportRevision>;
+
 /** Project pinned graph findings into a self-contained report with revision-local evidence. */
 export function buildImpactReport(
   diff: ExactDiff,
@@ -333,6 +336,12 @@ export function buildImpactReport(
       skipped: files.filter(({ analysis }) => analysis.status === "skipped").length,
     },
     revisions,
+    riskFactors: calculateRiskFactors(
+      files,
+      revisions,
+      { base: coverageComplete(base), head: headCoverageComplete },
+      "routes" in base && "routes" in head ? { base: base.routes, head: head.routes } : undefined,
+    ),
   };
 }
 

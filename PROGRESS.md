@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 20 of 30
-- **Current milestone:** M3 — dependency graph and local impact report DONE
-- **Current feature:** The Day 20 impact checkpoint is complete. Queued comparisons publish revision graphs and the report atomically.
-- **Next action:** Day 21 risk factors remain NOT STARTED.
+- **Current day:** Day 21 of 30
+- **Current milestone:** M4 — Risk engine and test recommendations IN PROGRESS
+- **Current feature:** Completed the Day 21 risk factors. New pinned reports include normalized complexity, dependency impact, and supported HTTP contract factors.
+- **Next action:** Day 22 explainable scoring remains NOT STARTED. Its scope begins with weight normalization, evidence coverage, score versions, and confirmed severity floors.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -59,9 +59,9 @@ Update the status and evidence column immediately after completing each feature.
 | F27 | Next.js route and entry-point detection | DONE | App Router method exports and Pages API default handlers are linked to the graph under supported file conventions. Fixtures verify route templates, duplicates and unresolved exports. |
 | F28 | GitHub Check Run publishing | DESCOPED | The planned report is displayed locally. |
 | F29 | Idempotent pull-request summary comment | DESCOPED | The planned report is displayed locally. |
-| F30 | Change complexity risk factor | NOT STARTED | |
-| F31 | Dependency impact risk factor | NOT STARTED | |
-| F32 | Test evidence gap and contract impact factors | NOT STARTED | |
+| F30 | Change complexity risk factor | DONE | Verified Git line churn yields a 0–100 factor. Omitted line evidence yields `null` and retains the known counts. |
+| F31 | Dependency impact risk factor | DONE | Pinned symbol, file, depth, and endpoint evidence yields a 0–100 factor. Runtime, type-only, runtime-unconfirmed, and incomplete evidence remain explicit. |
+| F32 | Test evidence gap and contract impact factors | IN PROGRESS | Day 21 completed the supported Express and Next.js HTTP contract factor. Test evidence gap calculation remains NOT STARTED. |
 | F33 | Missing-factor weight normalization and evidence coverage | NOT STARTED | |
 | F34 | Confirmed severity-floor rules | NOT STARTED | |
 | F35 | Test-file discovery and test recommendations | NOT STARTED | |
@@ -95,7 +95,7 @@ Update the status and evidence column immediately after completing each feature.
 | M1 | Manual public repository comparison | DONE | The compiled API accepted two concurrent submissions for the same public repository and pinned pair during a Redis outage. Both returned one run ID. After Redis restarted, the worker persisted the expected one-file diff in one attempt. |
 | M2 | JS/TS parser and symbol index | DONE | Days 11–15 verified Program creation, diagnostics, symbol identities, supported static relationships and explicit uncertainty. The checkpoint repeated the compiled labelled fixture and cold-start baseline, fixed resolution defects, and passed all local checks. |
 | M3 | Dependency graph and local impact report | DONE | Labelled fixture and live public submissions passed through the queue to persisted reports. Verified atomic graph and report publication, retries, stale-attempt protection and separate results for different SHA pairs. |
-| M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
+| M4 | Risk engine and test recommendations | IN PROGRESS | Day 21 factors and raw evidence are verified. Aggregate scoring and test recommendations remain NOT STARTED. |
 | M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
 | M6 | Benchmarks, final validation and demo | NOT STARTED | Benchmarks and the local demo are reproducible. |
 
@@ -127,7 +127,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 18 | Route and entry-point tagging | DONE | Matched 15 labelled route registrations, three base removals and nine head impacts. Passed 354 tests across 24 files, all local checks and compiled graph replay. |
 | 19 | Persist and serve impact reports | DONE | The pinned worker publishes structured reports atomically. Passed 366 tests across 26 files, all local checks and compiled report replay. |
 | 20 | Impact checkpoint | DONE | Matched 8 affected symbols, 7 affected files and 3 endpoints against independent fixture labels. Verified live public reports, transactional rollback and retry, revision isolation and all 367 tests. |
-| 21 | Risk factors | NOT STARTED | |
+| 21 | Risk factors | DONE | Computed normalized complexity, dependency impact, and supported contract factors with evidence and explicit unavailability. Passed 379 tests, local checks, and compiled smoke checks. |
 | 22 | Explainable scoring | NOT STARTED | |
 | 23 | Regression test recommendations | NOT STARTED | |
 | 24 | Dashboard submission and history | NOT STARTED | |
@@ -179,6 +179,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 
 ### Risk and test intelligence
 
+- [x] Pinned reports include deterministic complexity, dependency impact, and supported contract factors with raw evidence and explicit unavailable values.
 - [ ] Same inputs and model version produce the same risk score.
 - [ ] Missing factors are not silently treated as zero.
 - [ ] Evidence coverage is displayed separately.
@@ -533,6 +534,24 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Compiled public JS comparison.** `expressjs/express` tags `4.21.2` and `v5.1.0` pinned to `1faf228935aa0a13111f92c28ee795be64ce3f0f` and `cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4`. The job completed in one attempt with all 101 changed paths accounted for. The report marked impact analysis incomplete with `PARSER_LIMIT` on base. The head graph reloaded through a separate PostgreSQL connection with 2,186 nodes, 4,114 confirmed edges and 14,437 uncertain observations. The report had 26 affected head symbols. The captured report matched the PostgreSQL result byte for byte and had SHA-256 `78f5a93424673780d959d4d2d88a91e7005c86d40dbeefe9676ef7ba7461dbdd`. These counts describe the public run and have no independent impact labels. [Express comparison](https://github.com/expressjs/express/compare/4.21.2...v5.1.0)
 - **Remaining limitations.** Static relationships express potential impact. Dynamic dispatch, unsupported framework conventions and unavailable packages can hide real dependents. In incomplete runs the observed evidence can be useful even when either revision reaches a compiler or traversal limit. The traversal wall deadline can produce different cutoff points under load. Older Day 19 reports retain their self-contained evidence and may have no normalized graph rows. Graphs are computed from pinned source per comparison. Fixture precision, recall and F1 do not establish public-repository accuracy, capacity or performance.
 - **Files and scope.** Updated worker graph preparation and publication, the PostgreSQL store, the integration suite, and this tracker. Added the Day 20 fixture and its independent labels. Preserved `README.md` and `PLAN.md`. Day 21 remains **NOT STARTED**.
+
+### Day 21 verification notes
+
+- **Prerequisites and report delivery.** Confirmed Days 1–20 are recorded as DONE. New comparisons use `impact-analysis-v2` so the same pinned pair can receive a factor-bearing result alongside its saved Day 19–20 result. The existing `impact-report-v1` fields remain in place with an added `riskFactors` object. The queue integration test verified distinct run IDs and successful completion of both `impact-analysis-v1` and `exact-diff-v1` jobs. The worker still publishes the report and available graphs in the same attempt-token-guarded transaction. The rollback, retry, and revision-isolation tests passed.
+- **Factor normalization.** PLAN.md specifies the 0–100 range and leaves the per-factor scales open. Day 21 uses the initial scales below. These are scoring rules with fixture-checked arithmetic. Calibration remains outside this checkpoint.
+
+| Factor | Normalization and evidence |
+|---|---|
+| C — Change complexity | One point per verified added or deleted line, capped at 100. Reports retain additions, deletions, counts of available and omitted file diffs, and the underlying Git hunks. Verified text churn includes unsupported source extensions. `C` is unavailable if any line diff is omitted. |
+| D — Dependency impact | Two points per runtime symbol or file finding, one per type-only finding, one per hop of the deepest confirmed shortest runtime path, and five per distinct affected framework/method/path shape, capped at 100. Symbol and file counts are revision-local. The evidence preserves both pinned revisions and their graph witnesses, including runtime-unconfirmed findings and indeterminate endpoints. Both supply zero points to the formula. Incomplete analysis, omitted changed sources, or truncated traversal make the factor unavailable. A comparison with unresolved observations and zero confirmed points also yields `null`. |
+| A — Contract impact | Twenty points per added or removed supported Express or Next.js method/path shape, capped at 100. Both pinned catalogues are compared. Each delta needs a verified registration or mount edit. A method or path replacement yields two deltas. Unavailable or uncertain surface evidence yields `null` with candidate deltas where both catalogues exist. Traversal truncation alone leaves this independent evidence available. |
+| T and H — Test evidence gap and historical failure signal | Both are `null` with explicit reasons. Linked test/coverage evidence and reliable historical failures are unavailable. |
+
+- **Fixture evidence.** The real Git queue fixture verified `C = 7` from two added and five deleted lines, `D = 29` from seven runtime symbol/file findings, two type-only findings, three runtime hops and two public endpoint shapes, and `A = 20` from one removed endpoint. Additional tests verified equal trees with unavailable compiler stages, unsupported and binary files, a compiler limit, traversal truncation, a longer runtime path behind a type-only shortcut, dynamic and unanchored route deltas, a Next.js file rename with zero churn, deduplication across pins, and saturation of all three supported factors. Replay after input reordering remained byte-identical.
+- **Full verification.** `npm test` passed **379 tests across 27 files** in 66.54 seconds on Node.js 22.22.1 and Vitest 5.1.2. This includes 12 new factor and report tests and all 22 real-service tests using PostgreSQL 16.16 and Redis 7.4.12. `npm run db:migrate` applied all three existing migrations. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` passed. The two new files passed a separate Git whitespace check. An engine-strict clean copy installed 431 packages, regenerated Prisma Client, built every production workspace, and preserved the lockfile byte for byte.
+- **Compiled smoke checks.** The production worker and compiler returned `C = 2`, `D = 10`, and `A = 0` for a two-file TypeScript runtime fixture. Reversing file order reproduced identical report bytes with SHA-256 `36a508a0d30239c8c1f6d246320510c88e9ea861da9f216f5e2e9fd24fab3a02`. The built API health and web home returned HTTP 200, and the built worker Redis probe exited 0. Running the live smoke worker alongside the suite in the same database interfered with queue tests. Both passed on rerun with separate PostgreSQL and Redis databases. The compiled API and worker completed the pinned `octocat/hello-world` comparison in one attempt and returned `C = 2` for the README modification, with `D` and `A` unavailable. Repeating the submission reused the run ID and returned the same saved response.
+- **Limits and scope.** The complexity factor measures churn. Contract coverage is limited to supported HTTP method/path shapes, with separate applications that expose the same framework/method/path shape counted once. Exported function signatures, HTTP payload shapes, database schema changes, dynamic routing, and runtime compatibility are outside this coverage. Existing Git, parser, graph, traversal and report bounds apply. Factor calculation reads bounded evidence already produced during comparison and performs no additional traversal, repository I/O or code execution. The factor rules have no benchmark or predictive calibration. Day 22 and Day 23 remain **NOT STARTED**.
+- **Files changed.** Added `apps/worker/src/risk-factors.ts` and `apps/worker/test/risk-factors.test.ts`. Updated worker report and route projection, analysis delivery, shared comparison versioning, report and queue tests, and this tracker. Preserved `README.md` and `PLAN.md`.
 
 ## 7. Update rules
 

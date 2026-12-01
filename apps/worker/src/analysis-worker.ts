@@ -14,6 +14,7 @@ import {
   impactReportVersion,
   isAnalysisErrorCode,
   legacyAnalysisVersion,
+  previousImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 import type { AnalysisErrorCode } from "@impactlens/shared/analysis";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
@@ -90,8 +91,12 @@ export function startAnalysisWorker({
     const { repositoryUrl, baseSha, headSha, analyzerVersion, configHash } = run;
     const pinned = { repositoryUrl, baseSha, headSha };
     const legacy = analyzerVersion === legacyAnalysisVersion;
+    const previousImpact = analyzerVersion === previousImpactAnalysisVersion;
     let failure: AnalysisErrorCode | undefined;
-    if ((!legacy && analyzerVersion !== analysisVersion) || configHash !== analysisConfigHash) {
+    if (
+      (!legacy && !previousImpact && analyzerVersion !== analysisVersion) ||
+      configHash !== analysisConfigHash
+    ) {
       failure = "ANALYSIS_VERSION_UNAVAILABLE";
     } else if (analysisIdentity(pinned, analyzerVersion, configHash).id !== id) {
       failure = "INVALID_COMPARISON";
@@ -124,14 +129,18 @@ export function startAnalysisWorker({
       if ("reportVersion" in analysis) {
         if (
           analysis.reportVersion !== impactReportVersion ||
-          analysis.runId !== id ||
-          analysis.analyzerVersion !== analyzerVersion ||
+          analysis.runId !== (previousImpact ? analysisIdentity(pinned).id : id) ||
+          analysis.analyzerVersion !== analysisVersion ||
           analysis.configHash !== configHash
         )
           throw new DiffError("INVALID_COMPARISON");
+        const { riskFactors, ...impact } = analysis;
+        const report = previousImpact
+          ? { ...impact, runId: id, analyzerVersion }
+          : { ...impact, riskFactors };
         // JSONB rejects escaped NULs and unpaired UTF-16 units in source-derived string values.
         // Keep the canonical report JSON as text inside the existing result object.
-        const reportJson = JSON.stringify(analysis);
+        const reportJson = JSON.stringify(report);
         if (Buffer.byteLength(reportJson) > maxReportBytes) throw new ReportLimitError();
         result = { reportJson };
       } else {

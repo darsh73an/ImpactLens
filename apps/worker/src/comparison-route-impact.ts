@@ -77,6 +77,49 @@ function routeKey(route: ApiRoute, renamed?: ReadonlyMap<string, string>) {
   ]);
 }
 
+/** Public method/path shape within a supported framework, independent of local app names. */
+export function publicRouteKey({ framework, method, path }: ApiRoute) {
+  return JSON.stringify([framework, method, path]);
+}
+
+export function routeSurfaceChanges(
+  files: readonly ChangedFile[],
+  base: RouteIndex,
+  head: RouteIndex,
+) {
+  const changes = indexChanges(files);
+  const baseKeys = new Set(base.routes.map(publicRouteKey));
+  const headKeys = new Set(head.routes.map(publicRouteKey));
+
+  function difference(side: Side, index: RouteIndex, otherKeys: ReadonlySet<string>) {
+    const found = new Map<
+      string,
+      Pick<ApiRoute, "framework" | "method" | "path" | "application" | "registration"> & {
+        edit: RouteEdit | null;
+      }
+    >();
+    for (const route of index.routes) {
+      const key = publicRouteKey(route);
+      if (otherKeys.has(key) || found.get(key)?.edit) continue;
+      const { framework, method, path, application, registration } = route;
+      let edit;
+      for (const source of [registration, ...route.mounts]) {
+        edit = editAt(source, changes[side].get(source.path), side);
+        if (edit) break;
+      }
+      if (edit || !found.has(key)) {
+        found.set(key, { framework, method, path, application, registration, edit: edit ?? null });
+      }
+    }
+    return [...found.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, entry]) => entry);
+  }
+
+  return {
+    removed: difference("base", base, headKeys),
+    added: difference("head", head, baseKeys),
+  };
+}
+
 function indexChanges(files: readonly ChangedFile[]) {
   const base = new Map<string, ChangedFile>();
   const head = new Map<string, ChangedFile>();

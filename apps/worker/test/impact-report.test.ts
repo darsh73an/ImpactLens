@@ -189,6 +189,41 @@ it("keeps each uncertainty class out of confirmed evidence", () => {
   );
 });
 
+it("calculates factors from labelled line changes, revision-local impacts and route deletions", () => {
+  const { C, D, A, T, H } = report.riskFactors;
+  // Git adds 2 lines and deletes 5. There are 7 runtime symbol/file witnesses, 2 type-only,
+  // a 3-hop deepest runtime witness and 2 endpoints. Only the legacy route shape disappears.
+  expect(C).toMatchObject({ score: 7, reasons: [], evidence: { additions: 2, deletions: 5 } });
+  expect(D).toMatchObject({
+    score: 29,
+    reasons: [],
+    evidence: { confirmedEndpoints: 2, maxRuntimeDepth: 3 },
+  });
+  expect(A).toMatchObject({
+    score: 20,
+    reasons: [],
+    evidence: {
+      anchoredChanges: 1,
+      routeSurface: {
+        added: [],
+        removed: [
+          {
+            method: "DELETE",
+            path: "/api/legacy",
+            edit: { side: "base", source: { path: legacyRoute } },
+          },
+        ],
+      },
+    },
+  });
+  expect(T).toMatchObject({ score: null, reasons: ["test-evidence-unavailable"], evidence: null });
+  expect(H).toMatchObject({
+    score: null,
+    reasons: ["historical-evidence-unavailable"],
+    evidence: null,
+  });
+});
+
 it("retains a longer runtime path and uses it for endpoint impact when a type-only shortcut exists", async () => {
   function withTypeShortcut(revision: typeof sources.base | typeof sources.head) {
     return {
@@ -227,6 +262,7 @@ it("retains a longer runtime path and uses it for endpoint impact when a type-on
     ["runtime.ts", 4, "CALLS"],
     [activeRoute, 2, "CALLS"],
   ]);
+  expect(result.riskFactors.D.evidence.maxRuntimeDepth).toBe(3);
 });
 
 it("produces byte-identical complete reports when input tree and file order changes", async () => {
@@ -261,6 +297,15 @@ it("explicitly marks truncated traversal and retains witnesses already found", a
   ]);
   expect(partial.revisions.head.affectedEndpoints).toEqual([]);
   expect(partial.revisions.base.summary.endpoints.removed).toBe(1);
+  expect(partial.riskFactors).toMatchObject({
+    C: { score: 7 },
+    D: {
+      score: null,
+      reasons: ["head-traversal-incomplete"],
+      evidence: { revisions: { head: { affectedSymbols: { runtime: 1, runtimeUnconfirmed: 1 } } } },
+    },
+    A: { score: 20 },
+  });
 });
 
 it("preserves base evidence when head parsing exceeds a resource limit", async () => {
@@ -291,6 +336,20 @@ it("preserves base evidence when head parsing exceeds a resource limit", async (
       ({ shortestPath }) => name(partial.revisions.base, shortestPath.nodeId) === "formerCaller",
     ),
   ).toBe(true);
+  expect(partial.riskFactors).toMatchObject({
+    C: { score: 7 },
+    D: {
+      score: null,
+      // The missing head leaves all touched base declarations as traversal roots.
+      evidence: { revisions: { base: { affectedSymbols: { runtime: 4 } } } },
+    },
+    A: {
+      score: null,
+      reasons: ["head-analysis-unavailable"],
+      evidence: { routeSurface: null, anchoredChanges: null },
+    },
+  });
+  expect(partial.riskFactors.D.reasons).toContain("head-analysis-unavailable");
 });
 
 it("accounts for unsupported changes, missing source files and syntax diagnostics", async () => {
@@ -321,4 +380,223 @@ it("accounts for unsupported changes, missing source files and syntax diagnostic
     phase: "syntax",
   });
   expect(result.revisions.base.affectedEndpoints).toMatchObject([{ status: "indeterminate" }]);
+  expect(result.riskFactors).toMatchObject({
+    C: { score: 7, evidence: { lineDiffsAvailable: 3 } },
+    D: { score: null },
+    A: {
+      score: null,
+      reasons: ["changed-files-outside-analysis", "head-source-coverage-incomplete"],
+    },
+  });
+  expect(result.riskFactors.D.reasons).toContain("changed-files-outside-analysis");
+  expect(result.riskFactors.D.reasons).toContain("head-source-coverage-incomplete");
+});
+
+function sourceFiles(files: { path: string; text: string }[]) {
+  return { files, otherFiles: 0, omissions: [] };
+}
+
+function replaceLine(path: string, line: number) {
+  return changedFile(
+    { kind: "modified", old: fileVersion(path, "1"), new: fileVersion(path, "2") },
+    [{ old: { start: line, count: 1 }, new: { start: line, count: 1 } }],
+  );
+}
+
+it("counts a method replacement as two pinned changes to the same route template", async () => {
+  const path = "app/items/[id]/route.ts";
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine(path, 1)] },
+    {
+      base: sourceFiles([{ path, text: "export function GET() { return 1; }\n" }]),
+      head: sourceFiles([{ path, text: "export function POST() { return 1; }\n" }]),
+    },
+    typeScriptAnalyzer,
+  );
+  expect(result.riskFactors).toMatchObject({
+    C: { score: 2 },
+    D: { score: 10, evidence: { confirmedEndpoints: 2 } },
+    A: {
+      score: 40,
+      evidence: {
+        routeSurface: {
+          removed: [
+            {
+              method: "GET",
+              path: "/items/[id]",
+              edit: { side: "base", hunk: { start: 1, count: 1 } },
+            },
+          ],
+          added: [
+            {
+              method: "POST",
+              path: "/items/[id]",
+              edit: { side: "head", hunk: { start: 1, count: 1 } },
+            },
+          ],
+        },
+      },
+    },
+  });
+});
+
+it("counts an Express registration edit to the same public method and path once for dependency impact", async () => {
+  const path = "server.ts";
+  const prefix = 'import express from "express";\nconst app = express();\n';
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine(path, 3)] },
+    {
+      base: sourceFiles([{ path, text: prefix + 'app.get("/same", () => 1);\n' }]),
+      head: sourceFiles([{ path, text: prefix + 'app.get("/same", () => 2);\n' }]),
+    },
+    typeScriptAnalyzer,
+  );
+  expect(result.riskFactors).toMatchObject({
+    C: { score: 2 },
+    D: { score: 5, evidence: { confirmedEndpoints: 1 } },
+    A: { score: 0, evidence: { routeSurface: { added: [], removed: [] } } },
+  });
+});
+
+it("detects a Next.js URL change from an exact file rename with zero line churn", async () => {
+  const old = "app/old/route.ts";
+  const next = "app/new/route.ts";
+  const text = "export function GET() { return 1; }\n";
+  const file = changedFile({
+    kind: "renamed",
+    old: fileVersion(old, "1"),
+    new: fileVersion(next, "1"),
+    similarity: 100,
+  });
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [file] },
+    { base: sourceFiles([{ path: old, text }]), head: sourceFiles([{ path: next, text }]) },
+    typeScriptAnalyzer,
+  );
+  expect(result.riskFactors).toMatchObject({
+    C: { score: 0 },
+    D: { score: 10 },
+    A: {
+      score: 40,
+      evidence: {
+        routeSurface: {
+          removed: [{ path: "/old", edit: { side: "base", source: { path: old } } }],
+          added: [{ path: "/new", edit: { side: "head", source: { path: next } } }],
+        },
+      },
+    },
+  });
+});
+
+it("retains route catalogue deltas without claiming a contract score if the registration edit is missing", async () => {
+  const path = "server.ts";
+  const base =
+    'import express from "express";\nconst app = express();\napp.get("/same", () => 1);\n';
+  const head = base.replace("const app = express();", "const app = otherFactory();");
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine(path, 2)] },
+    { base: sourceFiles([{ path, text: base }]), head: sourceFiles([{ path, text: head }]) },
+    typeScriptAnalyzer,
+  );
+  expect(result.riskFactors.A).toMatchObject({
+    score: null,
+    reasons: ["route-surface-delta-without-git-edit"],
+    evidence: { anchoredChanges: 0, routeSurface: { removed: [{ path: "/same", edit: null }] } },
+  });
+});
+
+it("keeps a route replaced by a dynamic path out of confirmed dependency and contract scoring", async () => {
+  const path = "server.ts";
+  const prefix = 'import express from "express";\nconst app = express();\n';
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine(path, 3)] },
+    {
+      base: sourceFiles([{ path, text: prefix + 'app.get("/existing", () => 1);\n' }]),
+      head: sourceFiles([{ path, text: prefix + "app.get(process.env.ROUTE, () => 1);\n" }]),
+    },
+    typeScriptAnalyzer,
+  );
+  expect(result.riskFactors).toMatchObject({
+    C: { score: 2 },
+    D: { score: null, evidence: { confirmedEndpoints: 0 } },
+    A: {
+      score: null,
+      reasons: ["route-surface-uncertain"],
+      evidence: { uncertainRouteSurface: 1 },
+    },
+  });
+});
+
+it("distinguishes no observed dependencies from unresolved dependency evidence", async () => {
+  const path = "isolated.ts";
+  const change = { ...diff, files: [replaceLine(path, 1)] };
+  const base = sourceFiles([{ path, text: "export const count = 1;\n" }]);
+  const head = sourceFiles([{ path, text: "export const count = 2;\n" }]);
+  const complete = await analyzeComparisonSources(change, { base, head }, typeScriptAnalyzer);
+  expect(complete.riskFactors).toMatchObject({ D: { score: 0 }, A: { score: 0 } });
+  const partial = await analyzeComparisonSources(
+    change,
+    {
+      base,
+      head: {
+        ...head,
+        files: [...head.files, { path: "caller.ts", text: 'import "./unknown";\n' }],
+      },
+    },
+    typeScriptAnalyzer,
+  );
+  expect(partial.riskFactors).toMatchObject({
+    D: { score: null, reasons: ["no-confirmed-impact-with-unresolved-observations"] },
+    A: { score: 0 },
+  });
+});
+
+it("caps dependency and contract scores while retaining raw findings", async () => {
+  const logic = "logic.ts";
+  const callers =
+    'import { value } from "./logic";\n' +
+    Array.from(
+      { length: 55 },
+      (_, i) => `export function caller${String(i)}() { return value(); }\n`,
+    ).join("");
+  const endpoints = Array.from({ length: 6 }, (_, i) => ({
+    path: `app/new${String(i)}/route.ts`,
+    text: "export function GET() { return 1; }\n",
+  }));
+  const files = [
+    replaceLine(logic, 1),
+    ...endpoints.map(({ path }) =>
+      changedFile({ kind: "added", old: null, new: fileVersion(path, "4") }, [
+        { old: { start: 0, count: 0 }, new: { start: 1, count: 1 } },
+      ]),
+    ),
+  ];
+  const result = await analyzeComparisonSources(
+    { ...diff, files },
+    {
+      base: sourceFiles([
+        { path: logic, text: "export function value() { return 1; }\n" },
+        { path: "callers.ts", text: callers },
+      ]),
+      head: sourceFiles([
+        { path: logic, text: "export function value() { return 2; }\n" },
+        { path: "callers.ts", text: callers },
+        ...endpoints,
+      ]),
+    },
+    typeScriptAnalyzer,
+  );
+  // 55 runtime symbols and a runtime file, one hop, six endpoint shapes. Six additions at 20 each.
+  expect(result.riskFactors).toMatchObject({
+    C: { score: 8 },
+    D: {
+      score: 100,
+      evidence: {
+        confirmedEndpoints: 6,
+        maxRuntimeDepth: 1,
+        revisions: { head: { affectedSymbols: { runtime: 55 } } },
+      },
+    },
+    A: { score: 100, evidence: { anchoredChanges: 6 } },
+  });
 });
