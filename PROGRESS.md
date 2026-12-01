@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 16 of 30
+- **Current day:** Day 17 of 30
 - **Current milestone:** M3 — dependency graph and local impact report in progress
-- **Current feature:** Day 16 dependency graph construction, persistence and worker adjacency loading are complete.
-- **Next action:** Day 17 change mapping and bounded reverse BFS remains NOT STARTED.
+- **Current feature:** Day 17 change mapping and bounded reverse BFS are complete.
+- **Next action:** Day 18 route and entry-point tagging remains NOT STARTED.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -53,8 +53,8 @@ Update the status and evidence column immediately after completing each feature.
 | F21 | Revision-aware symbol identity and source locations | DONE | Tests verified stable declaration keys, revision-specific IDs, distinct nested and overloaded declarations, and exact UTF-16 spans and line ranges. |
 | F22 | Typed dependency-edge model and provenance | DONE | Dependency records include revision-scoped endpoints, exact source spans, evidence kind and runtime or type-only usage. |
 | F23 | In-memory adjacency graph | DONE | The worker loads deterministic incoming and outgoing maps for confirmed relationships. Fixtures covered cycles, self-edges, isolated nodes, type-only usage and empty graphs. |
-| F24 | Bounded reverse-BFS impact analysis | NOT STARTED | |
-| F25 | Direct/transitive impact paths and uncertainty reporting | NOT STARTED | |
+| F24 | Bounded reverse-BFS impact analysis | DONE | Multi-source traversal supports edge-kind filters and reports depth, node, edge, runtime and memory truncation. Tests cover cycles, self-references, duplicate paths, disconnected nodes and deterministic replay. |
+| F25 | Direct/transitive impact paths and uncertainty reporting | DONE | Exact diff ranges select revision-scoped roots. Labelled fixtures verify shortest symbol and file paths, separate runtime evidence, preserved uncertainty and base evidence for deleted code. Production graph reload reproduced the results. |
 | F26 | Express route and entry-point detection | NOT STARTED | |
 | F27 | Next.js route and entry-point detection | NOT STARTED | |
 | F28 | GitHub Check Run publishing | DESCOPED | The planned report is displayed locally. |
@@ -93,7 +93,7 @@ Update the status and evidence column immediately after completing each feature.
 | Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
 | M1 | Manual public repository comparison | DONE | The compiled API accepted two concurrent submissions for the same public repository and pinned pair during a Redis outage. Both returned one run ID. After Redis restarted, the worker persisted the expected one-file diff in one attempt. |
 | M2 | JS/TS parser and symbol index | DONE | Days 11–15 verified Program creation, diagnostics, symbol identities, supported static relationships and explicit uncertainty. The checkpoint repeated the compiled labelled fixture and cold-start baseline, fixed resolution defects, and passed all local checks. |
-| M3 | Dependency graph and local impact report | IN PROGRESS | Day 16 stores revision-scoped graphs and restores worker adjacency. Change mapping, evidence paths and local reporting are scheduled for later days. |
+| M3 | Dependency graph and local impact report | IN PROGRESS | Day 16 stores revision-scoped graphs and restores worker adjacency. Day 17 maps exact diff ranges and verifies bounded impact evidence. Route tagging, report persistence and the end-to-end checkpoint are scheduled for later days. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
 | M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
 | M6 | Benchmarks, final validation and demo | NOT STARTED | Benchmarks and the local demo are reproducible. |
@@ -122,7 +122,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 14 | Parser fixtures and baseline | DONE | Verified manually labelled symbols and relationships, uncertainty and determinism. Recorded cold-start time and memory. Both full test modes passed all 305 tests. |
 | 15 | Parser checkpoint | DONE | Reviewed the Days 11–15 static analysis milestone, corrected unsupported binding and call classification, and documented verified constructs and limitations. Passed 308 tests, all local checks, and the compiled analyzer smoke and baseline. |
 | 16 | Dependency graph persistence | DONE | Built deterministic revision-scoped nodes and relationships, stored evidence atomically in PostgreSQL, and restored worker adjacency maps. Passed 324 tests across 20 files and the production graph round trip. |
-| 17 | Change mapping and reverse BFS | NOT STARTED | |
+| 17 | Change mapping and reverse BFS | DONE | Mapped changed lines and deleted declarations to pinned graphs, traced direct and transitive impact with evidence, and verified truncation. Passed 344 tests across 22 files, all local checks, and a compiled analyzer-to-PostgreSQL impact replay. |
 | 18 | Route and entry-point tagging | NOT STARTED | |
 | 19 | Persist and serve impact reports | NOT STARTED | |
 | 20 | Impact checkpoint | NOT STARTED | |
@@ -171,8 +171,8 @@ Update the relevant row at the end of each development day. The detailed objecti
 - [x] Unresolved and dynamic references are reported.
 - [x] PostgreSQL stores revision-scoped graph nodes, typed relationships and source evidence.
 - [x] The worker loads confirmed incoming and outgoing adjacency from persisted rows.
-- [ ] Graph traversal handles cycles and respects limits.
-- [ ] Impact results include evidence paths.
+- [x] Graph traversal handles cycles and respects limits.
+- [x] Impact results include evidence paths.
 
 ### Risk and test intelligence
 
@@ -475,6 +475,17 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Clean-copy and cleanup checks passed.** An engine-strict `npm ci --ignore-scripts --offline` installed 431 packages from combined local npm caches. With Prisma pointed at the installed schema engine, client generation and the root production build passed in the clean copy. The lockfile stayed byte-identical. Whitespace checks covered all 11 new files. The isolated PostgreSQL and Redis containers, volumes, network and clean-copy directory were removed.
 - **Scope and limitations.** Graph persistence is available through the internal worker store for an already analyzed revision. The queue still runs the exact-diff stage. The store requires a caller-supplied configuration hash and preserves the source and resolution evidence emitted by the analyzer. The earlier parser limitations still apply. The limits are per graph and the fixture runs do not measure repository capacity or traversal performance. Day 17 remains `NOT STARTED`.
 - **Files changed.** Added the graph-engine workspace and fixtures, the worker graph store and PostgreSQL integration suite, and the graph migration. Updated the Prisma schema, workspace manifests and lockfile, Vitest configuration and this tracker. The Day 16 scope and acceptance documents are preserved. [README.md](README.md) · [PLAN.md](PLAN.md)
+
+### Day 17 verification notes
+
+- **Change mapping.** The worker's `analyzeComparisonImpact` consumes the exact diff and two prebuilt or loaded graphs indexed under the canonical repository URL. It checks both pins and requires matching symbol and dependency analyzer versions. Each revision retains its configuration hash. Positive line ranges intersect half-open declaration spans. When an old hunk touches a declaration with the same stable key on head, the surviving declaration is seeded in head with the old range as evidence, including pure deletions inside the declaration. A touched declaration absent from an indexed head file is traced in base. Added, deleted and renamed files seed their respective module and path-scoped declarations. A text edit also seeds the head module to capture confirmed import impact. Mode-only edits are skipped. Unavailable diff or graph inputs for a changed path produce revision-scoped omissions.
+- **Traversal.** The graph engine exports `traceImpact` as `reverse-impact-v1`. It sorts and deduplicates starts by node ID and scans confirmed incoming relationships in canonical edge-ID order. A FIFO processes each distance layer over all eligible edges and all-runtime edges, with a visited set for each. Changed nodes are distance-zero roots. Each affected declaration and file carries a shortest direct or transitive witness. Each step preserves the original edge, its source path and its source span. If the selected shortest path uses a type-only edge, the result also retains the shortest all-runtime witness when one exists. Unresolved, external, dynamic and ambiguous observations remain available with their original evidence. The traversal uses the same normalized graph for TypeScript and the synthetic Python and Java fixture records.
+- **Limits and complexity.** PLAN.md specifies the categories of limits. Day 17 sets per-graph maxima of 32 hops, 5,000 distinct visited nodes including roots, 40,000 adjacency inspections across both searches, a 1,000 ms cooperative deadline and a 16 MiB traversal allocation budget. Start input is capped at the graph's 22,000-node capacity. The allocation budget charges retained states and path references while sharing the graph's node and edge data. Callers can lower the traversal budgets. The engine reports each limit it encounters, returns evidence already found and marks unknown roots as incomplete. For `S` supplied start IDs, `V` visited nodes, `E` examined adjacency entries and `L` path-step references copied, traversal takes `O(S log S + V + E + L)` time and `O(S + V + L)` additional space. Mapping indexes both graphs once, sorts changed files and seed IDs, and binary-searches sorted hunk ranges for each relevant declaration.
+- **Labelled fixtures and persistence.** The branching, cyclic graph matched all six expected affected declarations and five expected affected files. The comparison fixture matched one affected declaration and three affected files in base, and three affected declarations and four affected files in head. Tests checked path direction, hop counts, source evidence, runtime paths behind type-only shortcuts, multiple roots, edge filters, every budget and byte-identical replay after reordering. PostgreSQL replay restored both graphs through a second connection and matched the in-memory results byte for byte. The existing migrations applied to a fresh database and Prisma reported no schema drift.
+- **Full verification.** `npm test` passed **344 tests across 22 files** in 31.74 seconds on Node.js 22.22.1 and Vitest 5.1.2 with PostgreSQL 16.16 and Redis 7.4.12. The 20 new tests include 15 graph tests, four change-mapping tests and one PostgreSQL integration test. All 19 real-service integration tests ran. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. The production web build prerendered `/`.
+- **Compiled smoke checks.** The built diff parser, analyzer, graph store and impact engine matched a four-source, two-revision TypeScript fixture. Base retained the removed declaration's runtime caller at distance one. Head reported the surviving declaration's caller and type reference at distance one and its transitive caller at distance two. Source lines matched, an unresolved head observation was retained, and persisted replay matched in-memory output with SHA-256 `3a0fbdfd93611c1416d4e9d302d5ea1a337a0dd68ed2f2414908cd338fcf2da7`. The built web and API returned HTTP 200 locally, the API connected to PostgreSQL, and the built worker connected to Redis and exited 0.
+- **Scope and limitations.** Results represent potential impact through confirmed static relationships. Each target gets one representative shortest witness and, when needed, one runtime witness. Direct file impact can come from module import evidence, and line-level changes can overlap several declarations. Stable-key changes can leave a separate base witness. Mapping assumes that Git and the analyzer agree on line numbering. Runtime cutoff positions can vary with scheduling. The memory budget accounts for traversal allocations, and graph loading follows the Day 16 limits. The internal comparison function accepts prepared graphs. Queue orchestration and report delivery remain scheduled for later days. The graph schema, `README.md` and `PLAN.md` were preserved. Day 18 remains `NOT STARTED`.
+- **Files changed.** Added the graph traversal and its unit tests, the worker comparison mapper and labelled fixture tests, and the PostgreSQL replay case. Updated the graph package exports and this tracker.
 
 ## 7. Update rules
 

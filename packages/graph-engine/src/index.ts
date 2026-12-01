@@ -23,6 +23,8 @@ import type {
 } from "./model.js";
 
 export { graphLimits };
+export { impactLimits, impactVersion, traceImpact } from "./impact.js";
+export type { ImpactFinding, ImpactOptions, ImpactPath, ImpactResult } from "./impact.js";
 export type { DependencyGraphScope, GraphEdge, GraphNode, GraphRelationship, GraphUncertainty };
 
 type Analysis = Pick<ParseResult, "files"> & SymbolIndex & DependencyIndex;
@@ -34,6 +36,7 @@ export type DependencyGraph = Readonly<{
   nodes: ReadonlyMap<string, GraphNode>;
   edges: readonly GraphEdge[];
   uncertain: readonly GraphUncertainty[];
+  /** Built and restored adjacency lists are ordered by edge ID. */
   incoming: ReadonlyMap<string, readonly GraphEdge[]>;
   outgoing: ReadonlyMap<string, readonly GraphEdge[]>;
 }>;

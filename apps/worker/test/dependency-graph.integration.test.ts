@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { dependencyGraphIdentity } from "@impactlens/graph-engine";
+import { buildDependencyGraph, dependencyGraphIdentity } from "@impactlens/graph-engine";
 import { createDatabase } from "@impactlens/shared/database";
 
 import { fixtureScope, graphFixture, span } from "../../../packages/graph-engine/test/fixture.js";
+import { analyzeComparisonImpact } from "../src/comparison-impact.js";
 import { createDependencyGraphStore } from "../src/dependency-graph-store.js";
+import { comparisonFixture } from "./impact-fixture.js";
 
 const databaseUrl = process.env.IMPACTLENS_TEST_DATABASE_URL;
 
@@ -112,6 +114,45 @@ describe.skipIf(!databaseUrl)("dependency graph PostgreSQL persistence", () => {
     await expect(store.save(anotherRepo, graphFixture(base))).rejects.toMatchObject({
       code: "INVALID_GRAPH",
     });
+  });
+
+  it("replays labelled comparison impact using exact persisted base and head evidence", async () => {
+    const fixture = comparisonFixture(prefix);
+    const { diff, baseScope, headScope } = fixture;
+    try {
+      await Promise.all([store.save(baseScope, fixture.base), store.save(headScope, fixture.head)]);
+      const [base, head, wrongConfig] = await Promise.all([
+        secondStore.load(baseScope),
+        secondStore.load(headScope),
+        secondStore.load({ ...headScope, configHash: baseScope.configHash }),
+      ]);
+      if (!base || !head) throw new Error("Missing persisted fixture");
+      expect(wrongConfig).toBeUndefined();
+      const replay = analyzeComparisonImpact(diff, { base, head });
+      const inMemory = analyzeComparisonImpact(diff, {
+        base: buildDependencyGraph(baseScope, fixture.base),
+        head: buildDependencyGraph(headScope, fixture.head),
+      });
+      expect(JSON.stringify(replay)).toBe(JSON.stringify(inMemory));
+      expect(replay.base.impact.affectedFiles.map(({ path }) => path).sort()).toEqual([
+        "removed-client.ts",
+        "uses-old-name.ts",
+        "uses-retired.ts",
+      ]);
+      const distant = replay.head.impact.affectedSymbols.find(({ path }) => path === "upstream.ts");
+      expect(distant?.shortestPath).toMatchObject({
+        kind: "transitive",
+        distance: 2,
+        steps: [
+          { sourcePath: "caller.ts", edge: { evidence: { range: { start: { line: 3 } } } } },
+          { sourcePath: "upstream.ts", edge: { evidence: { range: { start: { line: 4 } } } } },
+        ],
+      });
+    } finally {
+      await database.dependencyGraphRevision.deleteMany({
+        where: { repositoryId: diff.repositoryUrl },
+      });
+    }
   });
 
   it("enforces scoped FKs and natural uniqueness even with forged row IDs", async () => {
