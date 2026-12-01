@@ -42,7 +42,7 @@ function routeSources(route: ApiRoute) {
   ];
 }
 
-function validateRouteIndex(graph: DependencyGraph, index: RouteIndex) {
+export function validateRouteIndex(graph: DependencyGraph, index: RouteIndex) {
   const { scope } = graph;
   if (
     index.revision.repositoryId !== scope.repositoryId ||

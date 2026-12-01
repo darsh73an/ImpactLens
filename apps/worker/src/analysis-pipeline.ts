@@ -8,10 +8,17 @@ import { performance } from "node:perf_hooks";
 import { recordTiming, timeStage } from "./analysis-timing.js";
 import type { AnalysisTimings } from "./analysis-timing.js";
 import type { ExactDiff, PinnedComparison, RevisionSources } from "./diff-types.js";
-import { withPinnedComparison } from "./exact-diff.js";
+import { DiffError, isPinnedComparison, withPinnedComparison } from "./exact-diff.js";
 import { buildImpactReport } from "./impact-report.js";
 import type { ReportRevision } from "./impact-report.js";
 import { readRevisionSources } from "./revision-sources.js";
+import { prepareRevisionSnapshot } from "./revision-snapshot-store.js";
+import type {
+  RevisionSnapshotKey,
+  RevisionSnapshotStore,
+  SnapshotLookup,
+  SnapshotPublication,
+} from "./revision-snapshot-store.js";
 import { testSourceStem } from "./test-discovery.js";
 
 async function analyzeRevision(
@@ -33,6 +40,7 @@ async function analyzeRevision(
     ].sort();
   let analysis;
   const compilerStarted = timings ? performance.now() : 0;
+  if (timings) timings.compilerRequests = (timings.compilerRequests ?? 0) + 1;
   try {
     const indexed = await analyzer.identifyRoutes(files, revision, testRoots);
     analysis = indexTests
@@ -87,7 +95,26 @@ async function analyzeRevision(
         analysis,
       ),
     );
-    return { ...coverage, graph, routes: analysis };
+    const {
+      revision: routeRevision,
+      analyzerVersion,
+      dependencyAnalyzerVersion,
+      routeAnalyzerVersion,
+      routes,
+      routeObservations,
+    } = analysis;
+    return {
+      ...coverage,
+      graph,
+      routes: {
+        revision: routeRevision,
+        analyzerVersion,
+        dependencyAnalyzerVersion,
+        routeAnalyzerVersion,
+        routes,
+        routeObservations,
+      },
+    };
   } catch (error) {
     if (error instanceof DependencyGraphError && error.code === "GRAPH_LIMIT")
       return { ...coverage, unavailable: error.code };
@@ -95,33 +122,14 @@ async function analyzeRevision(
   }
 }
 
-async function prepareComparisonImpact(
+function prepareComparisonImpact(
   diff: ExactDiff,
-  { base: baseSources, head: headSources }: { base: RevisionSources; head: RevisionSources },
-  analyzer: RouteAnalyzer,
+  base: ReportRevision,
+  head: ReportRevision,
   options?: ImpactOptions,
   version: string = analysisVersion,
   timings?: AnalysisTimings,
 ) {
-  const repositoryId = diff.repositoryUrl;
-  const indexTests = version === analysisVersion;
-  const base = await analyzeRevision(
-    baseSources,
-    { repositoryId, commitSha: diff.baseSha },
-    analyzer,
-    indexTests,
-    timings,
-  );
-  const head =
-    diff.baseSha === diff.headSha
-      ? base
-      : await analyzeRevision(
-          headSources,
-          { repositoryId, commitSha: diff.headSha },
-          analyzer,
-          indexTests,
-          timings,
-        );
   // Order shared revision writes consistently when comparisons run concurrently.
   const graphs = (base === head ? [base] : [base, head])
     .flatMap((revision) => ("graph" in revision ? [revision.graph] : []))
@@ -138,33 +146,130 @@ export async function analyzeComparisonSources(
   analyzer: RouteAnalyzer,
   options?: ImpactOptions,
 ) {
-  return (await prepareComparisonImpact(diff, sources, analyzer, options)).report;
+  const repositoryId = diff.repositoryUrl;
+  const base = await analyzeRevision(
+    sources.base,
+    { repositoryId, commitSha: diff.baseSha },
+    analyzer,
+    true,
+  );
+  const head =
+    diff.baseSha === diff.headSha
+      ? base
+      : await analyzeRevision(
+          sources.head,
+          { repositoryId, commitSha: diff.headSha },
+          analyzer,
+          true,
+        );
+  return prepareComparisonImpact(diff, base, head, options).report;
+}
+
+type PinnedImpactOptions = {
+  timings?: AnalysisTimings;
+  workspace?: Parameters<typeof withPinnedComparison>[2];
+  snapshots?: RevisionSnapshotStore;
+};
+
+type RevisionLookup = SnapshotLookup | { status: "unavailable" };
+
+async function lookupSnapshot(
+  snapshots: RevisionSnapshotStore | undefined,
+  key: RevisionSnapshotKey,
+  timings?: AnalysisTimings,
+): Promise<RevisionLookup> {
+  if (!snapshots) return { status: "miss" };
+  const started = timings ? performance.now() : 0;
+  try {
+    const result = await snapshots.load(key);
+    if (timings) {
+      const metric =
+        result.status === "hit"
+          ? "snapshotHits"
+          : result.status === "invalid"
+            ? "snapshotInvalid"
+            : "snapshotMisses";
+      timings[metric] = (timings[metric] ?? 0) + 1;
+    }
+    return result;
+  } catch {
+    if (timings) timings.snapshotUnavailable = (timings.snapshotUnavailable ?? 0) + 1;
+    return { status: "unavailable" };
+  } finally {
+    recordTiming(timings, "snapshotLoad", started);
+  }
 }
 
 export async function preparePinnedImpact(
   comparison: PinnedComparison,
   analyzer: RouteAnalyzer = typeScriptAnalyzer,
   version: string = analysisVersion,
-  {
-    timings,
-    workspace,
-  }: { timings?: AnalysisTimings; workspace?: Parameters<typeof withPinnedComparison>[2] } = {},
+  { timings, workspace, snapshots }: PinnedImpactOptions = {},
 ) {
+  if (!isPinnedComparison(comparison)) throw new DiffError("INVALID_COMPARISON");
+  const { repositoryUrl: repositoryId, baseSha, headSha } = comparison;
+  const equal = baseSha === headSha;
+  const indexTests = version === analysisVersion;
+  const snapshotStore = indexTests ? snapshots : undefined;
+  const baseKey = {
+    repositoryId,
+    commitSha: baseSha,
+    analyzerVersion: version,
+    configHash: analysisConfigHash,
+  };
+  const headKey = { ...baseKey, commitSha: headSha };
+  const baseLookup = await lookupSnapshot(snapshotStore, baseKey, timings);
+  const headLookup = equal ? baseLookup : await lookupSnapshot(snapshotStore, headKey, timings);
+
   // Release the scratch repository before compiler work. Only bounded text snapshots cross stages.
   const started = timings ? performance.now() : 0;
-  const { diff, base, head } = await withPinnedComparison(
+  const { diff, baseSources, headSources } = await withPinnedComparison(
     comparison,
     async (run, diff, trees) => {
-      const base = await readRevisionSources(run, trees.base, analyzer);
-      const head =
-        trees.base === trees.head ? base : await readRevisionSources(run, trees.head, analyzer);
-      return { diff, base, head };
+      const baseSources =
+        baseLookup.status === "hit"
+          ? undefined
+          : await readRevisionSources(run, trees.base, analyzer);
+      const headSources = equal
+        ? baseSources
+        : headLookup.status === "hit"
+          ? undefined
+          : await readRevisionSources(run, trees.head, analyzer);
+      return { diff, baseSources, headSources };
     },
     workspace,
   ).finally(() => {
     recordTiming(timings, "git", started);
   });
-  return prepareComparisonImpact(diff, { base, head }, analyzer, undefined, version, timings);
+
+  const publications = new Map<string, SnapshotPublication>();
+  async function prepareRevision(
+    key: RevisionSnapshotKey,
+    lookup: RevisionLookup,
+    sources: RevisionSources | undefined,
+  ) {
+    if (lookup.status === "hit") return lookup.revision;
+    if (!sources) throw new DiffError("INCOMPLETE_DIFF");
+    const { repositoryId, commitSha } = key;
+    const revision = await analyzeRevision(
+      sources,
+      { repositoryId, commitSha },
+      analyzer,
+      indexTests,
+      timings,
+    );
+    if (snapshotStore && lookup.status !== "unavailable") {
+      const publication = prepareRevisionSnapshot(key, revision, lookup);
+      if (publication) publications.set(publication.row.graphId, publication);
+    }
+    return revision;
+  }
+  const base = await prepareRevision(baseKey, baseLookup, baseSources);
+  const head = equal ? base : await prepareRevision(headKey, headLookup, headSources);
+  return {
+    ...prepareComparisonImpact(diff, base, head, undefined, version, timings),
+    publications,
+  };
 }
 
 export async function analyzePinnedRevisions(

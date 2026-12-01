@@ -22,7 +22,7 @@ function isCommitSha(value: unknown): value is string {
   return typeof value === "string" && value.length === 40 && /^[0-9a-f]{40}$/.test(value);
 }
 
-function isPinnedComparison(input: unknown): input is PinnedComparison {
+export function isPinnedComparison(input: unknown): input is PinnedComparison {
   if (typeof input !== "object" || !input || !("repositoryUrl" in input)) return false;
   if (typeof input.repositoryUrl !== "string") return false;
 

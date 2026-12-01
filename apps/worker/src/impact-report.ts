@@ -39,7 +39,7 @@ function compareText(a: string, b: string) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function coverageComplete(revision: ReportRevision) {
+export function coverageComplete(revision: ReportRevision) {
   return (
     "graph" in revision &&
     !revision.inputs.omissions.length &&

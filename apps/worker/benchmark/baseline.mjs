@@ -25,6 +25,7 @@ import { preparePinnedImpact } from "../dist/analysis-pipeline.js";
 import { startAnalysisWorker } from "../dist/analysis-worker.js";
 import { createDependencyGraphStore } from "../dist/dependency-graph-store.js";
 import { withGitWorkspace } from "../dist/diff-git.js";
+import { createRevisionSnapshotStore } from "../dist/revision-snapshot-store.js";
 import { createFixture, evaluateFixture, fixtureSizes } from "./fixture.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -47,10 +48,11 @@ function sha256(text) {
   return createHash("sha256").update(text).digest("hex");
 }
 
-async function runSeries(fixture, count, primingCount) {
+async function runSeries(fixture, count, primingCount, reuse) {
   const database = createDatabase(databaseUrl);
   const store = createAnalysisStore(database);
   const graphStore = createDependencyGraphStore(database);
+  const snapshots = reuse ? createRevisionSnapshotStore(database) : undefined;
   const prefix = `impactlens-bench-${randomUUID()}`;
   const queue = new Queue(analysisQueueName, { connection: { url: redisUrl }, prefix });
   const events = new QueueEvents(analysisQueueName, { connection: { url: redisUrl }, prefix });
@@ -89,7 +91,11 @@ async function runSeries(fixture, count, primingCount) {
     async analyze(comparison, version) {
       timings.queueAndClaim = performance.now() - accepted;
       assert.deepEqual(comparison, pins);
-      prepared = await preparePinnedImpact(comparison, undefined, version, { timings, workspace });
+      prepared = await preparePinnedImpact(comparison, undefined, version, {
+        timings,
+        workspace,
+        snapshots,
+      });
       preparedAt = performance.now();
       return prepared;
     },
@@ -98,6 +104,7 @@ async function runSeries(fixture, count, primingCount) {
   try {
     await Promise.all([queue.waitUntilReady(), events.waitUntilReady()]);
     const samples = [];
+    const priming = [];
     for (let index = -primingCount; index < count; index++) {
       timings = {};
       prepared = undefined;
@@ -140,6 +147,12 @@ async function runSeries(fixture, count, primingCount) {
       assert.equal(saved.status, "completed");
       assert.deepEqual(JSON.parse(reportJson), JSON.parse(JSON.stringify(prepared.report)));
       const accuracy = partial ? undefined : evaluateFixture(prepared.report, groups);
+      if (reuse && !partial) {
+        const baseHit = index > -primingCount;
+        assert.equal(timings.snapshotHits ?? 0, baseHit ? 1 : 0);
+        assert.equal(timings.snapshotMisses, baseHit ? 1 : 2);
+        assert.equal(timings.compilerRequests, baseHit ? 1 : 2);
+      }
       if (accuracy) {
         assert(
           Object.values(accuracy).every(({ fp, fn }) => fp === 0 && fn === 0),
@@ -171,13 +184,16 @@ async function runSeries(fixture, count, primingCount) {
           (SELECT COALESCE(sum(pg_column_size(e)), 0) FROM dependency_edges e
               JOIN dependency_graph_revisions g ON g.id = e.graph_id
               WHERE g.repository_id = ${pins.repositoryUrl})
-        ) AS bytes
+        ) AS bytes,
+        (SELECT COALESCE(sum(pg_column_size(s)), 0) FROM revision_snapshots s
+          WHERE s.repository_id = ${pins.repositoryUrl}) AS "snapshotBytes"
       `;
-      if (index >= 0) {
-        samples.push({
+      if (index >= 0 || reuse) {
+        (index >= 0 ? samples : priming).push({
           timingsMs: timings,
           peakRssKiB,
           graphRowBytes: Number(storage.bytes),
+          ...(reuse && { snapshotRowBytes: Number(storage.snapshotBytes) }),
           reportBytes: Buffer.byteLength(reportJson),
           reportHash: sha256(reportJson),
           graphs,
@@ -185,15 +201,18 @@ async function runSeries(fixture, count, primingCount) {
           failure,
         });
       }
-      // Reset exact identities so each iteration performs a fresh publish and full index.
+      // Retaining only the base models distinct comparisons that share a pinned base.
       await job.remove();
       await database.analysisJob.delete({ where: { id: submission.id } });
       await database.dependencyGraphRevision.deleteMany({
-        where: { repositoryId: pins.repositoryUrl },
+        where: {
+          repositoryId: pins.repositoryUrl,
+          ...(reuse && { commitSha: pins.headSha }),
+        },
       });
       inFlightId = undefined;
     }
-    return samples;
+    return { samples, priming };
   } finally {
     try {
       await worker.close();
@@ -201,10 +220,10 @@ async function runSeries(fixture, count, primingCount) {
       await queue.obliterate();
       if (inFlightId) {
         await database.analysisJob.deleteMany({ where: { id: inFlightId } });
-        await database.dependencyGraphRevision.deleteMany({
-          where: { repositoryId: pins.repositoryUrl },
-        });
       }
+      await database.dependencyGraphRevision.deleteMany({
+        where: { repositoryId: pins.repositoryUrl },
+      });
     } finally {
       await Promise.all([queue.close(), events.close(), database.$disconnect()]);
     }
@@ -225,7 +244,7 @@ function summarize(samples) {
   );
 }
 
-function child(fixture, samples, warmupCount) {
+function child(fixture, samples, warmupCount, reuse = false) {
   return JSON.parse(
     execFileSync(
       process.execPath,
@@ -235,6 +254,7 @@ function child(fixture, samples, warmupCount) {
         JSON.stringify(fixture),
         String(samples),
         String(warmupCount),
+        reuse ? "reuse" : "full",
       ],
       {
         encoding: "utf8",
@@ -270,7 +290,8 @@ async function main() {
   }
   const scratch = mkdtempSync(join(tmpdir(), "impactlens-benchmark-"));
   try {
-    const quick = process.argv[2] === "--smoke";
+    const quick = process.argv.includes("--smoke");
+    const compareReuse = process.argv.includes("--revision-reuse");
     const fixtures = [];
     for (const name of Object.keys(fixtureSizes)) {
       const fixture = createFixture(name, scratch);
@@ -281,36 +302,56 @@ async function main() {
         sourceBytes: fixture.sourceBytes,
         pins: fixture.pins,
       };
-      const cold = Array.from({ length: quick ? 1 : coldSamples }, () => child(fixture, 1, 0)[0]);
-      const warm = child(fixture, quick ? 1 : warmSamples, quick ? 1 : warmups);
+      const cold = compareReuse
+        ? []
+        : Array.from({ length: quick ? 1 : coldSamples }, () => child(fixture, 1, 0).samples[0]);
+      const warmCount = quick ? 1 : warmSamples;
+      const warmupCount = quick ? 1 : warmups;
+      const { samples: warm } = child(fixture, warmCount, warmupCount);
+      const { samples: reuse, priming } = compareReuse
+        ? child(fixture, warmCount, warmupCount, true)
+        : { samples: [], priming: [] };
       const completeCold = cold.filter(({ failure }) => !failure);
       const completeWarm = warm.filter(({ failure }) => !failure);
-      const complete = [...completeCold, ...completeWarm];
+      const completeReuse = reuse.filter(({ failure }) => !failure);
+      const complete = [...completeCold, ...completeWarm, ...completeReuse];
       assert(new Set(complete.map(({ reportHash }) => reportHash)).size <= 1);
       const result = {
         ...input,
         cold: completeCold.length ? summarize(completeCold) : null,
         warm: completeWarm.length ? summarize(completeWarm) : null,
+        ...(compareReuse && { reuse: completeReuse.length ? summarize(completeReuse) : null }),
       };
       const { graphs, reportHash, accuracy } = complete[0] ?? {};
       const raw = (samples) =>
-        samples.map(({ timingsMs, peakRssKiB, graphRowBytes, reportBytes, failure }) => ({
-          timingsMs,
-          peakRssKiB,
-          graphRowBytes,
-          reportBytes,
-          failure,
-        }));
+        samples.map(
+          ({ timingsMs, peakRssKiB, graphRowBytes, snapshotRowBytes, reportBytes, failure }) => ({
+            timingsMs,
+            peakRssKiB,
+            graphRowBytes,
+            snapshotRowBytes,
+            reportBytes,
+            failure,
+          }),
+        );
       fixtures.push({
         ...result,
         graphs,
         reportHash,
         accuracy,
-        completedSamples: { cold: completeCold.length, warm: completeWarm.length },
-        samples: { cold: raw(cold), warm: raw(warm) },
+        completedSamples: {
+          cold: completeCold.length,
+          warm: completeWarm.length,
+          ...(compareReuse && { reuse: completeReuse.length }),
+        },
+        samples: {
+          cold: raw(cold),
+          warm: raw(warm),
+          ...(compareReuse && { reuse: raw(reuse), priming: raw(priming) }),
+        },
       });
       process.stderr.write(
-        `Measured ${name} (${completeCold.length}/${cold.length} cold complete, ${completeWarm.length}/${warm.length} warm complete).\n`,
+        `Measured ${name} (${completeCold.length}/${cold.length} cold, ${completeWarm.length}/${warm.length} warm, ${completeReuse.length}/${reuse.length} reuse complete).\n`,
       );
     }
     return {
@@ -342,6 +383,11 @@ async function main() {
 
 const results =
   process.argv[2] === "--series"
-    ? await runSeries(JSON.parse(process.argv[3]), Number(process.argv[4]), Number(process.argv[5]))
+    ? await runSeries(
+        JSON.parse(process.argv[3]),
+        Number(process.argv[4]),
+        Number(process.argv[5]),
+        process.argv[6] === "reuse",
+      )
     : await main();
 process.stdout.write(JSON.stringify(results, null, 2) + "\n");

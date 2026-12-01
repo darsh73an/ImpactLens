@@ -7,6 +7,7 @@ import { createDatabase } from "@impactlens/shared/database";
 import { startAnalysisWorker } from "./analysis-worker.js";
 import { parseRedisUrl, parseWorkerDatabaseUrl } from "./environment.js";
 import { verifyQueueConnection } from "./queue.js";
+import { createRevisionSnapshotStore } from "./revision-snapshot-store.js";
 
 async function start() {
   const envFile = new URL("../../../.env", import.meta.url);
@@ -19,7 +20,11 @@ async function start() {
   if (redisUrl && databaseUrl) {
     const database = createDatabase(databaseUrl);
     try {
-      const worker = startAnalysisWorker({ redisUrl, store: createAnalysisStore(database) });
+      const worker = startAnalysisWorker({
+        redisUrl,
+        store: createAnalysisStore(database),
+        snapshots: createRevisionSnapshotStore(database),
+      });
       let timer: ReturnType<typeof setTimeout> | undefined;
       function shutdown() {
         timer ??= setTimeout(() => {

@@ -77,18 +77,34 @@ model AnalysisJob {
 }
 
 model DependencyGraphRevision {
-  id                        String           @id @db.Char(64)
-  repositoryId              String           @map("repository_id")
-  commitSha                 String           @map("commit_sha") @db.Char(40)
-  symbolAnalyzerVersion     String           @map("symbol_analyzer_version") @db.VarChar(128)
-  dependencyAnalyzerVersion String           @map("dependency_analyzer_version") @db.VarChar(128)
-  configHash                String           @map("config_hash") @db.Char(64)
-  contentHash               String           @map("content_hash") @db.Char(64)
+  id                        String             @id @db.Char(64)
+  repositoryId              String             @map("repository_id")
+  commitSha                 String             @map("commit_sha") @db.Char(40)
+  symbolAnalyzerVersion     String             @map("symbol_analyzer_version") @db.VarChar(128)
+  dependencyAnalyzerVersion String             @map("dependency_analyzer_version") @db.VarChar(128)
+  configHash                String             @map("config_hash") @db.Char(64)
+  contentHash               String             @map("content_hash") @db.Char(64)
   nodes                     GraphNode[]
   relationships             DependencyEdge[]
+  snapshots                 RevisionSnapshot[]
 
   @@unique([repositoryId, commitSha, symbolAnalyzerVersion, dependencyAnalyzerVersion, configHash], map: "dependency_graph_revisions_scope_key")
   @@map("dependency_graph_revisions")
+}
+
+model RevisionSnapshot {
+  repositoryId    String                  @map("repository_id")
+  commitSha       String                  @map("commit_sha") @db.Char(40)
+  analyzerVersion String                  @map("analyzer_version")
+  configHash      String                  @map("config_hash") @db.Char(64)
+  graphId         String                  @map("graph_id") @db.Char(64)
+  contentHash     String                  @map("content_hash") @db.Char(64)
+  metadata        String
+  graph           DependencyGraphRevision @relation(fields: [graphId], references: [id], onDelete: Cascade)
+
+  @@id([repositoryId, commitSha, analyzerVersion, configHash])
+  @@index([graphId])
+  @@map("revision_snapshots")
 }
 
 model GraphNode {

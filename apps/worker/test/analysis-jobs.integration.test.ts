@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import {
+  analysisConfigHash,
   analysisIdentity,
   analysisVersion,
   createAnalysisQueue,
@@ -35,6 +36,12 @@ import * as gitWorkspace from "../src/diff-git.js";
 import { DiffError } from "../src/diff-types.js";
 import { buildImpactReport } from "../src/impact-report.js";
 import type { ImpactReport } from "../src/impact-report.js";
+import {
+  createRevisionSnapshotStore,
+  writeRevisionEvidence,
+} from "../src/revision-snapshot-store.js";
+import type { AnalysisTimings } from "../src/analysis-timing.js";
+import { SourceParseError } from "@impactlens/code-analyzer";
 import { emptyReportRevision, legacyRoute, reportFixture } from "./impact-report-fixture.js";
 
 import { evaluateMilestoneReport, milestoneFixture } from "./milestone-impact-fixture.js";
@@ -534,10 +541,26 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     const second = createDatabase(f.databaseUrl);
     cleanup.push(() => second.$disconnect());
     const comparison = { repositoryUrl: f.repositoryUrl, ...pins };
-    const prepare = () => preparePinnedImpact(comparison, typeScriptAnalyzer);
+    const snapshots = createRevisionSnapshotStore(second);
+    const prepare = () =>
+      preparePinnedImpact(comparison, typeScriptAnalyzer, analysisVersion, { snapshots });
+    const baseKey = {
+      repositoryId: f.repositoryUrl,
+      commitSha: pins.baseSha,
+      analyzerVersion: analysisVersion,
+      configHash: analysisConfigHash,
+    };
     const entered = deferred();
     const retry = deferred();
-    let staged: { graphs: number; visibleGraphs: number; visibleRun: unknown } | undefined;
+    let staged:
+      | {
+          graphs: number;
+          snapshots: number;
+          visibleGraphs: number;
+          visibleSnapshot: string;
+          visibleRun: unknown;
+        }
+      | undefined;
     const complete = vi
       .fn<typeof f.store.complete>()
       .mockImplementationOnce((id, token, report, writeEvidence) =>
@@ -548,9 +571,13 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
             graphs: await tx.dependencyGraphRevision.count({
               where: { repositoryId: f.repositoryUrl },
             }),
+            snapshots: await tx.revisionSnapshot.count({
+              where: { repositoryId: f.repositoryUrl },
+            }),
             visibleGraphs: await second.dependencyGraphRevision.count({
               where: { repositoryId: f.repositoryUrl },
             }),
+            visibleSnapshot: (await snapshots.load(baseKey)).status,
             visibleRun: await f.atStatus("processing"),
           };
           throw new Error("simulated failure after staging both graphs");
@@ -574,9 +601,12 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
         await second.dependencyGraphRevision.count({ where: { repositoryId: f.repositoryUrl } }),
       ).toBe(0);
       expect(await f.atStatus("processing")).toMatchObject({ attempts: 2, result: null });
+      expect(await snapshots.load(baseKey)).toEqual({ status: "miss" });
       expect(staged).toMatchObject({
         graphs: 2,
+        snapshots: 2,
         visibleGraphs: 0,
+        visibleSnapshot: "miss",
         visibleRun: { attempts: 1, result: null },
       });
       const first = complete.mock.calls[0];
@@ -594,6 +624,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     expect(completed.attempts).toBe(2);
     expect(completed.result).toEqual(prepared.report);
     expect(prepared.report.complete).toBe(true);
+    expect((await snapshots.load(baseKey)).status).toBe("hit");
     const perfect = (tp: number) => ({
       tp,
       fp: 0,
@@ -617,6 +648,247 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     expect(await f.atStatus("completed")).toEqual(completed);
     expect(workspaceCalls).toHaveBeenCalledTimes(2);
   }, 25_000);
+
+  it("reuses a base across distinct runs and preserves the full report through fallback and repair", async () => {
+    const { workspaceCalls, ...pins } = await prepareGitFixture(cleanup, {
+      ...regressionFixture,
+      base: [
+        ...regressionFixture.base,
+        {
+          path: legacyRoute,
+          text: 'import { oldValue } from "../../../src/retired";\nexport function DELETE() { return oldValue(); }\n',
+        },
+      ],
+    });
+    const f = await setup(cleanup, 80, pins);
+    const comparison = { repositoryUrl: f.repositoryUrl, ...pins };
+    const snapshots = createRevisionSnapshotStore(f.database);
+    const baseKey = {
+      repositoryId: f.repositoryUrl,
+      commitSha: pins.baseSha,
+      analyzerVersion: analysisVersion,
+      configHash: analysisConfigHash,
+    };
+    const headKey = { ...baseKey, commitSha: pins.headSha };
+    const timings: AnalysisTimings = {};
+    const worker = f.startWorker((pinned, version) =>
+      preparePinnedImpact(pinned, typeScriptAnalyzer, version, {
+        snapshots,
+        timings: pinned.baseSha === pinned.headSha ? undefined : timings,
+      }),
+    );
+
+    const seed = await f.store.submit({ ...comparison, headSha: pins.baseSha });
+    await f.queue.enqueue(seed.id);
+    expect((await f.atStatus("completed", seed.id)).attempts).toBe(1);
+    expect((await snapshots.load(baseKey)).status).toBe("hit");
+    expect(await snapshots.load(headKey)).toEqual({ status: "miss" });
+
+    expect((await f.post()).status).toBe(202);
+    const completed = await f.atStatus("completed");
+    await worker.close();
+    expect(timings).toMatchObject({ snapshotHits: 1, snapshotMisses: 1, compilerRequests: 1 });
+    const full = await preparePinnedImpact(comparison, typeScriptAnalyzer);
+    expect(completed.result).toEqual(full.report);
+    expect(full.report.revisions.base.affectedEndpoints).toEqual(
+      expect.arrayContaining([expect.objectContaining({ status: "removed" })]),
+    );
+    expect(full.report.revisions.head.affectedEndpoints).toEqual(
+      expect.arrayContaining([expect.objectContaining({ status: "observed" })]),
+    );
+    expect(full.report.testRecommendations?.recommendations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "tests/old.test.ts", headStatus: "absent" }),
+      ]),
+    );
+    expect(full.report.riskAssessment.severity).toBe("High");
+
+    for (const foreign of [
+      { ...baseKey, repositoryId: "https://github.com/impactlens-fixture/other" },
+      { ...baseKey, commitSha: laterSha },
+      { ...baseKey, analyzerVersion: previousImpactAnalysisVersion },
+      { ...baseKey, configHash: "a".repeat(64) },
+    ]) {
+      expect(await snapshots.load(foreign)).toEqual({ status: "miss" });
+    }
+    const allHits: AnalysisTimings = {};
+    const replay = await preparePinnedImpact(comparison, typeScriptAnalyzer, analysisVersion, {
+      snapshots,
+      timings: allHits,
+    });
+    expect(JSON.stringify(replay.report)).toBe(JSON.stringify(full.report));
+    expect(replay.graphs).toEqual(full.graphs);
+    expect(allHits.snapshotHits).toBe(2);
+    expect(allHits.compilerRequests).toBeUndefined();
+    expect(workspaceCalls).toHaveBeenCalledTimes(4);
+
+    const unavailableTimings: AnalysisTimings = {};
+    const unavailable = await preparePinnedImpact(comparison, typeScriptAnalyzer, analysisVersion, {
+      snapshots: { load: () => Promise.reject(new Error("snapshot read failed")) },
+      timings: unavailableTimings,
+    });
+    expect(JSON.stringify(unavailable.report)).toBe(JSON.stringify(full.report));
+    expect(unavailable.publications.size).toBe(0);
+    expect(unavailableTimings).toMatchObject({ snapshotUnavailable: 2, compilerRequests: 2 });
+
+    const headGraph = full.graphs.find(({ scope }) => scope.commitSha === pins.headSha);
+    if (!headGraph) throw new Error("Missing full head graph");
+    await f.database.revisionSnapshot.updateMany({
+      where: baseKey,
+      data: { metadata: "{}" },
+    });
+    expect((await snapshots.load(baseKey)).status).toBe("invalid");
+    await f.database.revisionSnapshot.updateMany({
+      where: baseKey,
+      data: { graphId: headGraph.id },
+    });
+    expect((await snapshots.load(baseKey)).status).toBe("invalid");
+    await f.database.dependencyEdge.deleteMany({ where: { graphId: headGraph.id } });
+    expect((await snapshots.load(headKey)).status).toBe("invalid");
+    const repairedTimings: AnalysisTimings = {};
+    const repaired = await preparePinnedImpact(comparison, typeScriptAnalyzer, analysisVersion, {
+      snapshots,
+      timings: repairedTimings,
+    });
+    expect(repairedTimings).toMatchObject({ snapshotInvalid: 2, compilerRequests: 2 });
+    expect(JSON.stringify(repaired.report)).toBe(JSON.stringify(full.report));
+    await f.database.$transaction(async (tx) => {
+      for (const graph of repaired.graphs) {
+        await writeRevisionEvidence(tx, graph, repaired.publications.get(graph.id));
+      }
+    });
+    expect((await snapshots.load(baseKey)).status).toBe("hit");
+    expect(await snapshots.load(headKey)).toMatchObject({
+      status: "hit",
+      revision: { graph: headGraph },
+    });
+  }, 45_000);
+
+  it("deduplicates overlapping snapshot publications and keeps partial graphs ineligible", async () => {
+    const { baseSha: pinnedBase, headSha: pinnedHead } = await prepareGitFixture(cleanup, {
+      base: reportFixture.base,
+      head: [...reportFixture.head, { path: "broken.ts", text: "export const = ;\n" }],
+    });
+    const pins = { baseSha: pinnedBase, headSha: pinnedHead };
+    const f = await setup(cleanup, 80, pins);
+    const second = createDatabase(f.databaseUrl);
+    cleanup.push(() => second.$disconnect());
+    const comparison = { ...pins, repositoryUrl: f.repositoryUrl };
+    const snapshots = createRevisionSnapshotStore(f.database);
+    const baseKey = {
+      repositoryId: f.repositoryUrl,
+      commitSha: pins.baseSha,
+      analyzerVersion: analysisVersion,
+      configHash: analysisConfigHash,
+    };
+    const partialKey = { ...baseKey, commitSha: pins.headSha };
+    const prepared = await preparePinnedImpact(comparison, typeScriptAnalyzer, analysisVersion, {
+      snapshots,
+    });
+    const reverse = { ...comparison, baseSha: pins.headSha, headSha: pins.baseSha };
+    const overlapping = await preparePinnedImpact(reverse, typeScriptAnalyzer, analysisVersion, {
+      snapshots,
+    });
+    expect(prepared.graphs).toHaveLength(2);
+    expect(prepared.publications.size).toBe(1);
+    expect(overlapping.publications.size).toBe(1);
+    expect(prepared.report.complete).toBe(false);
+    expect(prepared.report.revisions.head.skipped).toContainEqual({
+      path: "broken.ts",
+      reason: "syntax-error",
+    });
+
+    async function publish(store: typeof f.store, pins: PinnedComparison, output: typeof prepared) {
+      const run = await store.submit(pins);
+      const delivery = await store.readDelivery(run.id);
+      if (!delivery) throw new Error("Missing fixture delivery");
+      const token = await store.claim(delivery);
+      if (!token) throw new Error("Missing fixture claim");
+      return store.complete(
+        run.id,
+        token,
+        { reportJson: JSON.stringify(output.report) },
+        async (tx) => {
+          for (const graph of output.graphs) {
+            await writeRevisionEvidence(tx, graph, output.publications.get(graph.id));
+          }
+        },
+      );
+    }
+    expect(
+      await Promise.all([
+        publish(f.store, comparison, prepared),
+        publish(createAnalysisStore(second), reverse, overlapping),
+      ]),
+    ).toEqual([true, true]);
+    expect(
+      await f.database.revisionSnapshot.count({ where: { repositoryId: f.repositoryUrl } }),
+    ).toBe(1);
+    expect((await snapshots.load(baseKey)).status).toBe("hit");
+    expect(await snapshots.load(partialKey)).toEqual({ status: "miss" });
+
+    const limit = await preparePinnedImpact(
+      comparison,
+      {
+        ...typeScriptAnalyzer,
+        identifyRoutes: () => Promise.reject(new SourceParseError("PARSER_LIMIT")),
+      },
+      analysisVersion,
+      { snapshots },
+    );
+    expect(limit.report.revisions.head.unavailable).toBe("PARSER_LIMIT");
+    expect(limit.graphs).toHaveLength(1);
+    expect(limit.publications.size).toBe(0);
+  }, 20_000);
+
+  it("indexes unchanged importers against the new revision's compiler configuration", async () => {
+    const sources = [
+      { path: "a.ts", text: "export function value() { return 'a'; }\n" },
+      { path: "b.ts", text: "export function value() { return 'b'; }\n" },
+      {
+        path: "consumer.ts",
+        text: 'import { value } from "selected";\nexport const fromAlias = value();\n',
+      },
+    ];
+    const config = (target: string) => ({
+      path: "tsconfig.json",
+      text: JSON.stringify({ compilerOptions: { paths: { selected: [target] } } }) + "\n",
+    });
+    const { baseSha: pinnedBase, headSha: pinnedHead } = await prepareGitFixture(cleanup, {
+      base: [...sources, config("./a.ts")],
+      head: [...sources, config("./b.ts")],
+    });
+    const pins = { baseSha: pinnedBase, headSha: pinnedHead };
+    const f = await setup(cleanup, 80, pins);
+    const comparison = { repositoryUrl: f.repositoryUrl, ...pins };
+    const snapshots = createRevisionSnapshotStore(f.database);
+    const seed = await preparePinnedImpact(
+      { ...comparison, headSha: pins.baseSha },
+      typeScriptAnalyzer,
+      analysisVersion,
+      { snapshots },
+    );
+    await f.database.$transaction(async (tx) => {
+      for (const graph of seed.graphs) {
+        await writeRevisionEvidence(tx, graph, seed.publications.get(graph.id));
+      }
+    });
+    const timings: AnalysisTimings = {};
+    const output = await preparePinnedImpact(comparison, typeScriptAnalyzer, analysisVersion, {
+      snapshots,
+      timings,
+    });
+    expect(timings).toMatchObject({ snapshotHits: 1, snapshotMisses: 1, compilerRequests: 1 });
+    for (const graph of output.graphs) {
+      const calls = graph.edges.filter(
+        ({ kind, sourceId }) =>
+          kind === "CALLS" && graph.nodes.get(sourceId)?.path === "consumer.ts",
+      );
+      expect(calls.map(({ targetId }) => graph.nodes.get(targetId)?.path)).toEqual([
+        graph.scope.commitSha === pins.baseSha ? "a.ts" : "b.ts",
+      ]);
+    }
+  }, 20_000);
 
   it("keeps the report hidden when PostgreSQL rejects completion and publishes the retry", async () => {
     const f = await setup(cleanup, 250);

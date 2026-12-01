@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 26 of 30 — DONE
+- **Current day:** Day 27 of 30 — DONE
 - **Current milestone:** M6 — Benchmarks, final validation and demo IN PROGRESS
-- **Current feature:** Completed the measured full-index baseline and identified the Day 20 Express parser limit.
-- **Next action:** Day 27 remains NOT STARTED.
+- **Current feature:** Verified exact-revision snapshot reuse, full-index parity and measured worker optimization.
+- **Next action:** Day 28 remains NOT STARTED.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -68,9 +68,9 @@ Update the status and evidence column immediately after completing each feature.
 | F36 | Public repository submission and comparison dashboard | DONE | The browser validated and submitted a public comparison, showed both full commit SHAs and the queue state, rendered persisted completion, and reopened the saved run from history. |
 | F37 | Interactive dependency graph with React Flow | DONE | Chromium verified pinned graph views, keyboard and touch selection, filtering, zoom, panning, and isolated shortest paths. Projection tests enforce node and edge limits. |
 | F38 | Risk breakdown and test recommendation UI | DONE | Chromium verified factor scores, normalized weights, evidence coverage and a confirmed severity floor, plus ranked tests with pinned evidence and links to findings. |
-| F39 | Base-revision snapshot creation and lookup | DEFERRED | Optional after full-index benchmarks. |
-| F40 | Incremental graph update and invalidation | DEFERRED | Optional after full-index benchmarks. |
-| F41 | Safe full-index fallback for snapshot reuse | DEFERRED | Required if snapshot reuse is enabled. |
+| F39 | Base-revision snapshot creation and lookup | DONE | Canonical repository URL, commit SHA, analyzer version and config hash scope checksummed route, coverage and graph evidence. Reproducible retained-base runs skipped one compiler request each. |
+| F40 | Incremental graph update and invalidation | DEFERRED | Exact-revision invalidation is covered in F39 and F41. Cross-revision graph updates remain deferred. The worker fully indexes uncached revisions and re-resolves their importers. |
+| F41 | Safe full-index fallback for snapshot reuse | DONE | PostgreSQL and Git fixtures verified misses, invalidation, corrupt metadata and graph repair, failed reads, rollback, retry and full-index report parity. |
 | F42 | Graph storage and analysis benchmarks | DONE | Recorded 111 complete cold and warm full-index runs with stage timings, RSS, labelled impact accuracy, relational writes and graph reloads. Replayed the Express dependency-record limit. |
 | F43 | Security, integration and end-to-end test coverage | NOT STARTED | |
 | F44 | Optional evidence-grounded AI explanations | DEFERRED | Outside the 30-day critical path. |
@@ -96,8 +96,8 @@ Update the status and evidence column immediately after completing each feature.
 | M2 | JS/TS parser and symbol index | DONE | Days 11–15 verified Program creation, diagnostics, symbol identities, supported static relationships and explicit uncertainty. The checkpoint repeated the compiled labelled fixture and cold-start baseline, fixed resolution defects, and passed all local checks. |
 | M3 | Dependency graph and local impact report | DONE | Labelled fixture and live public submissions passed through the queue to persisted reports. Verified atomic graph and report publication, retries, stale-attempt protection and separate results for different SHA pairs. |
 | M4 | Risk engine and test recommendations | DONE | Days 21–23 verified deterministic factors and scoring, missing-factor normalization, confirmed severity floors, ranked static test recommendations, and evidence-gated test-gap scoring. |
-| M5 | Local dashboard and optional indexing optimization | DONE | Closed the Days 21–25 acceptance checkpoint. A complete local comparison exposes pinned paths, risk factors, ranked tests and source links. Optional snapshot reuse stays deferred pending baseline and parity evidence. |
-| M6 | Benchmarks, final validation and demo | IN PROGRESS | Day 26 established the reproducible full-index baseline across 16, 160 and 480 sources. |
+| M5 | Local dashboard and optional indexing optimization | DONE | Closed the Days 21–25 acceptance checkpoint. A complete local comparison exposes pinned paths, risk factors, ranked tests and source links. Day 27 added optional exact-revision reuse after the measured full-index baseline and parity checks. |
+| M6 | Benchmarks, final validation and demo | IN PROGRESS | Day 26 established the full-index baseline and Day 27 verified exact-revision reuse across 16, 160 and 480 sources. |
 
 ---
 
@@ -133,7 +133,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 24 | Dashboard submission and history | DONE | Validated and submitted a public GitHub comparison in Chromium. Observed the exact pins, queued, processing and completed states, an empty comparison, and persisted history. Passed 426 tests, local quality checks, and production builds. |
 | 25 | Interactive graph and report | DONE | Verified the full local comparison journey, evidence navigation, bounded graph, removed code and endpoint findings, browser states, and accessibility. Passed 433 tests and all local checks. |
 | 26 | Benchmark the baseline | DONE | Measured 111 complete full-index comparisons, matched the labelled impact paths, investigated the Express record cap, and passed all 433 tests and local checks. |
-| 27 | Optional snapshot reuse | NOT STARTED | |
+| 27 | Optional snapshot reuse | DONE | Verified exact-revision reuse, safe full-index fallback and report parity. Measured 192 complete comparisons and passed all 436 tests and local checks. |
 | 28 | Benchmark review | NOT STARTED | |
 | 29 | Local security and end-to-end validation | NOT STARTED | |
 | 30 | Demo, documentation, and resume evidence | NOT STARTED | |
@@ -194,8 +194,8 @@ Update the relevant row at the end of each development day. The detailed objecti
 - [x] Graph displays changed and affected symbols, distinguishes runtime and type-only paths, and discloses its rendering limits.
 - [x] Saved reports expose pinned changes, endpoint findings, risk factors, ranked test evidence, and analysis warnings.
 - [x] Completed a local comparison from submission to detailed report inspection in Chromium.
-- [ ] If snapshot reuse is added, identity includes repository, commit, analyzer version, and config hash.
-- [ ] If snapshot reuse is added, results match full indexing and unsafe cases fall back to it.
+- [x] Snapshot identity includes canonical repository, commit, analyzer version, and config hash.
+- [x] Reused results match full indexing and invalid or unavailable snapshots fall back to it.
 
 ### Final quality
 
@@ -639,6 +639,39 @@ Latency in milliseconds. Cold cells are medians. Warm cells are median / nearest
 - **Files changed.** Added the fixture generator and benchmark runners under `apps/worker/benchmark`, the reproduction notes and raw measurements under `docs`, and opt-in stage timing in the worker. Added bounded dependency-limit details to the compiler error path and extended the overflow test.
 
 - **Scope.** The benchmark records timings outside the report. The normal worker uses HTTPS Git retrieval and the existing resource limits. The Express replay reads untrusted repository content as data. The dashboard, report contracts, database schema, `README.md` and `PLAN.md` were preserved. Day 27 remains **NOT STARTED**.
+
+### Day 27 verification notes
+
+- **Prerequisites and scope.** Read `README.md`, `PLAN.md` and `PROGRESS.md` in full and confirmed Days 1–26 were recorded as DONE. Day 26 measured the compiler, PostgreSQL publication and Git ingestion as the largest timed stages for 480 sources. Day 27 adds reuse for fully indexed, immutable revisions on the existing worker path.
+- **Identity and coverage.** PostgreSQL keys each snapshot by canonical repository URL, full commit SHA, comparison analyzer version and analysis configuration hash. Repository-controlled compiler settings, inherited configuration and package metadata are pinned by the exact commit. The configured analysis hash scopes the trusted worker settings. Keep the analyzer version and config identity current when indexing semantics or trusted settings change. The snapshot stores the route catalogue, test file inventory and coverage metadata, with a checksum binding the key and normalized graph hash. The worker restores graphs through the bounded relational reader and checks route provenance against that graph. Missing, invalid and unavailable snapshots fall back to the full index for that revision. An uncached head is fully indexed, including unchanged importers. The worker still verifies both Git trees and the exact diff, then computes impact, scoring and recommendations for each comparison.
+- **Publication and resource use.** Migration `20261201020000_revision_snapshots` adds an atomic, unique snapshot row tied to the graph. The attempt-token-guarded transaction publishes the report, graph and snapshot together. Concurrent writers for the same revision converge on one row. A corrupt saved graph detected by the reader is re-indexed and checked again under a row lock before repair. A revision with omitted or skipped sources, incomplete compiler diagnostics or an unavailable graph stays outside the cache. PostgreSQL graph writes pass a single bound JSON parameter per batch of up to 250 rows. The worker maps only that batch and releases the compiler result after preparing the graph, route catalogue and coverage metadata. Repository source, compiler state and comparison-specific traversal results stay outside the snapshot.
+- **Benchmark reproduction.** Use the isolated services and local scratch setup in the Day 26 methodology, apply all four migrations, build, and run `node apps/worker/benchmark/baseline.mjs --revision-reuse`. The current full-index and retained-base series use the same fixture pins, loopback BullMQ and PostgreSQL, two priming jobs and 32 recorded jobs per size. The retained-base series clears the run and head graph after every iteration to model comparisons sharing the same base. Peak RSS is the worker process high-water mark and includes previous jobs and graph readbacks. [Day 26 methodology](docs/baseline-benchmark.md)
+
+- **Measured parity and reuse.** All 192 recorded comparisons completed in one attempt. Each retained-base series had 32 base hits out of 32 comparisons and 32 head misses, with one compiler request per comparison. The first priming job at each size had two misses and two compiler requests. Full-index and reuse runs matched the Day 26 SHA pins, complete report SHA-256, restored graph hashes, and independently labelled symbol, file and endpoint accuracy at all three sizes. The host used the same Intel Core i5-12450H, 12 logical CPUs, ext4 scratch, kernel 7.0.0-44-generic, Node.js 22.22.1, TypeScript 6.0.3, Git 2.53.0, PostgreSQL 16.16 and Redis 7.4.12. The Day 27 tree was based on `27daf79926b5bef2d605b8cb7e621ca3a7e541f4`. [Raw samples and statistics](docs/evidence/day27/reuse.json)
+
+Warm submit-to-commit latency in milliseconds, shown as median / nearest-rank p95. RSS is peak MiB in Day 26 / Day 27 full index / Day 27 base reuse order.
+
+| Sources per revision | Day 26 full index | Day 27 full index | Day 27 base reuse | Peak RSS MiB |
+|---:|---:|---:|---:|---:|
+| 16 | 1190.95 / 1249.91 | 1116.39 / 1295.16 | 680.37 / 760.25 | 282.97 / 264.95 / 268.50 |
+| 160 | 1671.64 / 1792.72 | 1520.68 / 1656.06 | 949.15 / 1002.87 | 345.40 / 319.70 / 385.78 |
+| 480 | 2735.79 / 2875.30 | 2309.44 / 2544.99 | 1513.85 / 1627.05 | 531.55 / 388.65 / 378.96 |
+
+| 480-source warm stage, median ms | Day 26 full index | Day 27 full index | Day 27 base reuse |
+|---|---:|---:|---:|
+| Git ingestion | 623.59 | 666.46 | 620.74 |
+| Compiler | 1294.99 | 1269.19 | 652.10 |
+| Graph construction | 52.68 | 52.26 | 27.17 |
+| PostgreSQL publication | 748.43 | 266.68 | 151.85 |
+| Snapshot lookup, graph restore and validation | — | — | 43.66 |
+| Post-publication graph reload, outside analysis latency | 67.25 | 74.29 | 78.34 |
+
+- **Measurement limits.** Both snapshot metadata rows together added 2,630, 9,117 and 23,518 bytes of PostgreSQL row size at 16, 160 and 480 sources. The normalized graph rows were shared. The benchmark includes exact Git ingestion and a fresh head index. It excludes GitHub revision resolution, network fetch and browser rendering. The 160-source retained-base RSS was higher than the Day 26 high-water mark. Warm RSS includes prior jobs and readback in each process. These series measure synthetic fixtures and a local queue.
+- **Express dependency limit.** Replayed the Day 26 Express pair through bounded HTTPS Git and both analyzer versions using `node apps/worker/benchmark/express.mjs`. The base attempted record 20,001 against the 20,000-record cap and remains incomplete. Its 153 selected inputs included 96 from `test/` and 43 from `examples/`. The head completed with 18,551 records, 15,332 of them from `test/`. Of the head records, 4,114 resolved and 14,437 carried uncertainty, including 6,766 runtime expressions. Both replays accounted for all 101 changed paths. The base's uncapped count and breakdown are unknown. The dependency collector intentionally budgets uncertainty as well as confirmed records. Retained the record and byte limits and the test and uncertainty evidence. [Raw Express replay](docs/evidence/day27/express.json)
+- **Regression verification.** `npm test -- --maxWorkers=1` passed all 436 tests across 33 files in 100.04 seconds with isolated PostgreSQL 16.16 and Redis 7.4.12. The added integration cases verified a shared base across distinct runs, two-hit replay, key isolation, unavailable reads, corrupted metadata and missing graph rows, concurrent publication, partial graph exclusion, compiler limit exclusion, and re-resolution of an unchanged importer when the head's TypeScript alias changes. The extended rollback test observed no visible snapshots after a failed publication and verified retry and stale-attempt behavior. The reused report preserved scores, paths, endpoint removal, deleted symbols and historical test recommendations.
+- **Production and schema checks.** `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run build` and `git diff --check` passed. The production web home prerendered, and the existing analysis bridge and report contracts passed the suite. All four migrations applied to the isolated database. Repeat deploy found no pending migrations, and Prisma validation, schema format and drift checks passed. A final compiled benchmark smoke run matched the recorded report and graph hashes and hit the base snapshot at all three fixture sizes. The isolated containers, network and volumes were removed.
+- **Files and scope.** Updated the worker pipeline and graph store, added the revision snapshot store and Prisma migration, and extended the real-service tests and benchmark runners. Saved the raw Day 27 evidence and updated this tracker. `README.md` and `PLAN.md` match HEAD. Day 28 remains **NOT STARTED**.
+- **Remaining implementation limits.** Simultaneous misses in separate worker processes can each do a full index, and unique transactional publication deduplicates their stored snapshot. Reuse requires an exact immutable pin. Uncached revisions get a full index, and cross-revision incremental graph editing remains deferred. Snapshots follow the normalized graph lifecycle through the foreign key. The worker re-evaluates traversal limits on each comparison.
 
 ## 7. Update rules
 
