@@ -48,7 +48,7 @@ function sha256(text) {
   return createHash("sha256").update(text).digest("hex");
 }
 
-async function runSeries(fixture, count, primingCount, reuse) {
+async function runSeries(fixture, count, primingCount, reuse, diagnostic) {
   const database = createDatabase(databaseUrl);
   const store = createAnalysisStore(database);
   const graphStore = createDependencyGraphStore(database);
@@ -126,6 +126,7 @@ async function runSeries(fixture, count, primingCount, reuse) {
       );
       await job.waitUntilFinished(events, 60_000);
       const peakRssKiB = process.resourceUsage().maxRSS;
+      const memory = diagnostic ? { atCompletion: process.memoryUsage() } : undefined;
       assert(prepared, "Missing fixture analysis");
       const partial = !prepared.report.complete || prepared.graphs.length !== 2;
       const failure = partial
@@ -162,11 +163,14 @@ async function runSeries(fixture, count, primingCount, reuse) {
 
       const loadStarted = performance.now();
       const loadedGraphs = [];
-      for (const graph of prepared.graphs) loadedGraphs.push(await graphStore.load(graph.scope));
-      timings.databaseLoad = performance.now() - loadStarted;
-      for (const [graphIndex, graph] of prepared.graphs.entries()) {
-        assert.equal(loadedGraphs[graphIndex]?.contentHash, graph.contentHash);
+      if (diagnostic !== "no-reload") {
+        for (const graph of prepared.graphs) loadedGraphs.push(await graphStore.load(graph.scope));
+        timings.databaseLoad = performance.now() - loadStarted;
+        loadedGraphs.forEach((graph, index) =>
+          assert.equal(graph?.contentHash, prepared.graphs[index].contentHash),
+        );
       }
+      if (memory) memory.afterReload = process.memoryUsage();
       const graphs = prepared.graphs.map((graph) => ({
         sha: graph.scope.commitSha,
         nodes: graph.nodes.size,
@@ -188,7 +192,7 @@ async function runSeries(fixture, count, primingCount, reuse) {
         (SELECT COALESCE(sum(pg_column_size(s)), 0) FROM revision_snapshots s
           WHERE s.repository_id = ${pins.repositoryUrl}) AS "snapshotBytes"
       `;
-      if (index >= 0 || reuse) {
+      if (index >= 0 || reuse || diagnostic) {
         (index >= 0 ? samples : priming).push({
           timingsMs: timings,
           peakRssKiB,
@@ -199,6 +203,7 @@ async function runSeries(fixture, count, primingCount, reuse) {
           graphs,
           accuracy,
           failure,
+          memory,
         });
       }
       // Retaining only the base models distinct comparisons that share a pinned base.
@@ -210,6 +215,10 @@ async function runSeries(fixture, count, primingCount, reuse) {
           ...(reuse && { commitSha: pins.headSha }),
         },
       });
+      if (memory) {
+        memory.afterCleanup = process.memoryUsage();
+        memory.peakAfterCleanupKiB = process.resourceUsage().maxRSS;
+      }
       inFlightId = undefined;
     }
     return { samples, priming };
@@ -244,7 +253,7 @@ function summarize(samples) {
   );
 }
 
-function child(fixture, samples, warmupCount, reuse = false) {
+function child(fixture, samples, warmupCount, reuse = false, diagnostic = "") {
   return JSON.parse(
     execFileSync(
       process.execPath,
@@ -255,6 +264,7 @@ function child(fixture, samples, warmupCount, reuse = false) {
         String(samples),
         String(warmupCount),
         reuse ? "reuse" : "full",
+        diagnostic,
       ],
       {
         encoding: "utf8",
@@ -292,6 +302,32 @@ async function main() {
   try {
     const quick = process.argv.includes("--smoke");
     const compareReuse = process.argv.includes("--revision-reuse");
+    if (process.argv.includes("--cold-review")) {
+      return {
+        measuredAt: new Date().toISOString(),
+        fixtures: Object.keys(fixtureSizes).map((name) => {
+          const { bundle, ...fixture } = createFixture(name, scratch);
+          const run = (reuse) =>
+            Array.from(
+              { length: coldSamples },
+              () => child({ ...fixture, bundle }, 1, 0, reuse).samples[0],
+            );
+          return { ...fixture, fullIndex: run(false), snapshotStoreEnabled: run(true) };
+        }),
+      };
+    }
+    if (process.argv.includes("--memory-review")) {
+      const { bundle, ...fixture } = createFixture("medium", scratch);
+      const run = (reuse, diagnostic = "reload") =>
+        child({ ...fixture, bundle }, 48, 2, reuse, diagnostic);
+      return {
+        measuredAt: new Date().toISOString(),
+        fixture,
+        reuse: run(true),
+        fullIndex: run(false),
+        reuseWithoutReload: run(true, "no-reload"),
+      };
+    }
     const fixtures = [];
     for (const name of Object.keys(fixtureSizes)) {
       const fixture = createFixture(name, scratch);
@@ -388,6 +424,7 @@ const results =
         Number(process.argv[4]),
         Number(process.argv[5]),
         process.argv[6] === "reuse",
+        process.argv[7],
       )
     : await main();
 process.stdout.write(JSON.stringify(results, null, 2) + "\n");

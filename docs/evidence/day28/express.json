@@ -1,0 +1,172 @@
+{
+  "comparison": {
+    "repositoryUrl": "https://github.com/expressjs/express",
+    "baseSha": "1faf228935aa0a13111f92c28ee795be64ce3f0f",
+    "headSha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4"
+  },
+  "parserLimits": {
+    "maxFiles": 2000,
+    "maxPathBytes": 1024,
+    "maxPathSegments": 64,
+    "maxFileBytes": 524288,
+    "maxJsonBytes": 65536,
+    "maxTreeBytes": 8388608,
+    "maxDiagnostics": 200,
+    "maxSymbols": 20000,
+    "maxSymbolBytes": 16777216,
+    "maxDependencies": 20000,
+    "maxDependencyBytes": 8388608,
+    "maxBindingSteps": 200000,
+    "timeoutMs": 5000
+  },
+  "replays": [
+    {
+      "version": "impact-analysis-v1",
+      "revisions": [
+        {
+          "sha": "1faf228935aa0a13111f92c28ee795be64ce3f0f",
+          "files": 153,
+          "textBytes": 592439,
+          "selectedFilesByRegion": {
+            "examples": 43,
+            "other": 14,
+            "test": 96
+          },
+          "supplementalRoots": 0,
+          "code": "PARSER_LIMIT",
+          "limit": {
+            "resource": "dependency-records",
+            "observed": 20001,
+            "maximum": 20000
+          }
+        },
+        {
+          "sha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+          "files": 143,
+          "textBytes": 540988,
+          "selectedFilesByRegion": {
+            "examples": 43,
+            "other": 9,
+            "test": 91
+          },
+          "supplementalRoots": 0,
+          "indexedSources": 142,
+          "symbols": 2044,
+          "dependencies": 18551,
+          "dependenciesByStatus": {
+            "ambiguous": 121,
+            "dynamic": 6766,
+            "resolved": 4114,
+            "unresolved": 7550
+          },
+          "dependenciesByRegion": {
+            "examples": 1680,
+            "other": 1539,
+            "test": 15332
+          },
+          "uncertainByReason": {
+            "missing-symbol": 3590,
+            "multiple-targets": 121,
+            "runtime-expression": 6766,
+            "unindexed-target": 358,
+            "unsupported-syntax": 3602
+          }
+        }
+      ],
+      "changedFiles": 101,
+      "complete": false,
+      "exactDiffComplete": true,
+      "graphs": [
+        {
+          "sha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+          "nodes": 2186,
+          "edges": 4114,
+          "uncertainties": 14437
+        }
+      ],
+      "timingsMs": {
+        "git": 5755.479345,
+        "compilerRequests": 2,
+        "compiler": 4572.383817000001,
+        "graph": 463.48782200000096,
+        "traversal": 2.0386249999992287,
+        "risk": 1.1308749999989232,
+        "report": 18.426225999999588
+      }
+    },
+    {
+      "version": "impact-analysis-v4",
+      "revisions": [
+        {
+          "sha": "1faf228935aa0a13111f92c28ee795be64ce3f0f",
+          "files": 153,
+          "textBytes": 592439,
+          "selectedFilesByRegion": {
+            "examples": 43,
+            "other": 14,
+            "test": 96
+          },
+          "supplementalRoots": 0,
+          "code": "PARSER_LIMIT",
+          "limit": {
+            "resource": "dependency-records",
+            "observed": 20001,
+            "maximum": 20000
+          }
+        },
+        {
+          "sha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+          "files": 143,
+          "textBytes": 540988,
+          "selectedFilesByRegion": {
+            "examples": 43,
+            "other": 9,
+            "test": 91
+          },
+          "supplementalRoots": 0,
+          "indexedSources": 142,
+          "symbols": 2044,
+          "dependencies": 18551,
+          "dependenciesByStatus": {
+            "ambiguous": 121,
+            "dynamic": 6766,
+            "resolved": 4114,
+            "unresolved": 7550
+          },
+          "dependenciesByRegion": {
+            "examples": 1680,
+            "other": 1539,
+            "test": 15332
+          },
+          "uncertainByReason": {
+            "missing-symbol": 3590,
+            "multiple-targets": 121,
+            "runtime-expression": 6766,
+            "unindexed-target": 358,
+            "unsupported-syntax": 3602
+          }
+        }
+      ],
+      "changedFiles": 101,
+      "complete": false,
+      "exactDiffComplete": true,
+      "graphs": [
+        {
+          "sha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+          "nodes": 2186,
+          "edges": 4114,
+          "uncertainties": 14437
+        }
+      ],
+      "timingsMs": {
+        "git": 6533.794793999998,
+        "compilerRequests": 2,
+        "compiler": 4431.102643999999,
+        "graph": 352.7634900000012,
+        "traversal": 1.7521809999998368,
+        "risk": 0.38139700000101584,
+        "report": 20.78567699999985
+      }
+    }
+  ]
+}

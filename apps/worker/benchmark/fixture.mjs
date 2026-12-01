@@ -14,7 +14,7 @@ function groupPaths(index) {
   };
 }
 
-export function createFixture(name, workspace) {
+export function createFixture(name, workspace, additionalHeads = 0) {
   const directory = join(workspace, name);
   mkdirSync(directory);
   const git = (...args) =>
@@ -71,6 +71,15 @@ export function createFixture(name, workspace) {
     writeFileSync(join(directory, groupPaths(index).source), sourceText(2));
   }
   const headSha = commit("head");
+  const heads = [{ headSha, editedGroups: editedFixtureGroups(groups) }];
+  for (let index = 1; index <= additionalHeads; index++) {
+    git("switch", "--quiet", "-c", `head-${index}`, baseSha);
+    const editedGroups = editedFixtureGroups(groups, index % 10);
+    for (const group of editedGroups) {
+      writeFileSync(join(directory, groupPaths(group).source), sourceText(2 + index));
+    }
+    heads.push({ headSha: commit(`head-${index}`), editedGroups });
+  }
   const bundle = join(workspace, `${name}.bundle`);
   git("bundle", "create", bundle, "--all");
   return {
@@ -80,14 +89,19 @@ export function createFixture(name, workspace) {
     sourceFiles: groups * 4,
     sourceBytes,
     pins: { repositoryUrl: `https://github.com/impactlens-benchmark/${name}`, baseSha, headSha },
+    ...(additionalHeads && { heads }),
   };
 }
 
-export function evaluateFixture(report, groups) {
+function editedFixtureGroups(groups, offset = 0) {
+  return Array.from({ length: Math.ceil((groups - offset) / 10) }, (_, i) => offset + i * 10);
+}
+
+export function evaluateFixture(report, groups, editedGroups = editedFixtureGroups(groups)) {
   // Independent labels follow the fixture's three explicit calls from each edited source.
   // Unedited groups and the base side contribute no dependents.
   const labels = { symbols: [], files: [], endpoints: [] };
-  for (let index = 0; index < groups; index += 10) {
+  for (const index of editedGroups) {
     const { direct, indirect, route } = groupPaths(index);
     labels.symbols.push(
       ["head", direct, "direct", 1, "runtime"],

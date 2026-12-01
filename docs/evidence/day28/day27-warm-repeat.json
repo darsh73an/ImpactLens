@@ -1,0 +1,5066 @@
+{
+  "measuredAt": "2026-12-01T15:33:13.496Z",
+  "environment": {
+    "node": "v22.22.1",
+    "platform": "linux",
+    "architecture": "x64",
+    "kernel": "7.0.0-44-generic",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12450H",
+    "availableCpus": 12,
+    "ramBytes": 7461351424,
+    "postgresVersion": "16.16",
+    "redisVersion": "7.4.12",
+    "gitVersion": "git version 2.53.0",
+    "impactLensHead": "538e0235181273d069b449aa180532f06fb2ccd5"
+  },
+  "analyzerVersion": "impact-analysis-v4",
+  "warmupsPerFixture": 2,
+  "fixtures": [
+    {
+      "name": "small",
+      "groups": 4,
+      "sourceFiles": 16,
+      "sourceBytes": 1208,
+      "pins": {
+        "repositoryUrl": "https://github.com/impactlens-benchmark/small",
+        "baseSha": "d42c017b9246a5cf236bda658b216ea779880e57",
+        "headSha": "87ec2d565931d56e416ead63b0b7ce44f78b0a20"
+      },
+      "cold": null,
+      "warm": {
+        "queueAndClaim": {
+          "median": 5.758246499999586,
+          "p95": 7.711701999998695
+        },
+        "git": {
+          "median": 157.55532900000026,
+          "p95": 179.3485989999972
+        },
+        "compilerRequests": {
+          "median": 2,
+          "p95": 2
+        },
+        "compiler": {
+          "median": 993.896283500002,
+          "p95": 1103.5458910000007
+        },
+        "graph": {
+          "median": 4.011448000002019,
+          "p95": 7.8700440000002345
+        },
+        "traversal": {
+          "median": 0.0498185000005833,
+          "p95": 0.09080700000049546
+        },
+        "risk": {
+          "median": 0.04467849999855389,
+          "p95": 0.2783920000001672
+        },
+        "report": {
+          "median": 0.3083355000007941,
+          "p95": 0.7660860000005414
+        },
+        "publicationPreparation": {
+          "median": 0.14150699999981953,
+          "p95": 0.23272200000064913
+        },
+        "databaseWrite": {
+          "median": 26.642281500002355,
+          "p95": 38.71680899999774
+        },
+        "endToEnd": {
+          "median": 1189.1814674999987,
+          "p95": 1309.6793269999998
+        },
+        "acceptedToPersisted": {
+          "median": 1185.7239385000012,
+          "p95": 1304.817392
+        },
+        "databaseLoad": {
+          "median": 17.70593050000025,
+          "p95": 21.271452000000863
+        }
+      },
+      "reuse": {
+        "queueAndClaim": {
+          "median": 6.091651000000184
+        },
+        "snapshotHits": {
+          "median": 1
+        },
+        "snapshotLoad": {
+          "median": 15.008308999999826
+        },
+        "snapshotMisses": {
+          "median": 1
+        },
+        "git": {
+          "median": 142.570197
+        },
+        "compilerRequests": {
+          "median": 1
+        },
+        "compiler": {
+          "median": 522.1505209999996
+        },
+        "graph": {
+          "median": 2.111345000000256
+        },
+        "traversal": {
+          "median": 0.06084699999883014
+        },
+        "risk": {
+          "median": 0.07465000000047439
+        },
+        "report": {
+          "median": 0.43239900000025955
+        },
+        "publicationPreparation": {
+          "median": 0.17499399999906018
+        },
+        "databaseWrite": {
+          "median": 29.75615199999993
+        },
+        "endToEnd": {
+          "median": 716.8214069999995
+        },
+        "acceptedToPersisted": {
+          "median": 712.7702419999996
+        },
+        "databaseLoad": {
+          "median": 20.44205199999942
+        }
+      },
+      "graphs": [
+        {
+          "sha": "d42c017b9246a5cf236bda658b216ea779880e57",
+          "nodes": 32,
+          "edges": 24,
+          "uncertain": 0,
+          "hash": "80549964ea13c1e5573a1a75c82141cf9dea690ea3424baa9c2abf3d8e122b14"
+        },
+        {
+          "sha": "87ec2d565931d56e416ead63b0b7ce44f78b0a20",
+          "nodes": 32,
+          "edges": 24,
+          "uncertain": 0,
+          "hash": "34addbab567a22d15885ead317183eca8b2a62ba2c18c45c47d7e9b77d9e55d5"
+        }
+      ],
+      "reportHash": "f2c5fcf31130a800fff3b7d9bf685683d711df1729949810dbbd0d1da4ea7246",
+      "accuracy": {
+        "symbols": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        },
+        "files": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        },
+        "endpoints": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        }
+      },
+      "completedSamples": {
+        "cold": 0,
+        "warm": 32,
+        "reuse": 29
+      },
+      "samples": {
+        "cold": [],
+        "warm": [
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.0937699999999495,
+              "git": 164.0108610000002,
+              "compilerRequests": 2,
+              "compiler": 966.8393270000001,
+              "graph": 3.479999000000589,
+              "traversal": 0.07777100000021164,
+              "risk": 0.20766500000081578,
+              "report": 0.6705909999982396,
+              "publicationPreparation": 0.1354700000001685,
+              "databaseWrite": 24.48978999999963,
+              "endToEnd": 1171.5086549999996,
+              "acceptedToPersisted": 1167.3527589999999,
+              "databaseLoad": 21.197016000000076
+            },
+            "peakRssKiB": 256656,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.252456999999595,
+              "git": 165.87733099999969,
+              "compilerRequests": 2,
+              "compiler": 1043.2140389999995,
+              "graph": 7.8700440000002345,
+              "traversal": 0.0706690000006347,
+              "risk": 0.1161919999995007,
+              "report": 0.4608889999999519,
+              "publicationPreparation": 0.1430869999994684,
+              "databaseWrite": 23.01593700000012,
+              "endToEnd": 1250.0031840000001,
+              "acceptedToPersisted": 1246.4302909999997,
+              "databaseLoad": 18.758480000000418
+            },
+            "peakRssKiB": 258704,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.37149700000009,
+              "git": 158.71771100000024,
+              "compilerRequests": 2,
+              "compiler": 1075.9018270000006,
+              "graph": 4.029875999999604,
+              "traversal": 0.0854829999998401,
+              "risk": 0.2783920000001672,
+              "report": 0.7660860000005414,
+              "publicationPreparation": 0.12321500000052765,
+              "databaseWrite": 25.406795999999304,
+              "endToEnd": 1277.6966139999995,
+              "acceptedToPersisted": 1273.1659650000001,
+              "databaseLoad": 13.572993999999198
+            },
+            "peakRssKiB": 264004,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.83078100000057,
+              "git": 157.87248699999964,
+              "compilerRequests": 2,
+              "compiler": 1103.5458910000007,
+              "graph": 6.0634280000003855,
+              "traversal": 0.07890000000224973,
+              "risk": 0.3055399999993824,
+              "report": 0.7906809999985853,
+              "publicationPreparation": 0.21944900000016787,
+              "databaseWrite": 27.84003699999994,
+              "endToEnd": 1309.6793269999998,
+              "acceptedToPersisted": 1304.817392,
+              "databaseLoad": 22.173029999999926
+            },
+            "peakRssKiB": 265640,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.257890000000771,
+              "git": 187.60540199999923,
+              "compilerRequests": 2,
+              "compiler": 1106.9285830000008,
+              "graph": 8.466635000000679,
+              "traversal": 0.05200900000090769,
+              "risk": 0.07470399999874644,
+              "report": 0.5478640000001178,
+              "publicationPreparation": 0.152791000000434,
+              "databaseWrite": 27.80069899999944,
+              "endToEnd": 1342.7439959999992,
+              "acceptedToPersisted": 1338.197843,
+              "databaseLoad": 21.251984000000448
+            },
+            "peakRssKiB": 265640,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.979581999999937,
+              "git": 155.43717800000013,
+              "compilerRequests": 2,
+              "compiler": 1081.345569000001,
+              "graph": 4.001992000001337,
+              "traversal": 0.0502360000009503,
+              "risk": 0.04653899999902933,
+              "report": 0.3732849999996688,
+              "publicationPreparation": 0.1483220000009169,
+              "databaseWrite": 33.47800599999937,
+              "endToEnd": 1285.5161790000002,
+              "acceptedToPersisted": 1282.0811410000006,
+              "databaseLoad": 20.32204300000012
+            },
+            "peakRssKiB": 265640,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.711701999998695,
+              "git": 151.4547539999985,
+              "compilerRequests": 2,
+              "compiler": 1075.6445160000003,
+              "graph": 2.9333389999974315,
+              "traversal": 0.047510000000329455,
+              "risk": 0.05255299999953422,
+              "report": 0.5978180000001885,
+              "publicationPreparation": 0.15616399999998976,
+              "databaseWrite": 26.350768000000244,
+              "endToEnd": 1269.376345999999,
+              "acceptedToPersisted": 1265.2668209999993,
+              "databaseLoad": 21.12915499999872
+            },
+            "peakRssKiB": 265824,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.627973000000566,
+              "git": 159.47652200000084,
+              "compilerRequests": 2,
+              "compiler": 1028.314726999999,
+              "graph": 2.7061890000004496,
+              "traversal": 0.04362299999957031,
+              "risk": 0.0430820000001404,
+              "report": 0.29874000000017986,
+              "publicationPreparation": 0.15495700000064971,
+              "databaseWrite": 18.013786999999866,
+              "endToEnd": 1217.2860099999998,
+              "acceptedToPersisted": 1213.899719000001,
+              "databaseLoad": 16.934574000000794
+            },
+            "peakRssKiB": 265824,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.310386000001017,
+              "git": 141.34893700000066,
+              "compilerRequests": 2,
+              "compiler": 973.0921269999999,
+              "graph": 3.556916999998066,
+              "traversal": 0.04558499999984633,
+              "risk": 0.03778000000056636,
+              "report": 0.24277400000028138,
+              "publicationPreparation": 0.13775299999906565,
+              "databaseWrite": 21.01636099999996,
+              "endToEnd": 1149.4778499999993,
+              "acceptedToPersisted": 1145.9733799999995,
+              "databaseLoad": 14.810668000000078
+            },
+            "peakRssKiB": 266144,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.54913999999917,
+              "git": 155.36052299999938,
+              "compilerRequests": 2,
+              "compiler": 954.4804459999996,
+              "graph": 4.020904000002702,
+              "traversal": 0.03934800000206451,
+              "risk": 0.03387499999917054,
+              "report": 0.2077049999988958,
+              "publicationPreparation": 0.11906900000030873,
+              "databaseWrite": 24.701124999999593,
+              "endToEnd": 1147.178833,
+              "acceptedToPersisted": 1143.7028109999992,
+              "databaseLoad": 13.986772000000201
+            },
+            "peakRssKiB": 266980,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.314931000000797,
+              "git": 144.2699390000016,
+              "compilerRequests": 2,
+              "compiler": 979.1177320000006,
+              "graph": 5.935687000001053,
+              "traversal": 0.06570099999953527,
+              "risk": 0.06697699999858742,
+              "report": 0.4596570000030624,
+              "publicationPreparation": 0.23272200000064913,
+              "databaseWrite": 38.978681000000506,
+              "endToEnd": 1177.3952470000022,
+              "acceptedToPersisted": 1174.6657920000016,
+              "databaseLoad": 21.271452000000863
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.7451639999999315,
+              "git": 135.41741100000218,
+              "compilerRequests": 2,
+              "compiler": 1002.9730640000016,
+              "graph": 6.460339000001113,
+              "traversal": 0.06789999999818974,
+              "risk": 0.05325000000084401,
+              "report": 0.36020100000314415,
+              "publicationPreparation": 0.18142299999817624,
+              "databaseWrite": 30.916760000000068,
+              "endToEnd": 1186.5497739999992,
+              "acceptedToPersisted": 1182.43606,
+              "databaseLoad": 19.450456000002305
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.460527000002912,
+              "git": 144.3354220000001,
+              "compilerRequests": 2,
+              "compiler": 1003.0059769999971,
+              "graph": 3.6272989999997662,
+              "traversal": 0.04241300000285264,
+              "risk": 0.030396999998629326,
+              "report": 0.19513199999710196,
+              "publicationPreparation": 0.13820399999895017,
+              "databaseWrite": 18.768786000000546,
+              "endToEnd": 1180.8038699999997,
+              "acceptedToPersisted": 1176.7696290000022,
+              "databaseLoad": 19.134425000000192
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.771328999999241,
+              "git": 157.16118199999983,
+              "compilerRequests": 2,
+              "compiler": 1082.5958090000022,
+              "graph": 5.923415999997815,
+              "traversal": 0.04243499999938649,
+              "risk": 0.03307000000131666,
+              "report": 0.214443000000756,
+              "publicationPreparation": 0.1353389999967476,
+              "databaseWrite": 26.539974000002985,
+              "endToEnd": 1282.2923200000005,
+              "acceptedToPersisted": 1278.675610000002,
+              "databaseLoad": 17.181345000000874
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.960713000000396,
+              "git": 154.3658839999989,
+              "compilerRequests": 2,
+              "compiler": 995.9594100000031,
+              "graph": 3.1091730000007374,
+              "traversal": 0.09111500000290107,
+              "risk": 0.04627499999696738,
+              "report": 0.3179310000014084,
+              "publicationPreparation": 0.14618999999947846,
+              "databaseWrite": 24.266065000003437,
+              "endToEnd": 1188.2736390000027,
+              "acceptedToPersisted": 1184.4517350000024,
+              "databaseLoad": 17.861695999999938
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.702898000003188,
+              "git": 152.67414500000086,
+              "compilerRequests": 2,
+              "compiler": 1000.7255180000029,
+              "graph": 2.8556169999974372,
+              "traversal": 0.041059999999561114,
+              "risk": 0.03383599999870057,
+              "report": 0.21081900000353926,
+              "publicationPreparation": 0.13108800000190968,
+              "databaseWrite": 30.648835999996663,
+              "endToEnd": 1197.085615,
+              "acceptedToPersisted": 1193.217396,
+              "databaseLoad": 18.282968999999866
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.476699999999255,
+              "git": 149.2114099999999,
+              "compilerRequests": 2,
+              "compiler": 1103.093660999999,
+              "graph": 6.918130999998539,
+              "traversal": 0.09080700000049546,
+              "risk": 0.08833400000003166,
+              "report": 0.7155989999992016,
+              "publicationPreparation": 0.15323800000260235,
+              "databaseWrite": 36.723404999997,
+              "endToEnd": 1307.6610519999995,
+              "acceptedToPersisted": 1303.7881359999992,
+              "databaseLoad": 20.468557000000146
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 3.829547999997885,
+              "git": 141.83663800000068,
+              "compilerRequests": 2,
+              "compiler": 974.4582129999981,
+              "graph": 5.641438000002381,
+              "traversal": 0.0494010000002163,
+              "risk": 0.04167299999971874,
+              "report": 0.25845900000058464,
+              "publicationPreparation": 0.13295400000060908,
+              "databaseWrite": 21.729285999997956,
+              "endToEnd": 1150.5116159999998,
+              "acceptedToPersisted": 1148.2101059999986,
+              "databaseLoad": 16.180202999999892
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.522920999999769,
+              "git": 157.23817100000088,
+              "compilerRequests": 2,
+              "compiler": 980.3207760000005,
+              "graph": 4.053540000000794,
+              "traversal": 0.07436900000175228,
+              "risk": 0.053009000002930406,
+              "report": 0.3665199999923061,
+              "publicationPreparation": 0.17280899999968824,
+              "databaseWrite": 26.080735999999888,
+              "endToEnd": 1178.2197559999986,
+              "acceptedToPersisted": 1174.079772000001,
+              "databaseLoad": 13.431671000002098
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.1016490000001795,
+              "git": 162.99812700000257,
+              "compilerRequests": 2,
+              "compiler": 990.2890000000007,
+              "graph": 4.440450999998575,
+              "traversal": 0.0433179999999993,
+              "risk": 0.03724299999885261,
+              "report": 0.22493600000234437,
+              "publicationPreparation": 0.13992700000017066,
+              "databaseWrite": 18.354300999999396,
+              "endToEnd": 1186.7431909999978,
+              "acceptedToPersisted": 1182.8538439999975,
+              "databaseLoad": 18.083332999998674
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.651667999998608,
+              "git": 158.80092800000057,
+              "compilerRequests": 2,
+              "compiler": 1008.2267920000013,
+              "graph": 3.2347260000024107,
+              "traversal": 0.0406280000024708,
+              "risk": 0.03526599999895552,
+              "report": 0.2241809999977704,
+              "publicationPreparation": 0.131188999999722,
+              "databaseWrite": 31.107829999997193,
+              "endToEnd": 1211.671417999998,
+              "acceptedToPersisted": 1208.6315989999966,
+              "databaseLoad": 17.942109999999957
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.225452999999106,
+              "git": 159.44393500000297,
+              "compilerRequests": 2,
+              "compiler": 970.1705309999998,
+              "graph": 2.6096330000000307,
+              "traversal": 0.042979000001651,
+              "risk": 0.03407599999991362,
+              "report": 0.22117299999808893,
+              "publicationPreparation": 0.13205100000050152,
+              "databaseWrite": 22.220934999997553,
+              "endToEnd": 1165.7996419999981,
+              "acceptedToPersisted": 1161.305777999998,
+              "databaseLoad": 19.259439000001294
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.142632999999478,
+              "git": 161.81409299999723,
+              "compilerRequests": 2,
+              "compiler": 975.8668630000029,
+              "graph": 5.848790000000008,
+              "traversal": 0.06880699999965145,
+              "risk": 0.0902940000014496,
+              "report": 0.5924540000014531,
+              "publicationPreparation": 0.25592600000163657,
+              "databaseWrite": 22.733522999998968,
+              "endToEnd": 1180.7992750000012,
+              "acceptedToPersisted": 1174.6895409999997,
+              "databaseLoad": 16.954438000000664
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.651245000000927,
+              "git": 160.2056909999992,
+              "compilerRequests": 2,
+              "compiler": 982.2039479999949,
+              "graph": 4.191655000005994,
+              "traversal": 0.042221000003337394,
+              "risk": 0.039651999999477994,
+              "report": 0.28784499999164836,
+              "publicationPreparation": 0.1349569999947562,
+              "databaseWrite": 33.08431200000632,
+              "endToEnd": 1189.8494940000019,
+              "acceptedToPersisted": 1186.0702780000029,
+              "databaseLoad": 12.515300999999454
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.097698000005039,
+              "git": 150.80149800000072,
+              "compilerRequests": 2,
+              "compiler": 966.5255319999997,
+              "graph": 6.127231999998912,
+              "traversal": 0.07231099999626167,
+              "risk": 0.06498799999826588,
+              "report": 0.4403080000047339,
+              "publicationPreparation": 0.1759130000064033,
+              "databaseWrite": 26.212746999997762,
+              "endToEnd": 1159.1459759999998,
+              "acceptedToPersisted": 1155.7423990000025,
+              "databaseLoad": 13.186588000004122
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.7988800000021,
+              "git": 161.55890900000668,
+              "compilerRequests": 2,
+              "compiler": 989.4766820000004,
+              "graph": 2.7049669999905745,
+              "traversal": 0.045644999998330604,
+              "risk": 0.03663000000233296,
+              "report": 0.2411119999960647,
+              "publicationPreparation": 0.12442600000213133,
+              "databaseWrite": 36.02974600000016,
+              "endToEnd": 1198.4470960000035,
+              "acceptedToPersisted": 1195.2056530000045,
+              "databaseLoad": 12.796095999998215
+            },
+            "peakRssKiB": 267240,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.604866000001493,
+              "git": 158.57856200000242,
+              "compilerRequests": 2,
+              "compiler": 991.8331570000009,
+              "graph": 2.873078999997233,
+              "traversal": 0.053074999996169936,
+              "risk": 0.04119599999830825,
+              "report": 0.27980000000388827,
+              "publicationPreparation": 0.1458749999947031,
+              "databaseWrite": 26.744589000001724,
+              "endToEnd": 1188.5134409999955,
+              "acceptedToPersisted": 1185.3775989999995,
+              "databaseLoad": 17.55016500000056
+            },
+            "peakRssKiB": 268380,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.585564000000886,
+              "git": 149.95786899999803,
+              "compilerRequests": 2,
+              "compiler": 963.9060980000068,
+              "graph": 3.7280729999911273,
+              "traversal": 0.06597700000565965,
+              "risk": 0.05282699999952456,
+              "report": 0.3693060000005062,
+              "publicationPreparation": 0.2014389999967534,
+              "databaseWrite": 37.74841000000015,
+              "endToEnd": 1164.0588100000023,
+              "acceptedToPersisted": 1160.793859999998,
+              "databaseLoad": 15.801339999998163
+            },
+            "peakRssKiB": 269596,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.086591000006592,
+              "git": 154.38116099999752,
+              "compilerRequests": 2,
+              "compiler": 984.9372809999986,
+              "graph": 4.506932999996934,
+              "traversal": 0.04165699999430217,
+              "risk": 0.03356799999892246,
+              "report": 0.22270900000876281,
+              "publicationPreparation": 0.11868600000161678,
+              "databaseWrite": 32.16158799999539,
+              "endToEnd": 1185.3470899999957,
+              "acceptedToPersisted": 1181.7135560000024,
+              "databaseLoad": 17.926009000002523
+            },
+            "peakRssKiB": 269836,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.372043000003032,
+              "git": 171.7827890000044,
+              "compilerRequests": 2,
+              "compiler": 1017.2429360000024,
+              "graph": 2.6015889999980573,
+              "traversal": 0.05809600000065984,
+              "risk": 0.08297399999719346,
+              "report": 0.36028300000180025,
+              "publicationPreparation": 0.18513700000039535,
+              "databaseWrite": 28.739503000004333,
+              "endToEnd": 1230.0084019999995,
+              "acceptedToPersisted": 1226.6127540000016,
+              "databaseLoad": 14.224436999997124
+            },
+            "peakRssKiB": 284644,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.837053000002925,
+              "git": 179.3485989999972,
+              "compilerRequests": 2,
+              "compiler": 1023.1068949999972,
+              "graph": 2.219959000001836,
+              "traversal": 0.04300399999920046,
+              "risk": 0.03537499999947613,
+              "report": 0.225642000004882,
+              "publicationPreparation": 0.13146099999721628,
+              "databaseWrite": 38.71680899999774,
+              "endToEnd": 1253.5706079999945,
+              "acceptedToPersisted": 1249.8656229999979,
+              "databaseLoad": 15.468644000000495
+            },
+            "peakRssKiB": 284976,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.370640999994066,
+              "git": 170.20071599999937,
+              "compilerRequests": 2,
+              "compiler": 978.774811999996,
+              "graph": 2.6952600000004168,
+              "traversal": 0.0418370000043069,
+              "risk": 0.03365199999825563,
+              "report": 0.2181909999999334,
+              "publicationPreparation": 0.13020099999994272,
+              "databaseWrite": 36.860545000003185,
+              "endToEnd": 1198.400244000004,
+              "acceptedToPersisted": 1194.720871999998,
+              "databaseLoad": 15.391551000000618
+            },
+            "peakRssKiB": 284988,
+            "graphRowBytes": 43150,
+            "reportBytes": 17562
+          }
+        ],
+        "reuse": [
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.091651000000184,
+              "snapshotHits": 1,
+              "snapshotLoad": 12.734988000000158,
+              "snapshotMisses": 1,
+              "git": 153.926336,
+              "compilerRequests": 1,
+              "compiler": 504.3834529999999,
+              "graph": 1.7933590000002368,
+              "traversal": 0.10194300000011935,
+              "risk": 0.24398099999962142,
+              "report": 0.7337370000004739,
+              "publicationPreparation": 0.16150800000013987,
+              "databaseWrite": 40.92086399999971,
+              "endToEnd": 725.7212019999997,
+              "acceptedToPersisted": 721.3483940000001,
+              "databaseLoad": 22.896038000000317
+            },
+            "peakRssKiB": 254788,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.9859779999997045,
+              "snapshotHits": 1,
+              "snapshotLoad": 16.750923000000057,
+              "snapshotMisses": 1,
+              "git": 142.570197,
+              "compilerRequests": 1,
+              "compiler": 505.38032699999985,
+              "graph": 2.111345000000256,
+              "traversal": 0.10786400000006324,
+              "risk": 0.22544299999981376,
+              "report": 0.6857159999999567,
+              "publicationPreparation": 0.20413400000006732,
+              "databaseWrite": 21.914190999999846,
+              "endToEnd": 699.3717999999999,
+              "acceptedToPersisted": 696.2266839999998,
+              "databaseLoad": 22.893796000000293
+            },
+            "peakRssKiB": 257032,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 8.088972999999896,
+              "snapshotHits": 1,
+              "snapshotLoad": 14.66793800000005,
+              "snapshotMisses": 1,
+              "git": 130.16259900000023,
+              "compilerRequests": 1,
+              "compiler": 542.111382,
+              "graph": 1.7686380000004647,
+              "traversal": 0.08043200000065553,
+              "risk": 0.31908500000008644,
+              "report": 0.9943939999993745,
+              "publicationPreparation": 0.13646200000039244,
+              "databaseWrite": 23.840245000000323,
+              "endToEnd": 726.4479720000004,
+              "acceptedToPersisted": 722.6215670000001,
+              "databaseLoad": 17.86933399999998
+            },
+            "peakRssKiB": 262936,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.600656999999956,
+              "snapshotHits": 1,
+              "snapshotLoad": 12.654347000000598,
+              "snapshotMisses": 1,
+              "git": 136.8884050000006,
+              "compilerRequests": 1,
+              "compiler": 481.7133649999996,
+              "graph": 2.015846999999667,
+              "traversal": 0.04877699999997276,
+              "risk": 0.12571699999989505,
+              "report": 0.43239900000025955,
+              "publicationPreparation": 0.14561400000002322,
+              "databaseWrite": 31.60092700000041,
+              "endToEnd": 675.5174370000004,
+              "acceptedToPersisted": 671.4882040000002,
+              "databaseLoad": 18.497141000000738
+            },
+            "peakRssKiB": 262936,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.673590000000331,
+              "snapshotHits": 1,
+              "snapshotLoad": 15.008308999999826,
+              "snapshotMisses": 1,
+              "git": 143.1976709999999,
+              "compilerRequests": 1,
+              "compiler": 522.1631870000001,
+              "graph": 1.6544229999999516,
+              "traversal": 0.0469199999997727,
+              "risk": 0.0703509999993912,
+              "report": 0.41265800000110175,
+              "publicationPreparation": 0.13889800000015384,
+              "databaseWrite": 21.310483999999633,
+              "endToEnd": 713.1816570000001,
+              "acceptedToPersisted": 709.0770739999998,
+              "databaseLoad": 14.735243999999511
+            },
+            "peakRssKiB": 263244,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.982950000000528,
+              "snapshotHits": 1,
+              "snapshotLoad": 10.870050000000447,
+              "snapshotMisses": 1,
+              "git": 135.3548779999992,
+              "compilerRequests": 1,
+              "compiler": 549.8979870000003,
+              "graph": 1.6742549999999028,
+              "traversal": 0.05017099999895436,
+              "risk": 0.04707200000029843,
+              "report": 0.36581700000078854,
+              "publicationPreparation": 0.1578830000007656,
+              "databaseWrite": 23.291967999999542,
+              "endToEnd": 731.2957539999998,
+              "acceptedToPersisted": 727.1892790000002,
+              "databaseLoad": 17.246854999999414
+            },
+            "peakRssKiB": 263448,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.402873,
+              "snapshotHits": 1,
+              "snapshotLoad": 19.699231999999938,
+              "snapshotMisses": 1,
+              "git": 142.00013899999976,
+              "compilerRequests": 1,
+              "compiler": 504.3475129999997,
+              "graph": 1.7419159999999465,
+              "traversal": 0.04871400000047288,
+              "risk": 0.04779899999994086,
+              "report": 0.5843449999993027,
+              "publicationPreparation": 0.14519000000018423,
+              "databaseWrite": 17.65246599999955,
+              "endToEnd": 695.5219049999996,
+              "acceptedToPersisted": 692.0937960000001,
+              "databaseLoad": 20.44205199999942
+            },
+            "peakRssKiB": 264720,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.053340000000389,
+              "snapshotHits": 1,
+              "snapshotLoad": 12.196149999999761,
+              "snapshotMisses": 1,
+              "git": 147.27636299999995,
+              "compilerRequests": 1,
+              "compiler": 512.903706,
+              "graph": 1.8851709999999002,
+              "traversal": 0.049334000001181266,
+              "risk": 0.07494600000063656,
+              "report": 0.40246299999853363,
+              "publicationPreparation": 0.1711780000005092,
+              "databaseWrite": 30.477106999998796,
+              "endToEnd": 716.8214069999995,
+              "acceptedToPersisted": 712.7702419999996,
+              "databaseLoad": 15.924833999999464
+            },
+            "peakRssKiB": 265420,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 9.900315000000774,
+              "snapshotHits": 1,
+              "snapshotLoad": 21.604029000000082,
+              "snapshotMisses": 1,
+              "git": 139.43065699999897,
+              "compilerRequests": 1,
+              "compiler": 496.59254500000134,
+              "graph": 3.400951999999961,
+              "traversal": 0.07718800000111514,
+              "risk": 0.07465000000047439,
+              "report": 0.40284799999790266,
+              "publicationPreparation": 0.3391670000000886,
+              "databaseWrite": 17.44444199999998,
+              "endToEnd": 693.8503959999998,
+              "acceptedToPersisted": 689.4805240000005,
+              "databaseLoad": 14.059454999998707
+            },
+            "peakRssKiB": 266116,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.205818999998883,
+              "snapshotHits": 1,
+              "snapshotLoad": 12.594300000000658,
+              "snapshotMisses": 1,
+              "git": 138.3336309999995,
+              "compilerRequests": 1,
+              "compiler": 473.2025679999988,
+              "graph": 2.306829999999536,
+              "traversal": 0.04150400000071386,
+              "risk": 0.036908000000039465,
+              "report": 0.22922900000048685,
+              "publicationPreparation": 0.13218000000051688,
+              "databaseWrite": 35.42464300000029,
+              "endToEnd": 672.0751909999999,
+              "acceptedToPersisted": 668.6873560000004,
+              "databaseLoad": 20.539370000000417
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.890245000000505,
+              "snapshotHits": 1,
+              "snapshotLoad": 12.941975000001548,
+              "snapshotMisses": 1,
+              "git": 135.63730199999918,
+              "compilerRequests": 1,
+              "compiler": 488.1373359999998,
+              "graph": 2.062394000000495,
+              "traversal": 0.043316999999660766,
+              "risk": 0.05671699999948032,
+              "report": 0.28888300000107847,
+              "publicationPreparation": 0.787398000000394,
+              "databaseWrite": 20.224761999999828,
+              "endToEnd": 670.1438230000003,
+              "acceptedToPersisted": 666.2655699999996,
+              "databaseLoad": 18.007747000001473
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.896490999999514,
+              "snapshotHits": 1,
+              "snapshotLoad": 11.322784000001775,
+              "snapshotMisses": 1,
+              "git": 145.68847600000117,
+              "compilerRequests": 1,
+              "compiler": 523.406649999999,
+              "graph": 2.145948999999746,
+              "traversal": 0.06720700000005309,
+              "risk": 0.06646600000021863,
+              "report": 0.3669849999987491,
+              "publicationPreparation": 0.18303300000115996,
+              "databaseWrite": 29.75615199999993,
+              "endToEnd": 724.4543480000011,
+              "acceptedToPersisted": 720.0968069999999,
+              "databaseLoad": 21.55583800000022
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.9868140000016865,
+              "snapshotHits": 1,
+              "snapshotLoad": 16.315411999999924,
+              "snapshotMisses": 1,
+              "git": 147.23166899999887,
+              "compilerRequests": 1,
+              "compiler": 535.9211219999997,
+              "graph": 1.951627999998891,
+              "traversal": 0.0488100000002305,
+              "risk": 0.04297300000143878,
+              "report": 0.25656699999854027,
+              "publicationPreparation": 0.1479909999998199,
+              "databaseWrite": 23.678132999999434,
+              "endToEnd": 735.7432809999991,
+              "acceptedToPersisted": 731.7497920000005,
+              "databaseLoad": 16.48594299999968
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.470773999999437,
+              "snapshotHits": 1,
+              "snapshotLoad": 13.886947999999393,
+              "snapshotMisses": 1,
+              "git": 141.19982600000003,
+              "compilerRequests": 1,
+              "compiler": 495.6708689999996,
+              "graph": 3.0453059999999823,
+              "traversal": 0.056242000000565895,
+              "risk": 0.03847500000119908,
+              "report": 0.5359649999973044,
+              "publicationPreparation": 0.13735900000028778,
+              "databaseWrite": 29.08553100000063,
+              "endToEnd": 692.3004200000014,
+              "acceptedToPersisted": 689.3182280000001,
+              "databaseLoad": 20.56981000000087
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.517876999998407,
+              "snapshotHits": 1,
+              "snapshotLoad": 9.722279999998136,
+              "snapshotMisses": 1,
+              "git": 141.80101099999956,
+              "compilerRequests": 1,
+              "compiler": 487.91666800000166,
+              "graph": 1.2060889999993378,
+              "traversal": 0.03986799999984214,
+              "risk": 0.03607600000032107,
+              "report": 0.20967500000006112,
+              "publicationPreparation": 0.12071199999991222,
+              "databaseWrite": 29.266684999998688,
+              "endToEnd": 678.1722409999984,
+              "acceptedToPersisted": 674.9897489999985,
+              "databaseLoad": 20.461694000001444
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.988350999999966,
+              "snapshotHits": 1,
+              "snapshotLoad": 9.326885000000402,
+              "snapshotMisses": 1,
+              "git": 144.49632999999994,
+              "compilerRequests": 1,
+              "compiler": 506.74540700000034,
+              "graph": 1.6501989999997022,
+              "traversal": 0.051187999999456224,
+              "risk": 0.05152499999894644,
+              "report": 0.3124310000002879,
+              "publicationPreparation": 0.17499399999906018,
+              "databaseWrite": 18.480933000000732,
+              "endToEnd": 689.4371919999994,
+              "acceptedToPersisted": 686.4829169999994,
+              "databaseLoad": 15.376711000000796
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.810089999999036,
+              "snapshotHits": 1,
+              "snapshotLoad": 11.451892999999473,
+              "snapshotMisses": 1,
+              "git": 150.2058159999997,
+              "compilerRequests": 1,
+              "compiler": 503.28209400000014,
+              "graph": 2.1869709999991755,
+              "traversal": 0.06084699999883014,
+              "risk": 0.054040000000895816,
+              "report": 0.309994999999617,
+              "publicationPreparation": 0.15376200000173412,
+              "databaseWrite": 19.759338999998363,
+              "endToEnd": 698.46342,
+              "acceptedToPersisted": 693.4746939999986,
+              "databaseLoad": 19.071975000000748
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.07293700000082,
+              "snapshotHits": 1,
+              "snapshotLoad": 16.37364499999967,
+              "snapshotMisses": 1,
+              "git": 142.0883049999993,
+              "compilerRequests": 1,
+              "compiler": 522.1505209999996,
+              "graph": 1.5584510000007867,
+              "traversal": 0.047931000000971835,
+              "risk": 0.04238400000031106,
+              "report": 0.2635069999978441,
+              "publicationPreparation": 0.14046700000108103,
+              "databaseWrite": 33.629736999999295,
+              "endToEnd": 725.7655880000002,
+              "acceptedToPersisted": 721.5304130000004,
+              "databaseLoad": 18.09262200000012
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.413632999998299,
+              "snapshotHits": 1,
+              "snapshotLoad": 13.213463999998567,
+              "snapshotMisses": 1,
+              "git": 133.65356200000133,
+              "compilerRequests": 1,
+              "compiler": 522.5133040000001,
+              "graph": 4.185741999997845,
+              "traversal": 0.08875499999703607,
+              "risk": 0.07815100000152597,
+              "report": 0.4914240000034624,
+              "publicationPreparation": 0.3291669999998703,
+              "databaseWrite": 40.85435100000177,
+              "endToEnd": 725.2087340000016,
+              "acceptedToPersisted": 721.0963370000009,
+              "databaseLoad": 17.979322999999567
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.615196999999171,
+              "snapshotHits": 1,
+              "snapshotLoad": 15.177575000001525,
+              "snapshotMisses": 1,
+              "git": 134.04985600000145,
+              "compilerRequests": 1,
+              "compiler": 497.02062800000203,
+              "graph": 1.2807139999968058,
+              "traversal": 0.04514900000140187,
+              "risk": 0.040876000002754154,
+              "report": 0.2537419999935082,
+              "publicationPreparation": 0.13966199999777018,
+              "databaseWrite": 27.08656400000109,
+              "endToEnd": 685.1293340000011,
+              "acceptedToPersisted": 681.8708079999997,
+              "databaseLoad": 13.646537000000535
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.47742400000061,
+              "snapshotHits": 1,
+              "snapshotLoad": 10.04522800000268,
+              "snapshotMisses": 1,
+              "git": 139.43686199999865,
+              "compilerRequests": 1,
+              "compiler": 526.6290730000001,
+              "graph": 1.2858400000004622,
+              "traversal": 0.043298000000504544,
+              "risk": 0.05299599999852944,
+              "report": 0.24570400000084192,
+              "publicationPreparation": 0.19314200000007986,
+              "databaseWrite": 23.83375299999898,
+              "endToEnd": 711.6226439999991,
+              "acceptedToPersisted": 707.3926570000003,
+              "databaseLoad": 23.547194999999192
+            },
+            "peakRssKiB": 266804,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.92548700000043,
+              "snapshotHits": 1,
+              "snapshotLoad": 17.434056000001874,
+              "snapshotMisses": 1,
+              "git": 140.6600810000018,
+              "compilerRequests": 1,
+              "compiler": 506.89106099999844,
+              "graph": 2.453151000001526,
+              "traversal": 0.07265300000290154,
+              "risk": 0.08125899999868125,
+              "report": 0.5008329999982379,
+              "publicationPreparation": 0.22250200000053155,
+              "databaseWrite": 35.47812999999951,
+              "endToEnd": 715.2227330000023,
+              "acceptedToPersisted": 710.9969500000007,
+              "databaseLoad": 18.138710999999603
+            },
+            "peakRssKiB": 268620,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.383186000002752,
+              "snapshotHits": 1,
+              "snapshotLoad": 15.489101999999548,
+              "snapshotMisses": 1,
+              "git": 155.21621999999843,
+              "compilerRequests": 1,
+              "compiler": 5079.730631000002,
+              "traversal": 0.7096819999969739,
+              "risk": 0.5671949999996286,
+              "report": 8.949874000005366,
+              "publicationPreparation": 3.5659730000006675,
+              "databaseWrite": 102.65135500000179,
+              "endToEnd": 5376.598354000002,
+              "acceptedToPersisted": 5373.676631000002,
+              "databaseLoad": 129.08622900000046
+            },
+            "peakRssKiB": 268620,
+            "graphRowBytes": 21575,
+            "snapshotRowBytes": 1315,
+            "reportBytes": 16151,
+            "failure": [
+              {
+                "side": "base",
+                "unavailable": null,
+                "traversal": [],
+                "mappingOmissions": 0
+              },
+              {
+                "side": "head",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 1
+              }
+            ]
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 76.15334300000177,
+              "snapshotHits": 1,
+              "snapshotLoad": 202.48558199999752,
+              "snapshotMisses": 1,
+              "git": 1265.5464549999997,
+              "compilerRequests": 1,
+              "compiler": 5135.288411000001,
+              "traversal": 0.9850059999989753,
+              "risk": 0.7933669999983977,
+              "report": 6.218072000003303,
+              "publicationPreparation": 2.310880000000907,
+              "databaseWrite": 93.78412399999797,
+              "endToEnd": 6826.910712000001,
+              "acceptedToPersisted": 6784.8474590000005,
+              "databaseLoad": 146.58920399999988
+            },
+            "peakRssKiB": 268620,
+            "graphRowBytes": 21575,
+            "snapshotRowBytes": 1315,
+            "reportBytes": 16151,
+            "failure": [
+              {
+                "side": "base",
+                "unavailable": null,
+                "traversal": [],
+                "mappingOmissions": 0
+              },
+              {
+                "side": "head",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 1
+              }
+            ]
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 70.64584800000011,
+              "snapshotHits": 1,
+              "snapshotLoad": 167.06747399999585,
+              "snapshotMisses": 1,
+              "git": 1368.3613789999981,
+              "compilerRequests": 1,
+              "compiler": 5097.369910000001,
+              "traversal": 0.7837090000030003,
+              "risk": 0.3644899999999325,
+              "report": 4.618570999999065,
+              "publicationPreparation": 3.290897999999288,
+              "databaseWrite": 98.74977699999727,
+              "endToEnd": 6850.2314769999975,
+              "acceptedToPersisted": 6812.629071999996,
+              "databaseLoad": 124.69507399999566
+            },
+            "peakRssKiB": 268620,
+            "graphRowBytes": 21575,
+            "snapshotRowBytes": 1315,
+            "reportBytes": 16151,
+            "failure": [
+              {
+                "side": "base",
+                "unavailable": null,
+                "traversal": [],
+                "mappingOmissions": 0
+              },
+              {
+                "side": "head",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 1
+              }
+            ]
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 73.81378399999812,
+              "snapshotHits": 1,
+              "snapshotLoad": 277.16173600000184,
+              "snapshotMisses": 1,
+              "git": 1748.6269319999992,
+              "compilerRequests": 1,
+              "compiler": 4296.3695579999985,
+              "graph": 5.9219929999962915,
+              "traversal": 0.1609980000066571,
+              "risk": 0.1151769999996759,
+              "report": 0.770143999994616,
+              "publicationPreparation": 0.44572299999708775,
+              "databaseWrite": 93.31197400000383,
+              "endToEnd": 6537.747836000002,
+              "acceptedToPersisted": 6498.238369999999,
+              "databaseLoad": 88.48859000000084
+            },
+            "peakRssKiB": 277112,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 24.398277000000235,
+              "snapshotHits": 1,
+              "snapshotLoad": 71.6762449999951,
+              "snapshotMisses": 1,
+              "git": 486.5243360000022,
+              "compilerRequests": 1,
+              "compiler": 1822.5129499999966,
+              "graph": 3.781498999996984,
+              "traversal": 4.680650999995123,
+              "risk": 0.18994999999995343,
+              "report": 1.146297000006598,
+              "publicationPreparation": 0.6104019999984303,
+              "databaseWrite": 65.53087900000537,
+              "endToEnd": 2498.130879000004,
+              "acceptedToPersisted": 2481.616661,
+              "databaseLoad": 60.53941699999996
+            },
+            "peakRssKiB": 281404,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 20.14879899999505,
+              "snapshotHits": 1,
+              "snapshotLoad": 48.35565099999803,
+              "snapshotMisses": 1,
+              "git": 501.5230020000017,
+              "compilerRequests": 1,
+              "compiler": 2268.2685009999987,
+              "graph": 4.840166000001773,
+              "traversal": 0.15667199999734294,
+              "risk": 0.1328910000011092,
+              "report": 0.9346050000021933,
+              "publicationPreparation": 0.5026179999986198,
+              "databaseWrite": 78.48058299999684,
+              "endToEnd": 2936.2636639999982,
+              "acceptedToPersisted": 2923.989235999994,
+              "databaseLoad": 75.13201000000117
+            },
+            "peakRssKiB": 281404,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 23.920202000001154,
+              "snapshotHits": 1,
+              "snapshotLoad": 60.15960199999972,
+              "snapshotMisses": 1,
+              "git": 367.1861770000032,
+              "compilerRequests": 1,
+              "compiler": 3271.7208180000016,
+              "graph": 11.868983000000298,
+              "traversal": 0.5758959999948274,
+              "risk": 0.4613240000035148,
+              "report": 2.8063850000035018,
+              "publicationPreparation": 1.7813240000032238,
+              "databaseWrite": 164.10085999999865,
+              "endToEnd": 3920.635110000003,
+              "acceptedToPersisted": 3905.790421000005,
+              "databaseLoad": 160.634570000002
+            },
+            "peakRssKiB": 281708,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 39.619409999999334,
+              "snapshotHits": 1,
+              "snapshotLoad": 121.39952300000004,
+              "snapshotMisses": 1,
+              "git": 895.8792570000005,
+              "compilerRequests": 1,
+              "compiler": 4603.924404999998,
+              "graph": 16.399460999993607,
+              "traversal": 0.3572760000024573,
+              "risk": 0.3684869999997318,
+              "report": 1.8720289999982924,
+              "publicationPreparation": 1.4685129999998026,
+              "databaseWrite": 157.586596000001,
+              "endToEnd": 5860.404239000003,
+              "acceptedToPersisted": 5839.955108000002,
+              "databaseLoad": 131.05660299999727
+            },
+            "peakRssKiB": 281708,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 38.40614099999948,
+              "snapshotHits": 1,
+              "snapshotLoad": 121.12597999999707,
+              "snapshotMisses": 1,
+              "git": 826.4710550000018,
+              "compilerRequests": 1,
+              "compiler": 4136.7690779999975,
+              "graph": 13.058822999999393,
+              "traversal": 0.42263699999602977,
+              "risk": 0.29927499999757856,
+              "report": 2.1320590000104858,
+              "publicationPreparation": 1.008772000001045,
+              "databaseWrite": 156.11865899999975,
+              "endToEnd": 5318.2256410000045,
+              "acceptedToPersisted": 5296.892503000003,
+              "databaseLoad": 126.21326600000612
+            },
+            "peakRssKiB": 281708,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 55.93294600000081,
+              "snapshotHits": 1,
+              "snapshotLoad": 98.94080699999176,
+              "snapshotMisses": 1,
+              "git": 738.8401679999952,
+              "compilerRequests": 1,
+              "compiler": 4151.784904,
+              "graph": 9.986038999995799,
+              "traversal": 0.31191500001295935,
+              "risk": 0.47938400000566617,
+              "report": 2.577166999981273,
+              "publicationPreparation": 1.2920009999943431,
+              "databaseWrite": 176.0732560000033,
+              "endToEnd": 5263.918940999996,
+              "acceptedToPersisted": 5237.886559999999,
+              "databaseLoad": 171.35161199999857
+            },
+            "peakRssKiB": 282088,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          }
+        ],
+        "priming": [
+          {
+            "timingsMs": {
+              "queueAndClaim": 27.03399300000001,
+              "snapshotMisses": 2,
+              "snapshotLoad": 18.36449700000003,
+              "git": 136.78937900000005,
+              "compilerRequests": 2,
+              "compiler": 971.7860900000001,
+              "graph": 19.43761100000006,
+              "traversal": 0.8238750000000437,
+              "risk": 1.0138970000000427,
+              "report": 3.61500500000011,
+              "publicationPreparation": 0.2048970000000736,
+              "databaseWrite": 39.79577199999994,
+              "endToEnd": 1266.462903,
+              "acceptedToPersisted": 1221.87392,
+              "databaseLoad": 32.092836000000034
+            },
+            "peakRssKiB": 240868,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.652282000000014,
+              "snapshotHits": 1,
+              "snapshotLoad": 13.452065999999832,
+              "snapshotMisses": 1,
+              "git": 158.97933599999988,
+              "compilerRequests": 1,
+              "compiler": 489.7592239999999,
+              "graph": 2.670266999999967,
+              "traversal": 0.28179199999976845,
+              "risk": 0.17033700000001772,
+              "report": 0.6867850000003273,
+              "publicationPreparation": 0.129128000000037,
+              "databaseWrite": 29.439106000000265,
+              "endToEnd": 706.408169,
+              "acceptedToPersisted": 702.5417640000001,
+              "databaseLoad": 22.654679999999644
+            },
+            "peakRssKiB": 253840,
+            "graphRowBytes": 43150,
+            "snapshotRowBytes": 2630,
+            "reportBytes": 17562
+          }
+        ]
+      }
+    },
+    {
+      "name": "medium",
+      "groups": 40,
+      "sourceFiles": 160,
+      "sourceBytes": 12110,
+      "pins": {
+        "repositoryUrl": "https://github.com/impactlens-benchmark/medium",
+        "baseSha": "35c6e49411fd33927dd633dd0f1c37efa326c6bf",
+        "headSha": "16ccfdbd6b0f420b0d1d29aa5725651f0b4e2b9d"
+      },
+      "cold": null,
+      "warm": {
+        "queueAndClaim": {
+          "median": 33.78078500000993
+        },
+        "git": {
+          "median": 1317.9692599999835
+        },
+        "compilerRequests": {
+          "median": 2
+        },
+        "compiler": {
+          "median": 7989.50509999998
+        },
+        "graph": {
+          "median": 117.02061699994374
+        },
+        "traversal": {
+          "median": 0.6902000000118278
+        },
+        "risk": {
+          "median": 0.82971700001508
+        },
+        "report": {
+          "median": 6.510413000010885
+        },
+        "publicationPreparation": {
+          "median": 1.7524039999989327
+        },
+        "databaseWrite": {
+          "median": 639.1695300000138
+        },
+        "endToEnd": {
+          "median": 10206.774539000005
+        },
+        "acceptedToPersisted": {
+          "median": 10180.561505999998
+        },
+        "databaseLoad": {
+          "median": 222.33781100000488
+        }
+      },
+      "reuse": {
+        "queueAndClaim": {
+          "median": 5.8748269999987315,
+          "p95": 7.158375999999862
+        },
+        "snapshotHits": {
+          "median": 1,
+          "p95": 1
+        },
+        "snapshotLoad": {
+          "median": 18.925431499998922,
+          "p95": 26.146131000000423
+        },
+        "snapshotMisses": {
+          "median": 1,
+          "p95": 1
+        },
+        "git": {
+          "median": 244.9802950000012,
+          "p95": 262.34471699999995
+        },
+        "compilerRequests": {
+          "median": 1,
+          "p95": 1
+        },
+        "compiler": {
+          "median": 452.40841150000074,
+          "p95": 519.26044
+        },
+        "graph": {
+          "median": 9.151648999999452,
+          "p95": 15.385857000001124
+        },
+        "traversal": {
+          "median": 0.0911789999991015,
+          "p95": 0.1840329999995447
+        },
+        "risk": {
+          "median": 0.09743200000048091,
+          "p95": 0.2976989999997386
+        },
+        "report": {
+          "median": 0.8089795000005324,
+          "p95": 1.2596880000019155
+        },
+        "publicationPreparation": {
+          "median": 0.21537500000067666,
+          "p95": 0.3202950000013516
+        },
+        "databaseWrite": {
+          "median": 52.31688949999898,
+          "p95": 66.15572400000019
+        },
+        "endToEnd": {
+          "median": 787.9184129999994,
+          "p95": 867.5880469999993
+        },
+        "acceptedToPersisted": {
+          "median": 783.6742520000007,
+          "p95": 862.9176580000003
+        },
+        "databaseLoad": {
+          "median": 29.61803449999934,
+          "p95": 37.135973999999806
+        }
+      },
+      "graphs": [
+        {
+          "sha": "16ccfdbd6b0f420b0d1d29aa5725651f0b4e2b9d",
+          "nodes": 320,
+          "edges": 240,
+          "uncertain": 0,
+          "hash": "6a4bf9bfb9fc1684713a061fedb6a897a67e43a4aca82401acb20bcae772ea4e"
+        },
+        {
+          "sha": "35c6e49411fd33927dd633dd0f1c37efa326c6bf",
+          "nodes": 320,
+          "edges": 240,
+          "uncertain": 0,
+          "hash": "4a5fda8c6b045feae5f19c0099dfec3dfc4f98dfe667f4ec438c4d689d84f81a"
+        }
+      ],
+      "reportHash": "fe99ae274848c676f48c6aeee031659180796fcb7aae61dae5b5eb3f1851c65b",
+      "accuracy": {
+        "symbols": {
+          "tp": 12,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        },
+        "files": {
+          "tp": 12,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        },
+        "endpoints": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        }
+      },
+      "completedSamples": {
+        "cold": 0,
+        "warm": 25,
+        "reuse": 32
+      },
+      "samples": {
+        "cold": [],
+        "warm": [
+          {
+            "timingsMs": {
+              "queueAndClaim": 43.003860999997414,
+              "git": 1614.589175000001,
+              "compilerRequests": 2,
+              "compiler": 9889.922335999996,
+              "graph": 108.05235199999879,
+              "traversal": 0.917964000000211,
+              "risk": 1.920765000002575,
+              "report": 7.874559999996563,
+              "publicationPreparation": 1.8922499999971478,
+              "databaseWrite": 727.3943510000026,
+              "endToEnd": 12424.268587000006,
+              "acceptedToPersisted": 12400.518274000002,
+              "databaseLoad": 165.4811980000013
+            },
+            "peakRssKiB": 289952,
+            "graphRowBytes": 212736,
+            "reportBytes": 45433,
+            "failure": [
+              {
+                "side": "base",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 4
+              },
+              {
+                "side": "head",
+                "unavailable": null,
+                "traversal": [],
+                "mappingOmissions": 0
+              }
+            ]
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 43.29927499999758,
+              "git": 1520.878779999999,
+              "compilerRequests": 2,
+              "compiler": 8653.462101999998,
+              "graph": 167.3110849999939,
+              "traversal": 0.9125609999973676,
+              "risk": 3.4086800000004587,
+              "report": 7.7400740000011865,
+              "publicationPreparation": 1.8222349999996368,
+              "databaseWrite": 699.6337060000005,
+              "endToEnd": 11137.234505999993,
+              "acceptedToPersisted": 11102.852726999998,
+              "databaseLoad": 331.54836899999646
+            },
+            "peakRssKiB": 294488,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 39.63389900000038,
+              "git": 1545.9574520000024,
+              "compilerRequests": 2,
+              "compiler": 9573.485534999993,
+              "graph": 125.92757499999425,
+              "traversal": 1.1099950000061654,
+              "risk": 1.1525950000068406,
+              "report": 12.391045999975177,
+              "publicationPreparation": 2.0518319999973755,
+              "databaseWrite": 434.4792549999984,
+              "endToEnd": 11770.264266999999,
+              "acceptedToPersisted": 11741.016411999997,
+              "databaseLoad": 206.576825000011
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 212736,
+            "reportBytes": 45433,
+            "failure": [
+              {
+                "side": "base",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 4
+              },
+              {
+                "side": "head",
+                "unavailable": null,
+                "traversal": [],
+                "mappingOmissions": 0
+              }
+            ]
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 47.505520999999135,
+              "git": 1513.896815,
+              "compilerRequests": 2,
+              "compiler": 9457.396399999998,
+              "graph": 86.9499669999932,
+              "traversal": 0.9546930000069551,
+              "risk": 0.4906210000044666,
+              "report": 8.157732999985456,
+              "publicationPreparation": 2.3956250000046566,
+              "databaseWrite": 609.9604299999919,
+              "endToEnd": 11760.691840999993,
+              "acceptedToPersisted": 11732.817815999995,
+              "databaseLoad": 229.56367999999202
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 212736,
+            "reportBytes": 44745,
+            "failure": [
+              {
+                "side": "base",
+                "unavailable": null,
+                "traversal": [],
+                "mappingOmissions": 0
+              },
+              {
+                "side": "head",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 4
+              }
+            ]
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 58.7228230000037,
+              "git": 1862.991365000009,
+              "compilerRequests": 2,
+              "compiler": 9557.406593000007,
+              "graph": 120.20526099999552,
+              "traversal": 0.9649399999907473,
+              "risk": 0.42719399998895824,
+              "report": 20.95271700002195,
+              "publicationPreparation": 2.0945150000043213,
+              "databaseWrite": 452.21806699999433,
+              "endToEnd": 12120.403223000001,
+              "acceptedToPersisted": 12081.812028,
+              "databaseLoad": 144.69097799999872
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 212736,
+            "reportBytes": 45433,
+            "failure": [
+              {
+                "side": "base",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 4
+              },
+              {
+                "side": "head",
+                "unavailable": null,
+                "traversal": [],
+                "mappingOmissions": 0
+              }
+            ]
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 38.866917999999714,
+              "git": 1569.632507000002,
+              "compilerRequests": 2,
+              "compiler": 9819.496444999997,
+              "graph": 239.55554299999494,
+              "traversal": 1.0747860000119545,
+              "risk": 2.5973900000099093,
+              "report": 15.336930999983451,
+              "publicationPreparation": 2.745567000005394,
+              "databaseWrite": 742.2851410000003,
+              "endToEnd": 12461.139697999999,
+              "acceptedToPersisted": 12436.159883,
+              "databaseLoad": 257.42355300000054
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 63.097171000001254,
+              "git": 1550.3706390000007,
+              "compilerRequests": 2,
+              "compiler": 9962.950369999991,
+              "graph": 222.3320490000042,
+              "traversal": 1.2550800000026356,
+              "risk": 2.2044800000003306,
+              "report": 18.651008999993792,
+              "publicationPreparation": 3.156540000010864,
+              "databaseWrite": 745.4721109999955,
+              "endToEnd": 12609.638202999995,
+              "acceptedToPersisted": 12574.812963999997,
+              "databaseLoad": 265.208421000003
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 45.65654500000528,
+              "git": 1556.1345579999906,
+              "compilerRequests": 2,
+              "compiler": 9101.948130999983,
+              "graph": 160.60780899999372,
+              "traversal": 0.8149260000209324,
+              "risk": 0.855383999994956,
+              "report": 7.297435999993468,
+              "publicationPreparation": 2.0702020000026096,
+              "databaseWrite": 737.7793539999984,
+              "endToEnd": 11642.964489999998,
+              "acceptedToPersisted": 11617.758868000004,
+              "databaseLoad": 289.94833199999994
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 32.539346000005025,
+              "git": 1448.0423099999898,
+              "compilerRequests": 2,
+              "compiler": 9032.031014999986,
+              "graph": 120.84892799999216,
+              "traversal": 0.7613479999999981,
+              "risk": 0.82971700001508,
+              "report": 6.6229839999869,
+              "publicationPreparation": 1.7524039999989327,
+              "databaseWrite": 713.2777979999955,
+              "endToEnd": 11382.087530999997,
+              "acceptedToPersisted": 11359.376653999992,
+              "databaseLoad": 269.8056819999765
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 41.4775189999782,
+              "git": 1476.784111999994,
+              "compilerRequests": 2,
+              "compiler": 8990.206429000013,
+              "graph": 125.02292399998987,
+              "traversal": 0.8440920000139158,
+              "risk": 0.9513149999838788,
+              "report": 9.600918000011006,
+              "publicationPreparation": 1.9839260000153445,
+              "databaseWrite": 689.3111689999932,
+              "endToEnd": 11366.388341999991,
+              "acceptedToPersisted": 11339.18007599999,
+              "databaseLoad": 269.89733800000977
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 40.814549999980954,
+              "git": 1476.9389110000047,
+              "compilerRequests": 2,
+              "compiler": 9837.490057999967,
+              "graph": 121.31856600000174,
+              "traversal": 2.3972199999843724,
+              "risk": 1.6292740000062622,
+              "report": 21.797841999999946,
+              "publicationPreparation": 3.508103000000119,
+              "databaseWrite": 497.22143700000015,
+              "endToEnd": 12033.07678100001,
+              "acceptedToPersisted": 12006.361336000002,
+              "databaseLoad": 156.42922699998599
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 212736,
+            "reportBytes": 45433,
+            "failure": [
+              {
+                "side": "base",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 4
+              },
+              {
+                "side": "head",
+                "unavailable": null,
+                "traversal": [],
+                "mappingOmissions": 0
+              }
+            ]
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 45.36806099998648,
+              "git": 1531.3557529999816,
+              "compilerRequests": 2,
+              "compiler": 9396.351175999996,
+              "graph": 167.25517700001365,
+              "traversal": 0.7422070000029635,
+              "risk": 1.3395829999935813,
+              "report": 7.271616999991238,
+              "publicationPreparation": 2.6487799999886192,
+              "databaseWrite": 717.2427310000057,
+              "endToEnd": 11904.746604999993,
+              "acceptedToPersisted": 11875.105620999995,
+              "databaseLoad": 344.8028420000046
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 34.71648699999787,
+              "git": 1444.517129999993,
+              "compilerRequests": 2,
+              "compiler": 9763.700384999975,
+              "graph": 120.36337599999388,
+              "traversal": 1.000062999984948,
+              "risk": 0.3457300000009127,
+              "report": 9.464923000021372,
+              "publicationPreparation": 2.149628000013763,
+              "databaseWrite": 367.0045570000075,
+              "endToEnd": 11770.123608000024,
+              "acceptedToPersisted": 11745.896893000026,
+              "databaseLoad": 143.68402999997488
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 212736,
+            "reportBytes": 45433,
+            "failure": [
+              {
+                "side": "base",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 4
+              },
+              {
+                "side": "head",
+                "unavailable": null,
+                "traversal": [],
+                "mappingOmissions": 0
+              }
+            ]
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 45.27921400000923,
+              "git": 1425.1312049999833,
+              "compilerRequests": 2,
+              "compiler": 8559.173042999988,
+              "graph": 241.74497899998096,
+              "traversal": 1.0644540000066627,
+              "risk": 1.4477380000171252,
+              "report": 13.624649999954272,
+              "publicationPreparation": 2.0048269999970216,
+              "databaseWrite": 814.5970470000175,
+              "endToEnd": 11132.98606699999,
+              "acceptedToPersisted": 11107.340754000004,
+              "databaseLoad": 283.6117169999925
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 38.908663000009255,
+              "git": 1371.3916570000001,
+              "compilerRequests": 2,
+              "compiler": 8628.79319300002,
+              "graph": 162.56117899998208,
+              "traversal": 0.8480599999893457,
+              "risk": 0.9072579999919981,
+              "report": 7.706480000022566,
+              "publicationPreparation": 1.8756719999946654,
+              "databaseWrite": 709.5028600000078,
+              "endToEnd": 10946.26542499999,
+              "acceptedToPersisted": 10925.721835000004,
+              "databaseLoad": 251.34997899999144
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 47.316462999995565,
+              "git": 1584.6416409999947,
+              "compilerRequests": 2,
+              "compiler": 10210.489377999998,
+              "traversal": 1.7818050000059884,
+              "risk": 1.252463999990141,
+              "report": 14.842390000005253,
+              "publicationPreparation": 1.6578150000132155,
+              "databaseWrite": 23.91019399999641,
+              "endToEnd": 11920.169221000018,
+              "acceptedToPersisted": 11890.777896000014,
+              "databaseLoad": 0.08272000000579283
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 0,
+            "reportBytes": 9148,
+            "failure": [
+              {
+                "side": "base",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 4
+              },
+              {
+                "side": "head",
+                "unavailable": "PARSER_TIMEOUT",
+                "mappingOmissions": 4
+              }
+            ]
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 53.7117530000105,
+              "git": 1772.8746619999874,
+              "compilerRequests": 2,
+              "compiler": 9061.699577000021,
+              "graph": 184.57380000001285,
+              "traversal": 0.7588370000012219,
+              "risk": 0.8542369999922812,
+              "report": 8.233522000024095,
+              "publicationPreparation": 2.7990980000176933,
+              "databaseWrite": 915.3377909999981,
+              "endToEnd": 12040.986223999993,
+              "acceptedToPersisted": 12008.03405300001,
+              "databaseLoad": 335.3607409999822
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 37.15940600002068,
+              "git": 1474.1581199999782,
+              "compilerRequests": 2,
+              "compiler": 8245.34557299997,
+              "graph": 199.3511480000161,
+              "traversal": 0.982475999975577,
+              "risk": 0.8409830000018701,
+              "report": 8.136559000005946,
+              "publicationPreparation": 1.8895999999949709,
+              "databaseWrite": 655.7444810000015,
+              "endToEnd": 10651.193487000011,
+              "acceptedToPersisted": 10627.835713000008,
+              "databaseLoad": 245.47823599999538
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 36.227750999998534,
+              "git": 1317.9692599999835,
+              "compilerRequests": 2,
+              "compiler": 7989.50509999998,
+              "graph": 176.05209800001467,
+              "traversal": 0.7068539999308996,
+              "risk": 0.8715550000197254,
+              "report": 6.814737000095192,
+              "publicationPreparation": 1.9740210000309162,
+              "databaseWrite": 726.7100840000203,
+              "endToEnd": 10281.628670000035,
+              "acceptedToPersisted": 10260.578238000016,
+              "databaseLoad": 266.77236699999776
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 39.267316000012215,
+              "git": 1315.167146999971,
+              "compilerRequests": 2,
+              "compiler": 8057.576817000052,
+              "graph": 117.02061699994374,
+              "traversal": 0.6902000000118278,
+              "risk": 0.8787949999677949,
+              "report": 6.510413000010885,
+              "publicationPreparation": 1.9242450000019744,
+              "databaseWrite": 639.1695300000138,
+              "endToEnd": 10206.774539000005,
+              "acceptedToPersisted": 10180.561505999998,
+              "databaseLoad": 222.33781100000488
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 33.78078500000993,
+              "git": 1387.9804649999714,
+              "compilerRequests": 2,
+              "compiler": 1729.9412649999722,
+              "graph": 18.656239999982063,
+              "traversal": 0.07959999999729916,
+              "risk": 0.10291399998823181,
+              "report": 0.9077490000636317,
+              "publicationPreparation": 0.2385750000248663,
+              "databaseWrite": 80.46782699995674,
+              "endToEnd": 3273.342818999954,
+              "acceptedToPersisted": 3253.582507999963,
+              "databaseLoad": 27.37794000003487
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.2838380000321195,
+              "git": 244.96667799999705,
+              "compilerRequests": 2,
+              "compiler": 838.1000050000148,
+              "graph": 19.010547000041697,
+              "traversal": 0.07906499999808148,
+              "risk": 0.09252399997785687,
+              "report": 0.6393430000171065,
+              "publicationPreparation": 0.20906000002287328,
+              "databaseWrite": 97.93599899997935,
+              "endToEnd": 1208.4283339999965,
+              "acceptedToPersisted": 1205.6232249999885,
+              "databaseLoad": 28.450857000018004
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 8.595405999978539,
+              "git": 243.82651899999473,
+              "compilerRequests": 2,
+              "compiler": 847.8016910000006,
+              "graph": 14.074706999992486,
+              "traversal": 0.08487700001569465,
+              "risk": 0.11063099995953962,
+              "report": 0.91736000002129,
+              "publicationPreparation": 0.23597199999494478,
+              "databaseWrite": 84.88230499997735,
+              "endToEnd": 1207.8060319999931,
+              "acceptedToPersisted": 1200.9418899999582,
+              "databaseLoad": 23.068034999945667
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.067402999964543,
+              "git": 253.8049549999996,
+              "compilerRequests": 2,
+              "compiler": 859.0159289999283,
+              "graph": 14.959192999929655,
+              "traversal": 0.0804160000407137,
+              "risk": 0.13173500000266358,
+              "report": 0.8224939999636263,
+              "publicationPreparation": 0.21227500005625188,
+              "databaseWrite": 93.07154499995522,
+              "endToEnd": 1232.180486999976,
+              "acceptedToPersisted": 1228.6117799999774,
+              "databaseLoad": 23.496328999986872
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.9385749999783,
+              "git": 251.12853100005304,
+              "compilerRequests": 2,
+              "compiler": 871.1628120000241,
+              "graph": 12.99373599991668,
+              "traversal": 0.08186899998690933,
+              "risk": 0.08580899995286018,
+              "report": 0.7703710000496358,
+              "publicationPreparation": 0.24417600000742823,
+              "databaseWrite": 79.18637999997009,
+              "endToEnd": 1224.249873999972,
+              "acceptedToPersisted": 1220.9142119999742,
+              "databaseLoad": 37.86109999998007
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.3136889999732375,
+              "git": 250.0893389999983,
+              "compilerRequests": 2,
+              "compiler": 871.6833700000425,
+              "graph": 14.778966000012588,
+              "traversal": 0.07805399998323992,
+              "risk": 0.07932900002924725,
+              "report": 0.663853999983985,
+              "publicationPreparation": 0.21767899999395013,
+              "databaseWrite": 91.57629799999995,
+              "endToEnd": 1240.3218249999918,
+              "acceptedToPersisted": 1235.7951829999802,
+              "databaseLoad": 26.901157999993302
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.114300999965053,
+              "git": 244.3112170000095,
+              "compilerRequests": 2,
+              "compiler": 868.8463419999462,
+              "graph": 12.543605999962892,
+              "traversal": 0.12375700002303347,
+              "risk": 0.1263819999876432,
+              "report": 1.3029319999623112,
+              "publicationPreparation": 0.2054389999830164,
+              "databaseWrite": 87.7603690000251,
+              "endToEnd": 1223.2498460000497,
+              "acceptedToPersisted": 1219.7379599999986,
+              "databaseLoad": 35.19112799997674
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.781125000037719,
+              "git": 260.3629859999637,
+              "compilerRequests": 2,
+              "compiler": 890.8958729999722,
+              "graph": 24.626506999949925,
+              "traversal": 0.14631799998460338,
+              "risk": 0.14815999998245388,
+              "report": 1.531886000011582,
+              "publicationPreparation": 0.40434400003869087,
+              "databaseWrite": 84.99606799997855,
+              "endToEnd": 1273.843955999997,
+              "acceptedToPersisted": 1270.4751520000282,
+              "databaseLoad": 27.642912000010256
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.09610900003463,
+              "git": 250.60458300000755,
+              "compilerRequests": 2,
+              "compiler": 1121.908854999987,
+              "graph": 17.49749099998735,
+              "traversal": 0.1332330000004731,
+              "risk": 0.0870180000201799,
+              "report": 1.149970000027679,
+              "publicationPreparation": 0.24277800001436844,
+              "databaseWrite": 92.1767080000136,
+              "endToEnd": 1493.1100910000387,
+              "acceptedToPersisted": 1489.2727630000445,
+              "databaseLoad": 33.92519800004084
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.976084000023548,
+              "git": 254.3647939999937,
+              "compilerRequests": 2,
+              "compiler": 867.4083420000388,
+              "graph": 13.21628699998837,
+              "traversal": 0.08576200006064028,
+              "risk": 0.15607299999101087,
+              "report": 1.1290149998967536,
+              "publicationPreparation": 0.23580199998104945,
+              "databaseWrite": 88.93106899998384,
+              "endToEnd": 1236.7852509999648,
+              "acceptedToPersisted": 1232.9723729999969,
+              "databaseLoad": 35.30683999997564
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.34008699998958,
+              "git": 244.55079899996053,
+              "compilerRequests": 2,
+              "compiler": 901.2786990000168,
+              "graph": 15.468919999955688,
+              "traversal": 0.08816700003808364,
+              "risk": 0.08077800000319257,
+              "report": 0.6532869999646209,
+              "publicationPreparation": 0.20255599997472018,
+              "databaseWrite": 82.22240899997996,
+              "endToEnd": 1254.2972960000043,
+              "acceptedToPersisted": 1250.1900959999766,
+              "databaseLoad": 26.34477500000503
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.528867999964859,
+              "git": 270.9674800000503,
+              "compilerRequests": 2,
+              "compiler": 965.9492440000176,
+              "graph": 13.145662999944761,
+              "traversal": 0.08219599997391924,
+              "risk": 0.08427200000733137,
+              "report": 0.803738999995403,
+              "publicationPreparation": 0.21207399998093024,
+              "databaseWrite": 75.67881399998441,
+              "endToEnd": 1337.886577999976,
+              "acceptedToPersisted": 1334.7161899999483,
+              "databaseLoad": 30.95323099999223
+            },
+            "peakRssKiB": 298124,
+            "graphRowBytes": 425472,
+            "reportBytes": 46307
+          }
+        ],
+        "reuse": [
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.760586999999759,
+              "snapshotHits": 1,
+              "snapshotLoad": 25.563798000000588,
+              "snapshotMisses": 1,
+              "git": 233.67000899999994,
+              "compilerRequests": 1,
+              "compiler": 450.72859199999994,
+              "graph": 8.820423000000119,
+              "traversal": 0.1092770000004748,
+              "risk": 0.2976989999997386,
+              "report": 0.9905619999999544,
+              "publicationPreparation": 0.2076550000001589,
+              "databaseWrite": 46.75931500000024,
+              "endToEnd": 777.7330150000003,
+              "acceptedToPersisted": 774.439249,
+              "databaseLoad": 34.71032800000012
+            },
+            "peakRssKiB": 282580,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.158375999999862,
+              "snapshotHits": 1,
+              "snapshotLoad": 20.78438099999994,
+              "snapshotMisses": 1,
+              "git": 214.358921,
+              "compilerRequests": 1,
+              "compiler": 452.64626200000066,
+              "graph": 13.52712799999972,
+              "traversal": 0.11503600000014558,
+              "risk": 0.4998599999998987,
+              "report": 1.080975999999282,
+              "publicationPreparation": 0.23703500000010536,
+              "databaseWrite": 52.93098800000007,
+              "endToEnd": 768.9135570000003,
+              "acceptedToPersisted": 763.9292530000002,
+              "databaseLoad": 47.67439599999943
+            },
+            "peakRssKiB": 285892,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.023314000000028,
+              "snapshotHits": 1,
+              "snapshotLoad": 26.146131000000423,
+              "snapshotMisses": 1,
+              "git": 229.25396499999988,
+              "compilerRequests": 1,
+              "compiler": 470.7515720000001,
+              "graph": 9.58215300000029,
+              "traversal": 0.2491939999990791,
+              "risk": 0.24427800000012212,
+              "report": 1.183776000000762,
+              "publicationPreparation": 0.3306770000008328,
+              "databaseWrite": 52.706647999999404,
+              "endToEnd": 801.9719079999995,
+              "acceptedToPersisted": 796.9480100000001,
+              "databaseLoad": 37.135973999999806
+            },
+            "peakRssKiB": 289348,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.023884999999609,
+              "snapshotHits": 1,
+              "snapshotLoad": 16.772617000000537,
+              "snapshotMisses": 1,
+              "git": 226.458748,
+              "compilerRequests": 1,
+              "compiler": 433.28978499999994,
+              "graph": 11.61150699999962,
+              "traversal": 0.08747700000003533,
+              "risk": 0.09892200000012963,
+              "report": 0.7935409999990952,
+              "publicationPreparation": 0.20388700000057725,
+              "databaseWrite": 52.88011800000004,
+              "endToEnd": 753.8844960000006,
+              "acceptedToPersisted": 749.7745400000003,
+              "databaseLoad": 32.60507099999995
+            },
+            "peakRssKiB": 294088,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.439601000000039,
+              "snapshotHits": 1,
+              "snapshotLoad": 20.825890000000072,
+              "snapshotMisses": 1,
+              "git": 216.83851200000026,
+              "compilerRequests": 1,
+              "compiler": 434.2119709999997,
+              "graph": 8.659590999999637,
+              "traversal": 0.0870889999996507,
+              "risk": 0.09154900000066846,
+              "report": 1.0055569999994987,
+              "publicationPreparation": 0.2084500000000844,
+              "databaseWrite": 46.071687000000566,
+              "endToEnd": 738.6902360000004,
+              "acceptedToPersisted": 734.8406690000002,
+              "databaseLoad": 22.75549300000057
+            },
+            "peakRssKiB": 298980,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.30621500000052,
+              "snapshotHits": 1,
+              "snapshotLoad": 20.380888999999115,
+              "snapshotMisses": 1,
+              "git": 236.35829399999966,
+              "compilerRequests": 1,
+              "compiler": 425.82342900000003,
+              "graph": 9.285084999999526,
+              "traversal": 0.0932329999996,
+              "risk": 0.09365499999967142,
+              "report": 0.8169560000005731,
+              "publicationPreparation": 0.2232640000001993,
+              "databaseWrite": 54.081662000000506,
+              "endToEnd": 758.0880200000001,
+              "acceptedToPersisted": 754.0530780000008,
+              "databaseLoad": 23.752386000000115
+            },
+            "peakRssKiB": 303300,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.015352999999777,
+              "snapshotHits": 1,
+              "snapshotLoad": 14.173970999999256,
+              "snapshotMisses": 1,
+              "git": 242.53336299999955,
+              "compilerRequests": 1,
+              "compiler": 453.2914919999994,
+              "graph": 8.990616000000955,
+              "traversal": 0.09376699999847915,
+              "risk": 0.10642999999981839,
+              "report": 1.0458490000019083,
+              "publicationPreparation": 0.21440000000075088,
+              "databaseWrite": 56.83958899999925,
+              "endToEnd": 786.5860339999999,
+              "acceptedToPersisted": 782.9136419999995,
+              "databaseLoad": 32.015997000000425
+            },
+            "peakRssKiB": 312476,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.425536999999167,
+              "snapshotHits": 1,
+              "snapshotLoad": 18.67158500000005,
+              "snapshotMisses": 1,
+              "git": 246.2272580000008,
+              "compilerRequests": 1,
+              "compiler": 452.1705610000008,
+              "graph": 9.143416999999317,
+              "traversal": 0.09055399999851943,
+              "risk": 0.09429199999976845,
+              "report": 0.8654490000026271,
+              "publicationPreparation": 0.22725999999966007,
+              "databaseWrite": 45.91977299999962,
+              "endToEnd": 781.2238130000005,
+              "acceptedToPersisted": 778.2078939999992,
+              "databaseLoad": 30.44595400000071
+            },
+            "peakRssKiB": 317228,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.05393499999991,
+              "snapshotHits": 1,
+              "snapshotLoad": 16.153747999998814,
+              "snapshotMisses": 1,
+              "git": 225.98663900000065,
+              "compilerRequests": 1,
+              "compiler": 448.28838599999835,
+              "graph": 10.751664000001256,
+              "traversal": 0.09180399999968358,
+              "risk": 0.09427300000061223,
+              "report": 0.7615720000012516,
+              "publicationPreparation": 0.21082599999863305,
+              "databaseWrite": 49.70173900000009,
+              "endToEnd": 761.9863079999996,
+              "acceptedToPersisted": 757.4991119999995,
+              "databaseLoad": 26.46760499999982
+            },
+            "peakRssKiB": 317352,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.7141240000000835,
+              "snapshotHits": 1,
+              "snapshotLoad": 13.486644000000524,
+              "snapshotMisses": 1,
+              "git": 219.30499099999906,
+              "compilerRequests": 1,
+              "compiler": 447.51962599999933,
+              "graph": 12.689018999999462,
+              "traversal": 0.08884500000203843,
+              "risk": 0.08878700000059325,
+              "report": 0.6821089999975811,
+              "publicationPreparation": 0.2162640000005922,
+              "databaseWrite": 51.15026899999975,
+              "endToEnd": 754.2461129999992,
+              "acceptedToPersisted": 750.3554060000006,
+              "databaseLoad": 26.00648199999887
+            },
+            "peakRssKiB": 322040,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.847096999999849,
+              "snapshotHits": 1,
+              "snapshotLoad": 15.783116999999038,
+              "snapshotMisses": 1,
+              "git": 232.4093789999988,
+              "compilerRequests": 1,
+              "compiler": 442.9806979999994,
+              "graph": 9.159880999999586,
+              "traversal": 0.09605100000044331,
+              "risk": 0.09624199999962002,
+              "report": 0.786935000000085,
+              "publicationPreparation": 0.27118200000040815,
+              "databaseWrite": 66.15572400000019,
+              "endToEnd": 778.3445460000003,
+              "acceptedToPersisted": 773.9752879999996,
+              "databaseLoad": 32.13795399999981
+            },
+            "peakRssKiB": 326500,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.361976000000141,
+              "snapshotHits": 1,
+              "snapshotLoad": 24.202815999999075,
+              "snapshotMisses": 1,
+              "git": 242.3897049999996,
+              "compilerRequests": 1,
+              "compiler": 519.26044,
+              "graph": 9.678161000001637,
+              "traversal": 0.10241700000187848,
+              "risk": 0.0986220000013418,
+              "report": 0.7169969999977184,
+              "publicationPreparation": 0.24384599999939383,
+              "databaseWrite": 59.52750399999968,
+              "endToEnd": 867.5880469999993,
+              "acceptedToPersisted": 862.9176580000003,
+              "databaseLoad": 32.71635900000001
+            },
+            "peakRssKiB": 330484,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.601292999999714,
+              "snapshotHits": 1,
+              "snapshotLoad": 14.618436999997357,
+              "snapshotMisses": 1,
+              "git": 240.76451299999826,
+              "compilerRequests": 1,
+              "compiler": 464.88170400000126,
+              "graph": 8.821859000001496,
+              "traversal": 0.13694000000032247,
+              "risk": 0.09513800000058836,
+              "report": 0.9721209999988787,
+              "publicationPreparation": 0.20927099999971688,
+              "databaseWrite": 46.441899000001285,
+              "endToEnd": 785.5011709999999,
+              "acceptedToPersisted": 781.8917680000013,
+              "databaseLoad": 29.69322699999975
+            },
+            "peakRssKiB": 334728,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.712062000000515,
+              "snapshotHits": 1,
+              "snapshotLoad": 18.44068900000093,
+              "snapshotMisses": 1,
+              "git": 234.1762839999992,
+              "compilerRequests": 1,
+              "compiler": 451.5793130000002,
+              "graph": 9.130638999999064,
+              "traversal": 0.1840329999995447,
+              "risk": 0.10138099999858241,
+              "report": 1.008763000001636,
+              "publicationPreparation": 0.22690700000021025,
+              "databaseWrite": 51.9377199999999,
+              "endToEnd": 774.9790460000004,
+              "acceptedToPersisted": 771.8235960000002,
+              "databaseLoad": 29.542841999998927
+            },
+            "peakRssKiB": 343212,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.63809399999991,
+              "snapshotHits": 1,
+              "snapshotLoad": 18.94127800000024,
+              "snapshotMisses": 1,
+              "git": 243.08140300000014,
+              "compilerRequests": 1,
+              "compiler": 454.098218000001,
+              "graph": 9.299793999998656,
+              "traversal": 0.12523899999905552,
+              "risk": 0.11803000000145403,
+              "report": 0.8985929999998916,
+              "publicationPreparation": 0.20767700000033074,
+              "databaseWrite": 50.426464000000124,
+              "endToEnd": 786.5813370000014,
+              "acceptedToPersisted": 782.229322000001,
+              "databaseLoad": 32.08914000000004
+            },
+            "peakRssKiB": 347612,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.211692000000767,
+              "snapshotHits": 1,
+              "snapshotLoad": 21.345217000001867,
+              "snapshotMisses": 1,
+              "git": 247.70903599999838,
+              "compilerRequests": 1,
+              "compiler": 457.36509000000115,
+              "graph": 9.234327000000121,
+              "traversal": 0.09873899999911373,
+              "risk": 0.14101400000072317,
+              "report": 0.6904660000000149,
+              "publicationPreparation": 0.20320100000026287,
+              "databaseWrite": 54.303813999998965,
+              "endToEnd": 798.5799150000003,
+              "acceptedToPersisted": 795.7522420000005,
+              "databaseLoad": 33.974349000000075
+            },
+            "peakRssKiB": 354548,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.52676000000065,
+              "snapshotHits": 1,
+              "snapshotLoad": 16.249300999996194,
+              "snapshotMisses": 1,
+              "git": 248.8154910000012,
+              "compilerRequests": 1,
+              "compiler": 436.6896949999973,
+              "graph": 8.739173000001756,
+              "traversal": 0.0836890000027779,
+              "risk": 0.07972200000222074,
+              "report": 0.6389639999943029,
+              "publicationPreparation": 0.21448600000076112,
+              "databaseWrite": 50.49397200000021,
+              "endToEnd": 771.9080649999996,
+              "acceptedToPersisted": 767.8611659999988,
+              "databaseLoad": 26.661605000001146
+            },
+            "peakRssKiB": 358844,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.940722999999707,
+              "snapshotHits": 1,
+              "snapshotLoad": 18.73014400000102,
+              "snapshotMisses": 1,
+              "git": 248.43077500000072,
+              "compilerRequests": 1,
+              "compiler": 449.2371759999987,
+              "graph": 9.194702000000689,
+              "traversal": 0.0888619999968796,
+              "risk": 0.07984899999792106,
+              "report": 0.6607320000039181,
+              "publicationPreparation": 0.2175310000020545,
+              "databaseWrite": 50.025346999998874,
+              "endToEnd": 787.5447260000001,
+              "acceptedToPersisted": 782.9369970000007,
+              "databaseLoad": 31.836246999999275
+            },
+            "peakRssKiB": 362876,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.145445000001928,
+              "snapshotHits": 1,
+              "snapshotLoad": 29.421223999997892,
+              "snapshotMisses": 1,
+              "git": 247.20178099999976,
+              "compilerRequests": 1,
+              "compiler": 451.74269300000014,
+              "graph": 10.149170000000595,
+              "traversal": 0.133918999999878,
+              "risk": 0.131956999997783,
+              "report": 1.2596880000019155,
+              "publicationPreparation": 0.3202950000013516,
+              "databaseWrite": 47.93990800000029,
+              "endToEnd": 798.2031610000013,
+              "acceptedToPersisted": 793.920903000002,
+              "databaseLoad": 28.68401299999823
+            },
+            "peakRssKiB": 367488,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.2209380000022065,
+              "snapshotHits": 1,
+              "snapshotLoad": 20.154504999998608,
+              "snapshotMisses": 1,
+              "git": 244.54804100000183,
+              "compilerRequests": 1,
+              "compiler": 453.36933299999873,
+              "graph": 8.715312999996968,
+              "traversal": 0.08526200000051176,
+              "risk": 0.0776609999993525,
+              "report": 0.619314999999915,
+              "publicationPreparation": 0.2057760000025155,
+              "databaseWrite": 50.09323899999799,
+              "endToEnd": 788.2920999999988,
+              "acceptedToPersisted": 784.4115070000007,
+              "databaseLoad": 32.3435610000015
+            },
+            "peakRssKiB": 371924,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 8.219261999998707,
+              "snapshotHits": 1,
+              "snapshotLoad": 18.478829000003316,
+              "snapshotMisses": 1,
+              "git": 251.41588499999853,
+              "compilerRequests": 1,
+              "compiler": 512.4457030000012,
+              "graph": 7.145025000001624,
+              "traversal": 0.09049299999969662,
+              "risk": 0.10229799999797251,
+              "report": 0.9475810000003548,
+              "publicationPreparation": 0.2523959999998624,
+              "databaseWrite": 55.08931599999778,
+              "endToEnd": 858.6953609999982,
+              "acceptedToPersisted": 854.5627759999988,
+              "databaseLoad": 32.50002200000017
+            },
+            "peakRssKiB": 373344,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.370381000000634,
+              "snapshotHits": 1,
+              "snapshotLoad": 18.909584999997605,
+              "snapshotMisses": 1,
+              "git": 257.9265169999999,
+              "compilerRequests": 1,
+              "compiler": 444.5400100000006,
+              "graph": 6.356239000000642,
+              "traversal": 0.08550600000307895,
+              "risk": 0.08000600000013947,
+              "report": 0.6823139999942214,
+              "publicationPreparation": 0.2080820000010135,
+              "databaseWrite": 52.69605899999806,
+              "endToEnd": 795.1332819999989,
+              "acceptedToPersisted": 790.4742330000008,
+              "databaseLoad": 28.450089999998454
+            },
+            "peakRssKiB": 389560,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.902556999997614,
+              "snapshotHits": 1,
+              "snapshotLoad": 17.195440999999846,
+              "snapshotMisses": 1,
+              "git": 262.34471699999995,
+              "compilerRequests": 1,
+              "compiler": 451.53552800000034,
+              "graph": 9.500306000001729,
+              "traversal": 0.08185100000264356,
+              "risk": 0.07726800000091316,
+              "report": 0.693104999998468,
+              "publicationPreparation": 0.19526399999813293,
+              "databaseWrite": 53.40879900000073,
+              "endToEnd": 805.6724329999997,
+              "acceptedToPersisted": 801.2321879999981,
+              "databaseLoad": 28.927999999999884
+            },
+            "peakRssKiB": 390088,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.533049999998184,
+              "snapshotHits": 1,
+              "snapshotLoad": 20.346867000000202,
+              "snapshotMisses": 1,
+              "git": 250.26642999999967,
+              "compilerRequests": 1,
+              "compiler": 468.6467490000032,
+              "graph": 6.667981000002328,
+              "traversal": 0.09016500000143424,
+              "risk": 0.16672399999879417,
+              "report": 1.0124619999987772,
+              "publicationPreparation": 0.22351200000048266,
+              "databaseWrite": 55.719874999998865,
+              "endToEnd": 814.2828669999981,
+              "acceptedToPersisted": 810.0494379999982,
+              "databaseLoad": 24.70835200000147
+            },
+            "peakRssKiB": 390088,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.648893000001408,
+              "snapshotHits": 1,
+              "snapshotLoad": 24.321287999999186,
+              "snapshotMisses": 1,
+              "git": 256.212015000001,
+              "compilerRequests": 1,
+              "compiler": 459.19013899999845,
+              "graph": 9.116610000000946,
+              "traversal": 0.08877200000279117,
+              "risk": 0.09394700000120793,
+              "report": 0.7943099999938568,
+              "publicationPreparation": 0.213408999999956,
+              "databaseWrite": 61.887894999999844,
+              "endToEnd": 822.0763050000023,
+              "acceptedToPersisted": 818.0415200000025,
+              "databaseLoad": 26.170898000000307
+            },
+            "peakRssKiB": 390088,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.770120999997744,
+              "snapshotHits": 1,
+              "snapshotLoad": 16.941547999998875,
+              "snapshotMisses": 1,
+              "git": 257.95951200000127,
+              "compilerRequests": 1,
+              "compiler": 474.0678220000009,
+              "graph": 6.402601999998296,
+              "traversal": 0.1653470000019297,
+              "risk": 0.08378100000118138,
+              "report": 1.0603639999972074,
+              "publicationPreparation": 0.22329700000045705,
+              "databaseWrite": 51.79906399999891,
+              "endToEnd": 818.7529099999992,
+              "acceptedToPersisted": 815.7809039999993,
+              "databaseLoad": 24.98142299999745
+            },
+            "peakRssKiB": 390200,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.509384999997565,
+              "snapshotHits": 1,
+              "snapshotLoad": 18.36937399999806,
+              "snapshotMisses": 1,
+              "git": 279.32508900000175,
+              "compilerRequests": 1,
+              "compiler": 629.4962480000031,
+              "graph": 18.405288999998447,
+              "traversal": 0.10948999999891385,
+              "risk": 0.10350900000048568,
+              "report": 0.8448690000004717,
+              "publicationPreparation": 0.26553100000091945,
+              "databaseWrite": 95.47242099999858,
+              "endToEnd": 1051.3795979999995,
+              "acceptedToPersisted": 1048.3491929999982,
+              "databaseLoad": 29.127072999999655
+            },
+            "peakRssKiB": 390308,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.779228999999759,
+              "snapshotHits": 1,
+              "snapshotLoad": 21.239442000001873,
+              "snapshotMisses": 1,
+              "git": 261.8910560000004,
+              "compilerRequests": 1,
+              "compiler": 435.75548000000344,
+              "graph": 15.385857000001124,
+              "traversal": 0.0837569999966945,
+              "risk": 0.07991600000241306,
+              "report": 0.6664870000022347,
+              "publicationPreparation": 0.2102889999987383,
+              "databaseWrite": 49.63723300000129,
+              "endToEnd": 793.8193480000009,
+              "acceptedToPersisted": 790.072626000001,
+              "databaseLoad": 28.3636379999989
+            },
+            "peakRssKiB": 390444,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.214091000001645,
+              "snapshotHits": 1,
+              "snapshotLoad": 15.703013999998802,
+              "snapshotMisses": 1,
+              "git": 252.74019000000044,
+              "compilerRequests": 1,
+              "compiler": 438.4537309999978,
+              "graph": 6.5503090000020165,
+              "traversal": 0.12762000000293483,
+              "risk": 0.10232999999789172,
+              "report": 4.027337999999872,
+              "publicationPreparation": 0.23704199999701814,
+              "databaseWrite": 49.350266000001284,
+              "endToEnd": 776.855982000001,
+              "acceptedToPersisted": 773.859719,
+              "databaseLoad": 29.49948399999994
+            },
+            "peakRssKiB": 390444,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.760303999999451,
+              "snapshotHits": 1,
+              "snapshotLoad": 21.597537000001466,
+              "snapshotMisses": 1,
+              "git": 245.41254900000058,
+              "compilerRequests": 1,
+              "compiler": 462.1669290000027,
+              "graph": 9.452930999999808,
+              "traversal": 0.08439899999939371,
+              "risk": 0.11725099999966915,
+              "report": 0.7210330000016256,
+              "publicationPreparation": 0.20085300000209827,
+              "databaseWrite": 54.89875000000029,
+              "endToEnd": 803.1546589999998,
+              "acceptedToPersisted": 799.9122950000019,
+              "databaseLoad": 33.55433599999742
+            },
+            "peakRssKiB": 390444,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.999661999998352,
+              "snapshotHits": 1,
+              "snapshotLoad": 21.290782000000036,
+              "snapshotMisses": 1,
+              "git": 243.90614800000185,
+              "compilerRequests": 1,
+              "compiler": 462.99570200000016,
+              "graph": 6.824934000000212,
+              "traversal": 0.08946299999661278,
+              "risk": 0.11255000000164728,
+              "report": 0.8010030000004917,
+              "publicationPreparation": 0.24504700000034063,
+              "databaseWrite": 49.544057999999495,
+              "endToEnd": 795.8238469999997,
+              "acceptedToPersisted": 792.2119169999969,
+              "databaseLoad": 32.39547499999753
+            },
+            "peakRssKiB": 390444,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.179187000001548,
+              "snapshotHits": 1,
+              "snapshotLoad": 20.27765999999974,
+              "snapshotMisses": 1,
+              "git": 253.9028560000006,
+              "compilerRequests": 1,
+              "compiler": 458.9161700000004,
+              "graph": 9.006328999999823,
+              "traversal": 0.08559800000148243,
+              "risk": 0.07438399999955436,
+              "report": 0.6190200000019104,
+              "publicationPreparation": 0.1975429999984044,
+              "databaseWrite": 61.27434799999901,
+              "endToEnd": 813.6941630000001,
+              "acceptedToPersisted": 809.8713229999994,
+              "databaseLoad": 28.714916000000812
+            },
+            "peakRssKiB": 390444,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          }
+        ],
+        "priming": [
+          {
+            "timingsMs": {
+              "queueAndClaim": 22.782961,
+              "snapshotMisses": 2,
+              "snapshotLoad": 20.33735899999988,
+              "git": 215.15622599999995,
+              "compilerRequests": 2,
+              "compiler": 916.3066490000002,
+              "graph": 54.38125099999979,
+              "traversal": 0.7372100000000046,
+              "risk": 1.0564480000000458,
+              "report": 4.534234999999853,
+              "publicationPreparation": 0.26851299999998446,
+              "databaseWrite": 113.02271500000006,
+              "endToEnd": 1394.309901,
+              "acceptedToPersisted": 1352.632411,
+              "databaseLoad": 63.336765000000014
+            },
+            "peakRssKiB": 254976,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 8.204716999999619,
+              "snapshotHits": 1,
+              "snapshotLoad": 28.677248999999847,
+              "snapshotMisses": 1,
+              "git": 219.29024600000002,
+              "compilerRequests": 1,
+              "compiler": 444.672548,
+              "graph": 11.193692000000283,
+              "traversal": 0.2962019999995391,
+              "risk": 0.1649659999998221,
+              "report": 1.1400070000008782,
+              "publicationPreparation": 0.20845500000041284,
+              "databaseWrite": 58.460013999999774,
+              "endToEnd": 777.0168140000001,
+              "acceptedToPersisted": 772.8600889999998,
+              "databaseLoad": 31.401342999999997
+            },
+            "peakRssKiB": 278572,
+            "graphRowBytes": 425472,
+            "snapshotRowBytes": 9117,
+            "reportBytes": 46307
+          }
+        ]
+      }
+    },
+    {
+      "name": "large",
+      "groups": 120,
+      "sourceFiles": 480,
+      "sourceBytes": 36370,
+      "pins": {
+        "repositoryUrl": "https://github.com/impactlens-benchmark/large",
+        "baseSha": "9e013cd5309a5161ba9be6587a56b41a5af9bfea",
+        "headSha": "73e2beff10e6d7117fd55858aa6d29d2deff2962"
+      },
+      "cold": null,
+      "warm": {
+        "queueAndClaim": {
+          "median": 6.08544449999863,
+          "p95": 8.375480000002426
+        },
+        "git": {
+          "median": 559.6257580000001,
+          "p95": 598.4206790000026
+        },
+        "compilerRequests": {
+          "median": 2,
+          "p95": 2
+        },
+        "compiler": {
+          "median": 1149.675502500002,
+          "p95": 1239.8098140000038
+        },
+        "graph": {
+          "median": 47.68508350000593,
+          "p95": 57.48667099999875
+        },
+        "traversal": {
+          "median": 0.18099650000294787,
+          "p95": 0.3925340000005235
+        },
+        "risk": {
+          "median": 0.21984549999979208,
+          "p95": 0.4326209999999264
+        },
+        "report": {
+          "median": 1.884244499999113,
+          "p95": 3.177441000007093
+        },
+        "publicationPreparation": {
+          "median": 0.5511369999967428,
+          "p95": 0.7054859999989276
+        },
+        "databaseWrite": {
+          "median": 244.41024000000107,
+          "p95": 279.1247540000004
+        },
+        "endToEnd": {
+          "median": 2021.3575875000015,
+          "p95": 2127.779994000004
+        },
+        "acceptedToPersisted": {
+          "median": 2017.621472499999,
+          "p95": 2123.547442000003
+        },
+        "databaseLoad": {
+          "median": 62.37822850000157,
+          "p95": 79.01487300000008
+        }
+      },
+      "reuse": {
+        "queueAndClaim": {
+          "median": 5.566729999999552,
+          "p95": 7.699304000001575
+        },
+        "snapshotHits": {
+          "median": 1,
+          "p95": 1
+        },
+        "snapshotLoad": {
+          "median": 38.24087949999739,
+          "p95": 48.94355599999835
+        },
+        "snapshotMisses": {
+          "median": 1,
+          "p95": 1
+        },
+        "git": {
+          "median": 540.5056409999979,
+          "p95": 606.73171
+        },
+        "compilerRequests": {
+          "median": 1,
+          "p95": 1
+        },
+        "compiler": {
+          "median": 594.4113414999974,
+          "p95": 638.0530990000043
+        },
+        "graph": {
+          "median": 24.576840000001994,
+          "p95": 29.20480099999986
+        },
+        "traversal": {
+          "median": 0.1734070000002248,
+          "p95": 0.38443499999993946
+        },
+        "risk": {
+          "median": 0.22362150000026304,
+          "p95": 0.4380600000004051
+        },
+        "report": {
+          "median": 1.7360500000031607,
+          "p95": 2.94044600000052
+        },
+        "publicationPreparation": {
+          "median": 0.551765999998679,
+          "p95": 0.6588669999982812
+        },
+        "databaseWrite": {
+          "median": 136.38913499999944,
+          "p95": 169.6411550000048
+        },
+        "endToEnd": {
+          "median": 1359.4279439999991,
+          "p95": 1446.9499580000002
+        },
+        "acceptedToPersisted": {
+          "median": 1355.2643745000014,
+          "p95": 1442.5485670000053
+        },
+        "databaseLoad": {
+          "median": 64.61733499999991,
+          "p95": 77.71398199999385
+        }
+      },
+      "graphs": [
+        {
+          "sha": "73e2beff10e6d7117fd55858aa6d29d2deff2962",
+          "nodes": 960,
+          "edges": 720,
+          "uncertain": 0,
+          "hash": "5042f4e4a850147548231d7facd49f9eb40338127daba22ab6b1bc464dcab1fc"
+        },
+        {
+          "sha": "9e013cd5309a5161ba9be6587a56b41a5af9bfea",
+          "nodes": 960,
+          "edges": 720,
+          "uncertain": 0,
+          "hash": "865dec567261998590aa36e5680d43474b96beac459c49de465ea2b9808c78a2"
+        }
+      ],
+      "reportHash": "00471315f70bb406cfc7beb2f25bbf95d15cea2aaf1678fbb3cf483a2f9ff6fc",
+      "accuracy": {
+        "symbols": {
+          "tp": 36,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        },
+        "files": {
+          "tp": 36,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        },
+        "endpoints": {
+          "tp": 12,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        }
+      },
+      "completedSamples": {
+        "cold": 0,
+        "warm": 32,
+        "reuse": 32
+      },
+      "samples": {
+        "cold": [],
+        "warm": [
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.3751589999992575,
+              "git": 558.0855019999999,
+              "compilerRequests": 2,
+              "compiler": 1055.0582020000002,
+              "graph": 43.148275999999896,
+              "traversal": 0.2478819999996631,
+              "risk": 0.5237889999998515,
+              "report": 2.007405999999719,
+              "publicationPreparation": 0.44355300000006537,
+              "databaseWrite": 220.60970199999974,
+              "endToEnd": 1893.3634849999999,
+              "acceptedToPersisted": 1888.5717989999994,
+              "databaseLoad": 65.90495699999974
+            },
+            "peakRssKiB": 312552,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.526648000000023,
+              "git": 594.4265050000004,
+              "compilerRequests": 2,
+              "compiler": 1099.9646279999997,
+              "graph": 43.00153500000033,
+              "traversal": 0.3340970000026573,
+              "risk": 0.3686490000000049,
+              "report": 2.7204189999974915,
+              "publicationPreparation": 0.5493199999982608,
+              "databaseWrite": 240.2338000000018,
+              "endToEnd": 1994.2818370000014,
+              "acceptedToPersisted": 1990.1290450000006,
+              "databaseLoad": 58.282665000000634
+            },
+            "peakRssKiB": 328888,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.650732000000062,
+              "git": 561.3048849999996,
+              "compilerRequests": 2,
+              "compiler": 1090.405858,
+              "graph": 44.04088700000102,
+              "traversal": 0.3925340000005235,
+              "risk": 0.23363600000084261,
+              "report": 2.1623409999974683,
+              "publicationPreparation": 0.46482800000012503,
+              "databaseWrite": 249.9351549999992,
+              "endToEnd": 1958.9753389999987,
+              "acceptedToPersisted": 1955.6127029999989,
+              "databaseLoad": 56.421010000000024
+            },
+            "peakRssKiB": 343404,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.387235000000146,
+              "git": 561.1660140000004,
+              "compilerRequests": 2,
+              "compiler": 1116.328802,
+              "graph": 46.39110899999832,
+              "traversal": 0.23980999999912456,
+              "risk": 0.25728999999955704,
+              "report": 2.077871999999843,
+              "publicationPreparation": 0.48540499999944586,
+              "databaseWrite": 279.1247540000004,
+              "endToEnd": 2017.3520009999993,
+              "acceptedToPersisted": 2013.3125280000004,
+              "databaseLoad": 63.65110099999947
+            },
+            "peakRssKiB": 359120,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.749013999999079,
+              "git": 581.0827150000005,
+              "compilerRequests": 2,
+              "compiler": 1107.5180569999993,
+              "graph": 49.1749949999994,
+              "traversal": 0.3703779999996186,
+              "risk": 0.22332300000016403,
+              "report": 2.4608619999999064,
+              "publicationPreparation": 0.5842370000009396,
+              "databaseWrite": 267.66154300000017,
+              "endToEnd": 2021.9674670000004,
+              "acceptedToPersisted": 2017.8672640000004,
+              "databaseLoad": 61.59729400000106
+            },
+            "peakRssKiB": 365540,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.380110000000059,
+              "git": 579.9141580000014,
+              "compilerRequests": 2,
+              "compiler": 1128.0973790000007,
+              "graph": 45.067809999998644,
+              "traversal": 0.21941599999991013,
+              "risk": 0.22574399999939487,
+              "report": 2.1015650000008463,
+              "publicationPreparation": 0.5276750000011816,
+              "databaseWrite": 244.00033099999928,
+              "endToEnd": 2011.4007269999984,
+              "acceptedToPersisted": 2007.2622999999985,
+              "databaseLoad": 77.90310300000056
+            },
+            "peakRssKiB": 367252,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 8.375480000002426,
+              "git": 530.246776,
+              "compilerRequests": 2,
+              "compiler": 1117.1232430000018,
+              "graph": 47.539253999999346,
+              "traversal": 0.3438530000021274,
+              "risk": 0.2016089999997348,
+              "report": 2.7524319999974978,
+              "publicationPreparation": 0.5483650000023772,
+              "databaseWrite": 259.3419619999986,
+              "endToEnd": 1971.1952329999986,
+              "acceptedToPersisted": 1967.5171760000012,
+              "databaseLoad": 68.28976500000135
+            },
+            "peakRssKiB": 367252,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.748153000000457,
+              "git": 540.9422099999974,
+              "compilerRequests": 2,
+              "compiler": 1226.9584849999992,
+              "graph": 53.87949600000138,
+              "traversal": 0.27071300000170595,
+              "risk": 0.22870100000000093,
+              "report": 1.883920999996917,
+              "publicationPreparation": 0.5819759999976668,
+              "databaseWrite": 255.3812910000015,
+              "endToEnd": 2092.4600200000023,
+              "acceptedToPersisted": 2087.779418000002,
+              "databaseLoad": 64.76185400000031
+            },
+            "peakRssKiB": 371940,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.084965999998531,
+              "git": 555.156124000001,
+              "compilerRequests": 2,
+              "compiler": 1239.8098140000038,
+              "graph": 48.0924640000012,
+              "traversal": 0.2252169999992475,
+              "risk": 0.20521800000278745,
+              "report": 1.7217609999970591,
+              "publicationPreparation": 0.5502569999989646,
+              "databaseWrite": 244.82014900000286,
+              "endToEnd": 2101.022143000002,
+              "acceptedToPersisted": 2097.6979170000013,
+              "databaseLoad": 59.851597999997466
+            },
+            "peakRssKiB": 371940,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.739481000000524,
+              "git": 534.8418709999969,
+              "compilerRequests": 2,
+              "compiler": 1159.6100520000036,
+              "graph": 44.9952680000024,
+              "traversal": 0.22686199999952805,
+              "risk": 0.20904700000028242,
+              "report": 1.7406350000019302,
+              "publicationPreparation": 0.5478399999992689,
+              "databaseWrite": 234.3722369999996,
+              "endToEnd": 1987.303383999999,
+              "acceptedToPersisted": 1982.9960720000017,
+              "databaseLoad": 69.60756299999775
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 8.857130000000325,
+              "git": 544.4516520000034,
+              "compilerRequests": 2,
+              "compiler": 1148.2865010000023,
+              "graph": 54.34972900000139,
+              "traversal": 0.2730440000013914,
+              "risk": 0.2553249999982654,
+              "report": 1.9913029999988794,
+              "publicationPreparation": 0.7054859999989276,
+              "databaseWrite": 270.07210100000157,
+              "endToEnd": 2034.1133690000024,
+              "acceptedToPersisted": 2030.0665320000007,
+              "databaseLoad": 69.79878699999972
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.207968999999139,
+              "git": 545.4327779999985,
+              "compilerRequests": 2,
+              "compiler": 1138.5048949999982,
+              "graph": 51.07407100000273,
+              "traversal": 0.2521469999992405,
+              "risk": 0.2066400000003341,
+              "report": 1.8314290000016626,
+              "publicationPreparation": 0.5316539999985253,
+              "databaseWrite": 239.51546400000007,
+              "endToEnd": 1989.3400010000005,
+              "acceptedToPersisted": 1985.5797889999994,
+              "databaseLoad": 57.41263400000025
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.4742889999979525,
+              "git": 534.6653100000003,
+              "compilerRequests": 2,
+              "compiler": 1135.2589750000006,
+              "graph": 49.82508699999744,
+              "traversal": 0.4430000000029395,
+              "risk": 0.20170199999847682,
+              "report": 2.1545289999994566,
+              "publicationPreparation": 0.572783999999956,
+              "databaseWrite": 256.56534600000305,
+              "endToEnd": 1990.2712490000013,
+              "acceptedToPersisted": 1987.146388000001,
+              "databaseLoad": 62.30528599999889
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.482951999998477,
+              "git": 506.1208719999995,
+              "compilerRequests": 2,
+              "compiler": 1151.0645040000018,
+              "graph": 62.478288000005705,
+              "traversal": 0.28143699999782257,
+              "risk": 0.4326209999999264,
+              "report": 3.177441000007093,
+              "publicationPreparation": 1.0839669999986654,
+              "databaseWrite": 391.48906200000056,
+              "endToEnd": 2127.779994000004,
+              "acceptedToPersisted": 2123.547442000003,
+              "databaseLoad": 75.81467799999518
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.348442999995314,
+              "git": 511.9553259999957,
+              "compilerRequests": 2,
+              "compiler": 1204.8690439999991,
+              "graph": 47.52180199999566,
+              "traversal": 0.1557020000036573,
+              "risk": 0.22000000000116415,
+              "report": 1.7893499999991036,
+              "publicationPreparation": 0.6135099999955855,
+              "databaseWrite": 266.8785659999994,
+              "endToEnd": 2042.1265639999983,
+              "acceptedToPersisted": 2039.0449269999954,
+              "databaseLoad": 84.66071800000645
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.253540999998222,
+              "git": 536.6868560000003,
+              "compilerRequests": 2,
+              "compiler": 1190.3164109999925,
+              "graph": 49.47467000000324,
+              "traversal": 0.17799999999988358,
+              "risk": 0.2196719999992638,
+              "report": 1.884568000001309,
+              "publicationPreparation": 0.5334229999934905,
+              "databaseWrite": 239.19445900000574,
+              "endToEnd": 2028.073311,
+              "acceptedToPersisted": 2024.652132000003,
+              "databaseLoad": 56.33863199999905
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.114030000004277,
+              "git": 567.893809000001,
+              "compilerRequests": 2,
+              "compiler": 1174.3009560000064,
+              "graph": 51.53137799999968,
+              "traversal": 0.13992800000414718,
+              "risk": 0.18789799999649404,
+              "report": 1.7605249999978696,
+              "publicationPreparation": 0.5169459999960964,
+              "databaseWrite": 233.33818800000154,
+              "endToEnd": 2038.6053329999995,
+              "acceptedToPersisted": 2035.4971189999997,
+              "databaseLoad": 60.256900000000314
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.782597999997961,
+              "git": 583.357124999995,
+              "compilerRequests": 2,
+              "compiler": 1178.6035489999995,
+              "graph": 48.035430999996606,
+              "traversal": 0.2082620000001043,
+              "risk": 0.24009600000135833,
+              "report": 2.005189999996219,
+              "publicationPreparation": 0.590885999998136,
+              "databaseWrite": 256.0634779999964,
+              "endToEnd": 2082.9460029999973,
+              "acceptedToPersisted": 2078.036285999995,
+              "databaseLoad": 62.42362599999615
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.600055999995675,
+              "git": 598.4206790000026,
+              "compilerRequests": 2,
+              "compiler": 1131.0384330000088,
+              "graph": 45.266788000000815,
+              "traversal": 0.16957600000023376,
+              "risk": 0.2133719999983441,
+              "report": 1.7219909999985248,
+              "publicationPreparation": 0.579861999998684,
+              "databaseWrite": 218.43862600000284,
+              "endToEnd": 2006.062659000003,
+              "acceptedToPersisted": 2002.2343729999993,
+              "databaseLoad": 67.66771999999764
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.735612999997102,
+              "git": 587.8667920000007,
+              "compilerRequests": 2,
+              "compiler": 1125.304670000005,
+              "graph": 44.68177899999864,
+              "traversal": 0.1558910000094329,
+              "risk": 0.21969099999842,
+              "report": 1.7542349999930593,
+              "publicationPreparation": 0.5699559999993653,
+              "databaseWrite": 270.7482320000054,
+              "endToEnd": 2043.0280450000064,
+              "acceptedToPersisted": 2038.8463950000005,
+              "databaseLoad": 55.25350500000059
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.325714999999036,
+              "git": 581.7536729999993,
+              "compilerRequests": 2,
+              "compiler": 1145.1928110000008,
+              "graph": 47.15082000000257,
+              "traversal": 0.1685929999948712,
+              "risk": 0.1886819999999716,
+              "report": 1.8593560000008438,
+              "publicationPreparation": 0.5203249999976833,
+              "databaseWrite": 233.37773700000253,
+              "endToEnd": 2020.7477080000026,
+              "acceptedToPersisted": 2017.3756809999977,
+              "databaseLoad": 61.014562999997
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.652736000003642,
+              "git": 528.0506339999993,
+              "compilerRequests": 2,
+              "compiler": 1139.1826090000031,
+              "graph": 46.73508900000161,
+              "traversal": 0.1552220000012312,
+              "risk": 0.21139899999980116,
+              "report": 2.169613999998546,
+              "publicationPreparation": 0.5815779999975348,
+              "databaseWrite": 231.21749100000306,
+              "endToEnd": 1956.6614310000004,
+              "acceptedToPersisted": 1953.8730510000023,
+              "databaseLoad": 66.71994500000437
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 3.741475000002538,
+              "git": 522.2885040000037,
+              "compilerRequests": 2,
+              "compiler": 1155.0647779999927,
+              "graph": 57.48667099999875,
+              "traversal": 0.12354500000219559,
+              "risk": 0.20430599999963306,
+              "report": 1.3996169999954873,
+              "publicationPreparation": 0.5386619999990216,
+              "databaseWrite": 241.3277220000018,
+              "endToEnd": 1985.9055999999982,
+              "acceptedToPersisted": 1982.9784910000017,
+              "databaseLoad": 79.01487300000008
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.085922999998729,
+              "git": 505.22084899999754,
+              "compilerRequests": 2,
+              "compiler": 1143.2166739999957,
+              "graph": 48.74876300000324,
+              "traversal": 0.17987800000264542,
+              "risk": 0.26016900000104215,
+              "report": 1.7857289999956265,
+              "publicationPreparation": 0.6417230000006384,
+              "databaseWrite": 234.03123100000084,
+              "endToEnd": 1943.7689170000012,
+              "acceptedToPersisted": 1941.0365549999988,
+              "databaseLoad": 72.56313100000261
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.46953900000517,
+              "git": 573.3317300000053,
+              "compilerRequests": 2,
+              "compiler": 1173.2334579999952,
+              "graph": 45.92213900000206,
+              "traversal": 0.17885399999795482,
+              "risk": 0.23598299999866867,
+              "report": 1.7918180000051507,
+              "publicationPreparation": 0.5813110000017332,
+              "databaseWrite": 234.98726399999578,
+              "endToEnd": 2039.641184,
+              "acceptedToPersisted": 2035.7220830000006,
+              "databaseLoad": 63.67797099999734
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.940433000003395,
+              "git": 597.6705960000036,
+              "compilerRequests": 2,
+              "compiler": 1177.8987960000013,
+              "graph": 53.58520999999746,
+              "traversal": 0.16747700000269106,
+              "risk": 0.209567000005336,
+              "report": 1.8160819999902742,
+              "publicationPreparation": 0.5452499999955762,
+              "databaseWrite": 236.17129600000044,
+              "endToEnd": 2078.3173210000023,
+              "acceptedToPersisted": 2075.088957,
+              "databaseLoad": 61.17794400000275
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.43379499999719,
+              "git": 593.7326410000023,
+              "compilerRequests": 2,
+              "compiler": 1178.8583909999943,
+              "graph": 48.6261749999976,
+              "traversal": 0.14249800000106916,
+              "risk": 0.22954699999536388,
+              "report": 1.8077530000009574,
+              "publicationPreparation": 0.5705250000028173,
+              "databaseWrite": 218.54032999999617,
+              "endToEnd": 2054.553369999994,
+              "acceptedToPersisted": 2050.9476739999955,
+              "databaseLoad": 55.459912000005716
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.894308000002638,
+              "git": 580.7147190000032,
+              "compilerRequests": 2,
+              "compiler": 1203.1496449999977,
+              "graph": 44.707810999992944,
+              "traversal": 0.13990799999737646,
+              "risk": 0.2142009999952279,
+              "report": 3.849028000011458,
+              "publicationPreparation": 0.522794000004069,
+              "databaseWrite": 251.46965600000112,
+              "endToEnd": 2093.5453039999993,
+              "acceptedToPersisted": 2090.4369399999996,
+              "databaseLoad": 60.852089000007254
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.052163999993354,
+              "git": 613.5790830000042,
+              "compilerRequests": 2,
+              "compiler": 1241.5919959999883,
+              "graph": 52.19592899999407,
+              "traversal": 0.18211500000325032,
+              "risk": 0.2127360000013141,
+              "report": 2.0963059999921825,
+              "publicationPreparation": 0.5881079999962822,
+              "databaseWrite": 273.38311399999657,
+              "endToEnd": 2195.07792299999,
+              "acceptedToPersisted": 2191.0200579999946,
+              "databaseLoad": 58.141231000001426
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.648994999995921,
+              "git": 577.9262400000007,
+              "compilerRequests": 2,
+              "compiler": 1194.855625000011,
+              "graph": 47.830913000012515,
+              "traversal": 0.15222699999867473,
+              "risk": 0.24111100001027808,
+              "report": 2.5499799999815878,
+              "publicationPreparation": 0.5681469999981346,
+              "databaseWrite": 234.4788499999995,
+              "endToEnd": 2068.3648059999978,
+              "acceptedToPersisted": 2065.3468330000032,
+              "databaseLoad": 62.33283100000699
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.413669000001391,
+              "git": 512.5394640000013,
+              "compilerRequests": 2,
+              "compiler": 1164.0582369999902,
+              "graph": 44.927484999992885,
+              "traversal": 0.14491800000541843,
+              "risk": 0.2028779999964172,
+              "report": 1.6284149999846704,
+              "publicationPreparation": 0.552016999994521,
+              "databaseWrite": 253.76207300000533,
+              "endToEnd": 1986.1537399999943,
+              "acceptedToPersisted": 1983.0403150000056,
+              "databaseLoad": 60.736599000010756
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.823487999994541,
+              "git": 523.9015990000044,
+              "compilerRequests": 2,
+              "compiler": 1112.5281920000125,
+              "graph": 44.53131500000018,
+              "traversal": 0.1399539999983972,
+              "risk": 0.23928600001090672,
+              "report": 1.6811179999931483,
+              "publicationPreparation": 0.5226980000006733,
+              "databaseWrite": 272.608819999994,
+              "endToEnd": 1965.0784299999941,
+              "acceptedToPersisted": 1961.9591680000012,
+              "databaseLoad": 62.59565499999735
+            },
+            "peakRssKiB": 372836,
+            "graphRowBytes": 1275750,
+            "reportBytes": 124179
+          }
+        ],
+        "reuse": [
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.581304999999702,
+              "snapshotHits": 1,
+              "snapshotLoad": 36.654451000001245,
+              "snapshotMisses": 1,
+              "git": 495.56212499999947,
+              "compilerRequests": 1,
+              "compiler": 635.4693990000005,
+              "graph": 24.447040000000015,
+              "traversal": 0.3057459999999992,
+              "risk": 0.6385259999997288,
+              "report": 2.828457999999955,
+              "publicationPreparation": 0.5673870000000534,
+              "databaseWrite": 145.39724999999999,
+              "endToEnd": 1351.033335,
+              "acceptedToPersisted": 1347.290916,
+              "databaseLoad": 63.88366600000063
+            },
+            "peakRssKiB": 305764,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.354105999999774,
+              "snapshotHits": 1,
+              "snapshotLoad": 41.18032199999925,
+              "snapshotMisses": 1,
+              "git": 569.7312530000008,
+              "compilerRequests": 1,
+              "compiler": 604.519679,
+              "graph": 29.20480099999986,
+              "traversal": 0.3002999999998792,
+              "risk": 0.4380600000004051,
+              "report": 2.94044600000052,
+              "publicationPreparation": 0.6506750000007742,
+              "databaseWrite": 153.9094839999998,
+              "endToEnd": 1414.6870640000006,
+              "acceptedToPersisted": 1410.1944460000004,
+              "databaseLoad": 72.66896700000052
+            },
+            "peakRssKiB": 320224,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.841914000000543,
+              "snapshotHits": 1,
+              "snapshotLoad": 43.08086100000037,
+              "snapshotMisses": 1,
+              "git": 603.8443580000003,
+              "compilerRequests": 1,
+              "compiler": 619.9072759999999,
+              "graph": 23.04108399999859,
+              "traversal": 0.38443499999993946,
+              "risk": 0.2585609999987355,
+              "report": 2.2583380000014586,
+              "publicationPreparation": 0.5249149999999645,
+              "databaseWrite": 140.8739430000005,
+              "endToEnd": 1446.9499580000002,
+              "acceptedToPersisted": 1441.9878230000004,
+              "databaseLoad": 60.19714600000043
+            },
+            "peakRssKiB": 334768,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.832612999998673,
+              "snapshotHits": 1,
+              "snapshotLoad": 36.251163999999335,
+              "snapshotMisses": 1,
+              "git": 562.5116850000013,
+              "compilerRequests": 1,
+              "compiler": 606.3871350000009,
+              "graph": 28.780839999999444,
+              "traversal": 0.22556700000131968,
+              "risk": 0.2607800000005227,
+              "report": 2.2166899999974703,
+              "publicationPreparation": 0.46302099999957136,
+              "databaseWrite": 126.46988899999997,
+              "endToEnd": 1373.8985269999994,
+              "acceptedToPersisted": 1370.3100569999988,
+              "databaseLoad": 57.62760199999866
+            },
+            "peakRssKiB": 349436,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 3.769824000000881,
+              "snapshotHits": 1,
+              "snapshotLoad": 29.67798000000039,
+              "snapshotMisses": 1,
+              "git": 581.2309969999988,
+              "compilerRequests": 1,
+              "compiler": 625.6245100000015,
+              "graph": 24.088959000000614,
+              "traversal": 0.3374199999998382,
+              "risk": 0.22751599999901373,
+              "report": 2.2698070000005828,
+              "publicationPreparation": 0.5763019999994867,
+              "databaseWrite": 147.16662600000018,
+              "endToEnd": 1418.6999219999998,
+              "acceptedToPersisted": 1415.9057190000003,
+              "databaseLoad": 64.49587799999972
+            },
+            "peakRssKiB": 361148,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.549977000000581,
+              "snapshotHits": 1,
+              "snapshotLoad": 47.1535849999982,
+              "snapshotMisses": 1,
+              "git": 562.3832579999998,
+              "compilerRequests": 1,
+              "compiler": 575.5024159999994,
+              "graph": 25.367236999998568,
+              "traversal": 0.3032659999989846,
+              "risk": 0.22352800000044226,
+              "report": 2.618188000000373,
+              "publicationPreparation": 0.6019560000004276,
+              "databaseWrite": 136.0562890000001,
+              "endToEnd": 1363.8836840000004,
+              "acceptedToPersisted": 1359.1017530000008,
+              "databaseLoad": 60.89442400000007
+            },
+            "peakRssKiB": 366196,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.545388000000457,
+              "snapshotHits": 1,
+              "snapshotLoad": 34.60838000000149,
+              "snapshotMisses": 1,
+              "git": 526.3643169999996,
+              "compilerRequests": 1,
+              "compiler": 571.7136599999994,
+              "graph": 26.446309999999357,
+              "traversal": 0.23312000000078115,
+              "risk": 0.216630000000805,
+              "report": 2.420875999998316,
+              "publicationPreparation": 0.551287999998749,
+              "databaseWrite": 139.6827090000006,
+              "endToEnd": 1312.4301720000003,
+              "acceptedToPersisted": 1308.7570770000002,
+              "databaseLoad": 68.12824
+            },
+            "peakRssKiB": 368020,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 8.498466999999437,
+              "snapshotHits": 1,
+              "snapshotLoad": 45.29137399999854,
+              "snapshotMisses": 1,
+              "git": 518.178519000001,
+              "compilerRequests": 1,
+              "compiler": 687.8044890000001,
+              "graph": 36.67382899999939,
+              "traversal": 0.408954000000449,
+              "risk": 0.23368200000004435,
+              "report": 2.7741839999998774,
+              "publicationPreparation": 0.6218930000013643,
+              "databaseWrite": 154.0930189999999,
+              "endToEnd": 1460.3262169999998,
+              "acceptedToPersisted": 1455.7587160000003,
+              "databaseLoad": 63.892259000000195
+            },
+            "peakRssKiB": 368020,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.741261999999551,
+              "snapshotHits": 1,
+              "snapshotLoad": 48.94355599999835,
+              "snapshotMisses": 1,
+              "git": 550.1157749999984,
+              "compilerRequests": 1,
+              "compiler": 588.4993449999965,
+              "graph": 26.381176999999298,
+              "traversal": 0.290486999998393,
+              "risk": 0.23764200000005076,
+              "report": 2.1111910000036005,
+              "publicationPreparation": 0.6588669999982812,
+              "databaseWrite": 136.15394500000184,
+              "endToEnd": 1365.097092,
+              "acceptedToPersisted": 1361.1537700000008,
+              "databaseLoad": 68.38267300000007
+            },
+            "peakRssKiB": 372052,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.668728000000556,
+              "snapshotHits": 1,
+              "snapshotLoad": 39.900072000004,
+              "snapshotMisses": 1,
+              "git": 482.1162379999987,
+              "compilerRequests": 1,
+              "compiler": 612.3737230000006,
+              "graph": 26.82553000000189,
+              "traversal": 0.20803100000193808,
+              "risk": 0.18579599999793572,
+              "report": 1.7541019999989658,
+              "publicationPreparation": 0.4997110000003886,
+              "databaseWrite": 123.9158380000008,
+              "endToEnd": 1299.6181619999988,
+              "acceptedToPersisted": 1295.1726180000005,
+              "databaseLoad": 64.94615600000179
+            },
+            "peakRssKiB": 372052,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.496493000002374,
+              "snapshotHits": 1,
+              "snapshotLoad": 35.386295000000246,
+              "snapshotMisses": 1,
+              "git": 517.2564459999994,
+              "compilerRequests": 1,
+              "compiler": 578.8140239999993,
+              "graph": 20.936588000000484,
+              "traversal": 0.21625800000037998,
+              "risk": 0.19939000000158558,
+              "report": 1.5817609999976412,
+              "publicationPreparation": 0.5439499999993131,
+              "databaseWrite": 124.30637600000045,
+              "endToEnd": 1287.6712439999974,
+              "acceptedToPersisted": 1284.5111570000008,
+              "databaseLoad": 58.95977599999969
+            },
+            "peakRssKiB": 372396,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.781764999999723,
+              "snapshotHits": 1,
+              "snapshotLoad": 34.877629999999044,
+              "snapshotMisses": 1,
+              "git": 507.0999219999976,
+              "compilerRequests": 1,
+              "compiler": 593.446992000001,
+              "graph": 25.066358000000037,
+              "traversal": 0.32691800000247895,
+              "risk": 0.1993849999998929,
+              "report": 1.647791999996116,
+              "publicationPreparation": 0.5636979999981122,
+              "databaseWrite": 143.77908699999898,
+              "endToEnd": 1317.2158099999979,
+              "acceptedToPersisted": 1313.767456999998,
+              "databaseLoad": 62.44883699999991
+            },
+            "peakRssKiB": 373364,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.490368999999191,
+              "snapshotHits": 1,
+              "snapshotLoad": 39.33676800000103,
+              "snapshotMisses": 1,
+              "git": 497.1709489999994,
+              "compilerRequests": 1,
+              "compiler": 600.8641659999994,
+              "graph": 22.72777700000006,
+              "traversal": 0.22987900000225636,
+              "risk": 0.22932199999922886,
+              "report": 1.620599999998376,
+              "publicationPreparation": 0.5442690000018047,
+              "databaseWrite": 126.62911599999643,
+              "endToEnd": 1299.6823989999975,
+              "acceptedToPersisted": 1296.5612049999982,
+              "databaseLoad": 64.22575700000016
+            },
+            "peakRssKiB": 373364,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.32234100000278,
+              "snapshotHits": 1,
+              "snapshotLoad": 38.11176499999783,
+              "snapshotMisses": 1,
+              "git": 520.9829119999995,
+              "compilerRequests": 1,
+              "compiler": 576.1899020000019,
+              "graph": 24.92109100000016,
+              "traversal": 0.17945700000200304,
+              "risk": 0.20481300000028568,
+              "report": 1.5751789999994799,
+              "publicationPreparation": 0.5316129999991972,
+              "databaseWrite": 146.98410500000318,
+              "endToEnd": 1317.954606000003,
+              "acceptedToPersisted": 1314.8558470000025,
+              "databaseLoad": 64.7387920000001
+            },
+            "peakRssKiB": 373364,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 3.8626080000030925,
+              "snapshotHits": 1,
+              "snapshotLoad": 38.61585399999967,
+              "snapshotMisses": 1,
+              "git": 536.3791769999989,
+              "compilerRequests": 1,
+              "compiler": 588.3485639999999,
+              "graph": 22.833149999998568,
+              "traversal": 0.14363999999841326,
+              "risk": 0.25326200000199606,
+              "report": 1.6224880000008852,
+              "publicationPreparation": 0.5437400000009802,
+              "databaseWrite": 135.8801829999975,
+              "endToEnd": 1332.1144380000005,
+              "acceptedToPersisted": 1329.3084710000003,
+              "databaseLoad": 63.942425000001094
+            },
+            "peakRssKiB": 373364,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.482363999999507,
+              "snapshotHits": 1,
+              "snapshotLoad": 38.360680999998294,
+              "snapshotMisses": 1,
+              "git": 546.6882409999998,
+              "compilerRequests": 1,
+              "compiler": 613.1335529999997,
+              "graph": 23.945848999999725,
+              "traversal": 0.14024200000130804,
+              "risk": 0.21946699999898556,
+              "report": 1.5172180000008666,
+              "publicationPreparation": 0.5318009999973583,
+              "databaseWrite": 136.19209500000215,
+              "endToEnd": 1370.2054530000023,
+              "acceptedToPersisted": 1365.936830999999,
+              "databaseLoad": 54.471536999997625
+            },
+            "peakRssKiB": 373364,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.551812000001519,
+              "snapshotHits": 1,
+              "snapshotLoad": 42.47630500000014,
+              "snapshotMisses": 1,
+              "git": 512.4995600000002,
+              "compilerRequests": 1,
+              "compiler": 574.5063219999975,
+              "graph": 25.57515400000193,
+              "traversal": 0.25442099999418133,
+              "risk": 0.224065000002156,
+              "report": 2.1896360000027926,
+              "publicationPreparation": 0.5766770000009274,
+              "databaseWrite": 131.55844499999876,
+              "endToEnd": 1299.1370529999986,
+              "acceptedToPersisted": 1295.2574270000005,
+              "databaseLoad": 57.08013900000151
+            },
+            "peakRssKiB": 373364,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.279527999999118,
+              "snapshotHits": 1,
+              "snapshotLoad": 35.911833999998635,
+              "snapshotMisses": 1,
+              "git": 543.9057720000019,
+              "compilerRequests": 1,
+              "compiler": 601.2946030000021,
+              "graph": 24.041470000000118,
+              "traversal": 0.1618190000008326,
+              "risk": 0.23489600000175415,
+              "report": 1.971546999997372,
+              "publicationPreparation": 0.5681389999990643,
+              "databaseWrite": 127.76518800000122,
+              "endToEnd": 1345.0090180000007,
+              "acceptedToPersisted": 1342.011269999999,
+              "databaseLoad": 69.54111900000134
+            },
+            "peakRssKiB": 373364,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.293173999998544,
+              "snapshotHits": 1,
+              "snapshotLoad": 35.64545200000066,
+              "snapshotMisses": 1,
+              "git": 509.5596750000004,
+              "compilerRequests": 1,
+              "compiler": 550.2309109999987,
+              "graph": 25.723787999995693,
+              "traversal": 0.14231500000460073,
+              "risk": 0.20252400000026682,
+              "report": 1.7912259999939124,
+              "publicationPreparation": 0.5522439999986091,
+              "databaseWrite": 150.04408999999578,
+              "endToEnd": 1282.168821999996,
+              "acceptedToPersisted": 1278.9950139999964,
+              "databaseLoad": 71.47353699999803
+            },
+            "peakRssKiB": 373364,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.606986999999208,
+              "snapshotHits": 1,
+              "snapshotLoad": 37.56589299999905,
+              "snapshotMisses": 1,
+              "git": 529.9890180000002,
+              "compilerRequests": 1,
+              "compiler": 617.6094469999953,
+              "graph": 26.32911199999944,
+              "traversal": 0.1797969999970519,
+              "risk": 0.19785599999886472,
+              "report": 1.4091700000062701,
+              "publicationPreparation": 0.5493949999945471,
+              "databaseWrite": 167.49028499999986,
+              "endToEnd": 1391.6230579999974,
+              "acceptedToPersisted": 1387.6526079999967,
+              "databaseLoad": 62.82166999999754
+            },
+            "peakRssKiB": 373364,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.973214999998163,
+              "snapshotHits": 1,
+              "snapshotLoad": 38.09940600000118,
+              "snapshotMisses": 1,
+              "git": 516.562380000003,
+              "compilerRequests": 1,
+              "compiler": 595.3756909999938,
+              "graph": 21.587769999998272,
+              "traversal": 0.1317469999921741,
+              "risk": 0.22682699999859324,
+              "report": 1.5025840000089374,
+              "publicationPreparation": 0.593153000001621,
+              "databaseWrite": 131.46302000000287,
+              "endToEnd": 1315.5127770000036,
+              "acceptedToPersisted": 1311.1783020000003,
+              "databaseLoad": 65.66697299999942
+            },
+            "peakRssKiB": 373640,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.290016999999352,
+              "snapshotHits": 1,
+              "snapshotLoad": 40.436105000007956,
+              "snapshotMisses": 1,
+              "git": 588.2054850000059,
+              "compilerRequests": 1,
+              "compiler": 557.585702999997,
+              "graph": 27.471468999996432,
+              "traversal": 0.13380899999901885,
+              "risk": 0.19059800000104588,
+              "report": 1.6574790000013309,
+              "publicationPreparation": 0.5060450000019046,
+              "databaseWrite": 129.20714399999997,
+              "endToEnd": 1354.9722039999979,
+              "acceptedToPersisted": 1351.426996000002,
+              "databaseLoad": 56.13242600000376
+            },
+            "peakRssKiB": 388284,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.942587000005005,
+              "snapshotHits": 1,
+              "snapshotLoad": 37.29661999999371,
+              "snapshotMisses": 1,
+              "git": 570.5918850000016,
+              "compilerRequests": 1,
+              "compiler": 585.7052889999977,
+              "graph": 23.187386999998125,
+              "traversal": 0.14550900000176625,
+              "risk": 0.19968799999332987,
+              "report": 1.6679450000010547,
+              "publicationPreparation": 0.5392290000017965,
+              "databaseWrite": 205.27956299999641,
+              "endToEnd": 1434.5752869999997,
+              "acceptedToPersisted": 1431.3459599999987,
+              "databaseLoad": 117.26563600000372
+            },
+            "peakRssKiB": 389028,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 7.699304000001575,
+              "snapshotHits": 1,
+              "snapshotLoad": 79.93687699999282,
+              "snapshotMisses": 1,
+              "git": 601.8470329999982,
+              "compilerRequests": 1,
+              "compiler": 570.3951300000044,
+              "graph": 22.059495000001334,
+              "traversal": 0.1351890000005369,
+              "risk": 0.22179399999731686,
+              "report": 1.4810960000031628,
+              "publicationPreparation": 0.4760150000001886,
+              "databaseWrite": 134.82510399999592,
+              "endToEnd": 1425.0866939999978,
+              "acceptedToPersisted": 1419.8086209999965,
+              "databaseLoad": 64.9569130000018
+            },
+            "peakRssKiB": 389932,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.272307999999612,
+              "snapshotHits": 1,
+              "snapshotLoad": 37.215510999994876,
+              "snapshotMisses": 1,
+              "git": 608.2575609999985,
+              "compilerRequests": 1,
+              "compiler": 631.184325000002,
+              "graph": 22.138756000000285,
+              "traversal": 0.13340099999913946,
+              "risk": 0.20816499999637017,
+              "report": 1.5288310000032652,
+              "publicationPreparation": 0.49533099999825936,
+              "databaseWrite": 134.36763000000064,
+              "endToEnd": 1445.8771770000021,
+              "acceptedToPersisted": 1442.5485670000053,
+              "databaseLoad": 75.43181999999797
+            },
+            "peakRssKiB": 389932,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.797905999999784,
+              "snapshotHits": 1,
+              "snapshotLoad": 33.95486399999936,
+              "snapshotMisses": 1,
+              "git": 531.9184430000023,
+              "compilerRequests": 1,
+              "compiler": 577.874788000001,
+              "graph": 27.227265000001353,
+              "traversal": 0.16735699999844655,
+              "risk": 0.2312889999957406,
+              "report": 2.035736000005272,
+              "publicationPreparation": 0.640981999997166,
+              "databaseWrite": 145.4413080000013,
+              "endToEnd": 1328.6856310000003,
+              "acceptedToPersisted": 1325.4029249999949,
+              "databaseLoad": 77.71398199999385
+            },
+            "peakRssKiB": 389932,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 3.5565960000021732,
+              "snapshotHits": 1,
+              "snapshotLoad": 44.407577999998466,
+              "snapshotMisses": 1,
+              "git": 537.105509999994,
+              "compilerRequests": 1,
+              "compiler": 612.8131859999994,
+              "graph": 24.124276999995345,
+              "traversal": 0.1488009999957285,
+              "risk": 0.22238900000229478,
+              "report": 1.508137999997416,
+              "publicationPreparation": 0.5690489999979036,
+              "databaseWrite": 169.6411550000048,
+              "endToEnd": 1397.8688890000049,
+              "acceptedToPersisted": 1394.737482000004,
+              "databaseLoad": 72.19872000000032
+            },
+            "peakRssKiB": 389932,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 4.791739000000234,
+              "snapshotHits": 1,
+              "snapshotLoad": 36.36871200000314,
+              "snapshotMisses": 1,
+              "git": 557.3175679999986,
+              "compilerRequests": 1,
+              "compiler": 638.0530990000043,
+              "graph": 28.17422500000248,
+              "traversal": 0.1593639999991865,
+              "risk": 0.20622599999478552,
+              "report": 3.1062910000036936,
+              "publicationPreparation": 0.5740159999986645,
+              "databaseWrite": 136.58617499999673,
+              "endToEnd": 1410.2722379999977,
+              "acceptedToPersisted": 1406.4049410000007,
+              "databaseLoad": 59.50295499999629
+            },
+            "peakRssKiB": 389932,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 6.8175110000011045,
+              "snapshotHits": 1,
+              "snapshotLoad": 38.66319900000235,
+              "snapshotMisses": 1,
+              "git": 521.1362230000013,
+              "compilerRequests": 1,
+              "compiler": 567.8461679999964,
+              "graph": 24.706640000003972,
+              "traversal": 0.15418799999315524,
+              "risk": 0.22371500000008382,
+              "report": 1.7179980000073556,
+              "publicationPreparation": 0.5727939999997034,
+              "databaseWrite": 131.92257500000414,
+              "endToEnd": 1297.7177880000017,
+              "acceptedToPersisted": 1294.5203939999992,
+              "databaseLoad": 60.303610000002664
+            },
+            "peakRssKiB": 389932,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.588071999998647,
+              "snapshotHits": 1,
+              "snapshotLoad": 39.628803999999946,
+              "snapshotMisses": 1,
+              "git": 554.6379099999976,
+              "compilerRequests": 1,
+              "compiler": 593.0279549999977,
+              "graph": 24.094629999999597,
+              "traversal": 0.16585600000689737,
+              "risk": 0.40075299999443814,
+              "report": 2.128366000004462,
+              "publicationPreparation": 0.7675759999983711,
+              "databaseWrite": 150.5013370000015,
+              "endToEnd": 1375.658703000001,
+              "acceptedToPersisted": 1371.8511349999972,
+              "databaseLoad": 66.51744699999836
+            },
+            "peakRssKiB": 389932,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.637241999997059,
+              "snapshotHits": 1,
+              "snapshotLoad": 43.334672999997565,
+              "snapshotMisses": 1,
+              "git": 606.73171,
+              "compilerRequests": 1,
+              "compiler": 596.6118419999984,
+              "graph": 23.841780000002473,
+              "traversal": 0.13583399999333778,
+              "risk": 0.1862390000023879,
+              "report": 1.3783910000056494,
+              "publicationPreparation": 0.4843899999978021,
+              "databaseWrite": 144.43257299999823,
+              "endToEnd": 1426.553638999998,
+              "acceptedToPersisted": 1423.4283369999976,
+              "databaseLoad": 68.49287000000186
+            },
+            "peakRssKiB": 389932,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 3.8932690000001458,
+              "snapshotHits": 1,
+              "snapshotLoad": 38.12107799999649,
+              "snapshotMisses": 1,
+              "git": 561.8812640000033,
+              "compilerRequests": 1,
+              "compiler": 586.2036260000023,
+              "graph": 24.332360000000335,
+              "traversal": 0.15509900000324706,
+              "risk": 0.22594099999696482,
+              "report": 1.468511999999464,
+              "publicationPreparation": 0.5140729999984615,
+              "databaseWrite": 123.8484230000031,
+              "endToEnd": 1344.8537589999978,
+              "acceptedToPersisted": 1341.4180600000036,
+              "databaseLoad": 65.90724800000316
+            },
+            "peakRssKiB": 389932,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          }
+        ],
+        "priming": [
+          {
+            "timingsMs": {
+              "queueAndClaim": 16.451328999999987,
+              "snapshotMisses": 2,
+              "snapshotLoad": 11.65779699999996,
+              "git": 470.21130000000016,
+              "compilerRequests": 2,
+              "compiler": 1306.026594,
+              "graph": 157.40109999999981,
+              "traversal": 1.022925999999643,
+              "risk": 1.408050000000003,
+              "report": 6.9631310000004305,
+              "publicationPreparation": 0.5815769999999247,
+              "databaseWrite": 270.61787300000015,
+              "endToEnd": 2277.28938,
+              "acceptedToPersisted": 2246.688997,
+              "databaseLoad": 107.45261699999992
+            },
+            "peakRssKiB": 265616,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          },
+          {
+            "timingsMs": {
+              "queueAndClaim": 5.94827099999975,
+              "snapshotHits": 1,
+              "snapshotLoad": 51.24497100000008,
+              "snapshotMisses": 1,
+              "git": 513.2441779999999,
+              "compilerRequests": 1,
+              "compiler": 579.2141130000005,
+              "graph": 37.33811400000013,
+              "traversal": 0.6303330000000642,
+              "risk": 0.6505049999996118,
+              "report": 5.214556000000812,
+              "publicationPreparation": 0.585507000000689,
+              "databaseWrite": 134.20222899999953,
+              "endToEnd": 1333.724331,
+              "acceptedToPersisted": 1329.6023299999997,
+              "databaseLoad": 74.69480500000009
+            },
+            "peakRssKiB": 294704,
+            "graphRowBytes": 1275750,
+            "snapshotRowBytes": 23518,
+            "reportBytes": 124179
+          }
+        ]
+      }
+    }
+  ]
+}
