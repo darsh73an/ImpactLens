@@ -4,6 +4,7 @@
   "private": true,
   "workspaces": [
     "packages/shared",
+    "packages/code-analyzer",
     "apps/web",
     "apps/api",
     "apps/worker"

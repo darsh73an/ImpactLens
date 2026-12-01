@@ -1,0 +1,5 @@
+import { label } from "@shared/value.js";
+import { helper } from "../shared/helper.js";
+import { widget } from "./widget.jsx";
+
+export const view = <main>{helper(label)}{widget}</main>;

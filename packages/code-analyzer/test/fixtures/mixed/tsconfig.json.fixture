@@ -1,0 +1,6 @@
+{
+  // TypeScript configuration supports JSON with comments and trailing commas.
+  "extends": "./config/base.json",
+  "include": ["src"],
+  "exclude": ["src/ignored.ts"],
+}

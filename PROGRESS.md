@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 10 of 30
-- **Current milestone:** M1 — Manual public repository comparison verified
-- **Current feature:** Local analysis jobs verified end to end.
-- **Next action:** Day 11 remains NOT STARTED.
+- **Current day:** Day 11 of 30
+- **Current milestone:** M2 — JS/TS parser and symbol index in progress
+- **Current feature:** TypeScript Compiler API foundation verified with mixed-language source trees.
+- **Next action:** Day 12 symbol extraction remains NOT STARTED.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -46,8 +46,8 @@ Update the status and evidence column immediately after completing each feature.
 | F14 | Pull-request metadata and base/head SHA retrieval | DESCOPED | Revision resolution for manual comparisons is tracked under F49. |
 | F15 | Changed-file and diff retrieval | DONE | The worker returned expected changes and old and new ranges for divergent fixtures. The compiled resolver and worker passed live checks on two public repositories. All 52 Day 9 tests passed. |
 | F16 | Idempotent analysis job creation and retries | DONE | PostgreSQL and BullMQ reused one run across 24 concurrent requests. The 12 real-service integration tests verified lifecycle, retries, stalls, outages, shutdown, durable results, and recovery from partial writes. The compiled public comparison completed after Redis restarted. |
-| F17 | TypeScript Compiler API integration | NOT STARTED | |
-| F18 | JavaScript parsing through `allowJs` | NOT STARTED | |
+| F17 | TypeScript Compiler API integration | DONE | The analyzer builds a read-only Program from fixture trees, enumerates repository sources, and returns bounded configuration and syntax diagnostics. |
+| F18 | JavaScript parsing through `allowJs` | DONE | Mixed fixtures passed with JavaScript, JSX, TypeScript, and TSX in one Program, including a config that sets `allowJs: false`. |
 | F19 | Function, method, class and interface extraction | NOT STARTED | |
 | F20 | Import/export extraction and supported reference resolution | NOT STARTED | |
 | F21 | Revision-aware symbol identity and source locations | NOT STARTED | |
@@ -90,7 +90,7 @@ Update the status and evidence column immediately after completing each feature.
 | M0 | Local project foundation | DONE | The clean install and all local quality, build and runtime checks passed. PostgreSQL and Redis were healthy, Prisma migrated a fresh database without drift, the built web and API returned HTTP 200, and the built worker connected to Redis. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
 | Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
 | M1 | Manual public repository comparison | DONE | The compiled API accepted two concurrent submissions for the same public repository and pinned pair during a Redis outage. Both returned one run ID. After Redis restarted, the worker persisted the expected one-file diff in one attempt. |
-| M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
+| M2 | JS/TS parser and symbol index | IN PROGRESS | Day 11 verified Program creation, source enumeration, and diagnostics. Symbol extraction and relationship fixtures are scheduled for later days. |
 | M3 | Dependency graph and local impact report | NOT STARTED | Known changes produce the expected evidence paths in a pinned comparison. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
 | M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
@@ -114,7 +114,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 8 | Public Git retrieval and revision pinning | DONE | Pinned both revisions through the compiled loopback API. All 161 tests and the root quality and production build commands passed after isolating a stale Turbopack cache. |
 | 9 | Exact revision diff | DONE | Compared exact shallow commit trees, verified expected changes and ranges, recorded omissions, and rejected incomplete results. Passed 213 tests, all local quality and build checks, and two live comparisons. |
 | 10 | Local analysis jobs | DONE | Added submission and status APIs, durable lifecycle and results, deterministic queue IDs, bounded retries and crash recovery. Passed 254 tests, quality and build checks, and one live queued public comparison after a Redis restart. |
-| 11 | TypeScript Compiler API | NOT STARTED | |
+| 11 | TypeScript Compiler API | DONE | Built Programs for mixed JS/TS fixture trees and verified supported inputs, safe config and module resolution, and sanitized diagnostics. Passed 278 tests across 14 files and all required checks. |
 | 12 | Symbol extraction | NOT STARTED | |
 | 13 | Dependency resolution | NOT STARTED | |
 | 14 | Parser fixtures and baseline | NOT STARTED | |
@@ -161,6 +161,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 
 ### Code analysis
 
+- [x] Compiler Programs enumerate mixed JS/TS fixture inputs and report configuration and syntax diagnostics.
 - [ ] Parser fixtures cover supported JS/TS syntax.
 - [ ] Symbol identities distinguish same-name declarations.
 - [ ] Source locations are correct.
@@ -247,8 +248,8 @@ Record important blockers and decisions. Include the date, impact, decision, and
 | 2026-11-30 | The host already had listeners on PostgreSQL and Redis standard ports. | The first Compose startup failed with “address already in use.” | Compose now publishes on loopback ports 15432 and 16379. Both services reached `healthy` after the change. |
 | 2026-11-30 | Prisma CLI brought in `effect@3.20.0` through `@prisma/config`. | The npm audit flagged a high-severity advisory. | A scoped npm override selects patched `effect@3.22.1`. The final dependency graph passed `npm ls` for those packages and `npm audit` reported zero vulnerabilities. [GitHub advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw) |
 | 2026-11-30 | The owner revised ImpactLens to a locally developed application for placement. | GitHub App, webhooks, Check Runs, PR comments, and GitHub Actions CI/CD are descoped. | Preserve core analysis and local automation. Plan public repository URLs and explicit revision selection. The owner publishes source manually. |
-
 | 2026-12-01 | PostgreSQL owns the comparison lifecycle and exact diff for each pinned identity. BullMQ delivers work by the same deterministic ID. | Submission stays durable during queue outages. Conditional writes prevent obsolete attempts from changing a result. | The worker reconciles unsettled deliveries and caps processing at three durable attempts. |
+| 2026-12-01 | Compiler programs read one in-memory repository tree and run in a bounded worker thread. | Repository source, configuration, and package metadata are treated as text. The language-analyzer interface keeps compiler objects inside the compiler thread. | TypeScript 6.0.3 is pinned. The fixture suite checks the compiler's internal glob matcher before any compiler upgrade. |
 
 ### Day 1 session notes
 
@@ -388,6 +389,15 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Files changed.** Updated the API routes, startup, environment and HTTP tests. Added the worker processor, failure classifiers and integration fixtures, and updated the Git launcher and worker startup. Moved Prisma client generation and the database adapter into `packages/shared`, added the shared queue and store, and added the analysis migration. Updated workspace build, lint, and test configuration and this tracker. `README.md` and `PLAN.md` are preserved.
 - **Local operation.** Use the root `.env` for `DATABASE_URL` and `REDIS_URL`, run `npm run db:generate` and `npm run db:migrate`, and start both application workspaces. For the real-service test suite, set `IMPACTLENS_TEST_DATABASE_URL` and `IMPACTLENS_TEST_REDIS_URL` to dedicated test services after applying the migrations and then run `npm test`. The integration suite is opt-in so the existing service-free checks still run locally.
 - **Limitations and blockers.** PostgreSQL retains local run history. Identical terminal submissions reuse that history, including a failed run. BullMQ prunes old delivery records as later jobs finish. A hard process kill can leave a scratch directory under `$TMPDIR`, although Git has an independent deadline and the replacement attempt uses a fresh directory. GitHub availability and rate limits still apply when pinning new submissions. Verification covered one live repository and made no performance or capacity claims. No Day 10 blockers remain. Day 11 is `NOT STARTED`.
+
+### Day 11 verification notes
+
+- **Compiler acceptance passed.** The new `@impactlens/code-analyzer` workspace exposes a language-neutral `LanguageAnalyzer` interface and a TypeScript implementation. The parser builds a Program for one supplied tree of regular UTF-8 files. The mixed fixture enumerated six files across JS, JSX, TS, and TSX. The six include one declaration file and two sources reached through relative and aliased imports. The result distinguishes root files from files reached through resolution. The malformed fixture retained all three files and returned compiler codes with repository-relative paths and one-based positions where available. Results omit compiler message text, source excerpts, and local paths.
+- **Configuration and resolution passed.** The parser prefers a root `tsconfig.json` and falls back to `jsconfig.json` when the TypeScript config is absent. It uses TypeScript's JSON-with-comments parser and honors `files`, `include`, `exclude`, in-tree `extends`, and supported module settings and package metadata. It enables `allowJs` for both configurations. A malformed root config produces a diagnostic and uses supported sources as roots. Missing or cyclic inheritance produces configuration diagnostics. The no-config path supports JS, JSX, TS, TSX, declarations, and the `.mjs`, `.cjs`, `.mts`, and `.cts` variants.
+- **Safety and limits passed.** The read-only compiler host serves only the supplied tree. It does not call Git, the local filesystem, or the network for repository lookup. The Program never emits files or loads repository code, scripts, plugins, or installed dependencies. The parser accepts one active request per process and caps input at 2,000 paths, 1,024 UTF-8 bytes and 64 segments per path, 512 KiB per source file, 64 KiB per JSON file, and 8 MiB of selected text. The compiler thread has a five-second wall deadline, 128 MiB of V8 old-generation heap, 16 MiB of young-generation heap, and a 4 MiB stack. It returns up to 200 diagnostics and indicates truncation. Tests exercised path escapes, outside-tree resolution, inert code, input and diagnostic limits, concurrency, timeout termination, and slot reuse.
+- **Tests and checks passed.** `npm test` passed **278 tests across 14 files**, including **24 new parser tests** and all **12 existing integration tests** with PostgreSQL 16.16 and Redis 7.4.12. Both migrations applied to the isolated test database. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0. A separate whitespace check covered the untracked package files. The production analyzer returned two sources and one expected syntax diagnostic. The production web build prerendered `/`. In an isolated copy, engine-strict `npm ci --ignore-scripts --offline` installed 430 packages and preserved the lockfile. The analyzer built and parsed a fixture through its production export in that copy.
+- **Files changed.** Added `packages/code-analyzer` with the analyzer contract, virtual repository host, compiler project and thread entry points, unit tests, and fixture trees. Updated the root workspace manifest, lockfile, and this tracker. The package is an independent entry point, so the Day 10 ingestion, BullMQ processing, and PostgreSQL persistence continue on the established path. `README.md` and `PLAN.md` match their starting versions.
+- **Limitations.** The parser uses a single root configuration. Nested project references are reported and skipped. Standard libraries, automatic type acquisition, and `node_modules` are excluded. Diagnostics cover configuration and syntax. Day 12 symbol extraction remains `NOT STARTED`.
 
 ## 7. Update rules
 
