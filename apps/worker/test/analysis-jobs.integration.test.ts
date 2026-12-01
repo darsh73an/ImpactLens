@@ -55,6 +55,7 @@ const headSha = "b".repeat(40);
 const laterSha = "c".repeat(40);
 const analysesPath = "/api/v1/analyses";
 const waitOptions = { timeout: 8_000, interval: 25 };
+const statusWaitOptions = { timeout: 10_000, interval: 150 };
 
 const reportSchema = z.looseObject({
   id: z.string(),
@@ -194,7 +195,7 @@ async function setup(
       const report = reportSchema.parse(await response.json());
       expect(report.status).toBe(status);
       return report;
-    }, waitOptions);
+    }, statusWaitOptions);
   }
 
   async function atQueueState(state: string) {

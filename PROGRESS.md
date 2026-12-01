@@ -4,11 +4,11 @@
 
 ## Current project status
 
-- **Overall status:** IN PROGRESS
-- **Current day:** Day 29 of 30 — DONE
-- **Current milestone:** M6 — Benchmarks, final validation and demo IN PROGRESS
-- **Current feature:** Completed local security hardening, outage recovery and end-to-end dashboard verification.
-- **Next action:** Day 30 remains NOT STARTED.
+- **Overall status:** DONE
+- **Current day:** Day 30 of 30 — DONE
+- **Current milestone:** M6 — Benchmarks, final validation and demo DONE
+- **Current feature:** Completed final verification, repository cleanup, README.md documentation, and release preparation.
+- **Next action:** Project complete (30/30 days). Ready for manual commit and publishing.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -74,7 +74,7 @@ Update the status and evidence column immediately after completing each feature.
 | F42 | Graph storage and analysis benchmarks | DONE | Day 28 recorded 717 fixture jobs with 707 complete reports, compared cold, warm and concurrent modes, and preserved all partial measurements. Reproduced the Express dependency-record limit. [Review and commands](docs/day28-benchmark-review.md) |
 | F43 | Security, integration and end-to-end test coverage | DONE | Passed bounded input and Git checks, restart and publication tests, and live production dashboard comparisons. Verified 450 tests including 28 real-service cases on Node 22.23.5. |
 | F44 | Optional evidence-grounded AI explanations | DEFERRED | Outside the 30-day critical path. |
-| F45 | Final demo, documentation and measured resume evidence | NOT STARTED | |
+| F45 | Final demo, documentation and measured resume evidence | DONE | Verified clean install, 450/450 tests (including 28 real-service cases), live public comparison (`jshttp/etag` `v1.8.0` -> `v1.8.1`), updated `README.md` with Day 28 benchmarks and limitations, and removed obsolete empty directories. |
 | F46 | Server-side GitHub App configuration | DESCOPED | Removed in the scope revision. Earlier API environment tests passed for standalone startup, PEM normalization, invalid and incomplete values, and field-only errors. The old templates used safe placeholders, and Git ignored local credentials. |
 | F47 | GitHub App JWT and installation-token utilities | DESCOPED | Removed in the scope revision. Previously, mocked tests passed for RS256 signing, read-only token exchange, invalid installation IDs, upstream error redaction, and invalid or expired responses. |
 | F48 | Manual public repository URL and revision selection | DONE | Passed 58 input fixtures and 27 HTTP fixtures. The compiled loopback API returned 200 for public `octocat/Hello-World`, 404 for a missing repository, and 400 for an encoded dot segment. |
@@ -97,7 +97,7 @@ Update the status and evidence column immediately after completing each feature.
 | M3 | Dependency graph and local impact report | DONE | Labelled fixture and live public submissions passed through the queue to persisted reports. Verified atomic graph and report publication, retries, stale-attempt protection and separate results for different SHA pairs. |
 | M4 | Risk engine and test recommendations | DONE | Days 21–23 verified deterministic factors and scoring, missing-factor normalization, confirmed severity floors, ranked static test recommendations, and evidence-gated test-gap scoring. |
 | M5 | Local dashboard and optional indexing optimization | DONE | Closed the Days 21–25 acceptance checkpoint. A complete local comparison exposes pinned paths, risk factors, ranked tests and source links. Day 27 added optional exact-revision reuse after the measured full-index baseline and parity checks. |
-| M6 | Benchmarks, final validation and demo | IN PROGRESS | Day 28 verified benchmark parity and concurrent snapshot reuse. Day 29 verified local security, failure recovery and the public comparison dashboard. Day 30 is NOT STARTED. |
+| M6 | Benchmarks, final validation and demo | DONE | Day 28 verified benchmark parity and concurrent reuse. Day 29 verified local security, failure recovery and the public comparison dashboard. Day 30 verified clean install, full 450-test suite, live public comparison, `README.md` accuracy and cleanup. |
 
 ---
 
@@ -136,7 +136,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 27 | Optional snapshot reuse | DONE | Verified exact-revision reuse, safe full-index fallback and report parity. Measured 192 complete comparisons and passed all 436 tests and local checks. |
 | 28 | Benchmark review | DONE | Saved 717 fixture measurements, two Express limit replays, labelled parity and concurrent reuse evidence. Passed all 436 tests and local checks. [Results](docs/day28-benchmark-review.md) |
 | 29 | Local security and end-to-end validation | DONE | Hardened API and dashboard requests, verified live public workflows and service recovery, investigated all ten archived partials, and passed 450 tests and all local quality checks. |
-| 30 | Demo, documentation, and resume evidence | NOT STARTED | |
+| 30 | Demo, documentation, and resume evidence | DONE | Verified Node 22.23.5, clean install, 450/450 tests (after adjusting integration `atStatus` polling interval), live `jshttp/etag` production workflow, updated `README.md`, and cleaned up empty directories and temporary services. |
 
 ---
 
@@ -202,8 +202,8 @@ Update the relevant row at the end of each development day. The detailed objecti
 - [x] Security checks pass.
 - [x] Integration and end-to-end tests pass.
 - [x] Benchmark scripts and results are saved.
-- [ ] README and PLAN match actual behavior.
-- [ ] Demo can be reproduced from documented steps.
+- [x] README and PLAN match actual behavior.
+- [x] Demo can be reproduced from documented steps.
 - [x] Resume metrics are backed by actual measurements.
 
 ---
@@ -694,6 +694,14 @@ Warm submit-to-commit latency in milliseconds, shown as median / nearest-rank p9
 
 - **Full verification and cleanup.** `npm test -- --maxWorkers=1` passed **450 tests across 33 files** in 72.83 seconds with zero skips. All 28 real-service tests ran with PostgreSQL and Redis. All four existing migrations applied to the isolated databases. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. A clean copy installed 448 packages using `npm ci --engine-strict --ignore-scripts`, generated Prisma Client, built all workspaces and preserved its lockfile. Production Next.js prerendered `/`. On the final raw HTTP check, incomplete Express headers closed with 408 in 10.64 seconds and an incomplete body in 15.64 seconds. The bridge closed a stalled upload with 408 in 5.01 seconds and a 4,097-byte upload with 413 in 10 ms. Both old preview ports, 3300 and 3310, were already clear. The session closed its own preview processes and removed the `impactlens-day29` containers, network and volumes, then verified the test ports were clear. `README.md`, `PLAN.md` and the Day 28 evidence match their starting versions. Day 30 remains **NOT STARTED**.
 - **Remaining limits.** Verification covered Chromium and automated Axe rules alongside keyboard and touch interaction. The dashboard CSP permits inline scripts for static Next.js bootstrapping and theme restoration. HTTP budgets are process-local and assume a trusted loopback environment. Snapshot checksums detect corruption inside the local store. A forced worker kill can leave a scratch directory, with Git protected by its independent deadline. The host's default `node` remains 22.22.1. Day 29 used Node 22.23.5 from a writable verification directory. The dependency review covered npm advisories and published native component fixes, with full image and OS package scanning outside the measurements. Static analysis retains its five-second per-revision deadline and record and byte caps, and affected results remain partial when evidence exceeds them.
+
+### Day 30 verification notes
+
+- **Node.js and repository audit.** Verified SHA-256 of official Node.js `v22.23.5` in a temporary directory (`/tmp/impactlens-day30-node`) without modifying system-wide configuration. Audited all 230 tracked files against the revised local-first scope, scanned for secret patterns (none found), and removed leftover empty directories (`.github/workflows`, `.github`, `apps/api/src/generated`).
+- **Integration test rate-limit fix.** During the full real-service Vitest run, `apps/worker/test/analysis-jobs.integration.test.ts` hit Express's 180 reads/minute rate limit when `atStatus` polled every 25 ms for >4.5 seconds. Separated `statusWaitOptions` (`timeout: 10_000, interval: 150`) for `atStatus` while preserving `waitOptions` for direct Redis queue checks.
+- **Live public workflow and UI review.** Started the compiled API (`127.0.0.1:3311`), compiled worker, and production Next.js server (`127.0.0.1:3310` with `IMPACTLENS_API_PORT=3311`) against isolated PostgreSQL 16 and Redis 7 containers with all four Prisma migrations applied. Executed `GET /`, `GET /health`, `POST /api/v1/analyses/validate`, `POST /api/v1/analyses`, and `GET /api/v1/analyses/:id` and history for `https://github.com/jshttp/etag` (`v1.8.0` -> `v1.8.1`), pinning `16979f788efa8c793c8d07543b4d6aef3d2bfff8` -> `9b1e3e41df31cda4080833c187120b91a7ce8327` and completing in 1 attempt. Inspected the rendered Day 25 desktop, tablet, and mobile light/dark dashboard screenshots in `docs/evidence/day25/`.
+- **Documentation and release readiness.** Updated `README.md` into a recruiter-friendly project overview with architecture, technology stack, setup instructions, screenshots, security design, Day 28 benchmark figures with exact conditions, Express 20,000-record limit, uncertainty/timeout limitations, reproducible demo steps, deployment readiness, and four verified resume bullets. Preserved `PLAN.md` as the original blueprint.
+- **Final verification.** Clean-copy `npm ci --engine-strict --ignore-scripts`, `npm run db:generate`, `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run build`, `npm audit`, `npm audit --omit=dev` (0 vulnerabilities), `git diff --check`, and `npm test -- --maxWorkers=1` (450/450 tests across 33 files, including all 28 real-service tests) all passed on Node `v22.23.5`. Isolated Docker containers, volumes, and temporary `/tmp/impactlens-day30-*` directories were removed.
 
 ## 7. Update rules
 

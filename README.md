@@ -2,423 +2,255 @@
 
 ### Intelligent Code Change Impact Analyzer
 
-> See which parts of a codebase a change could affect.
+> Trace how a change between two public GitHub commits ripples across symbols, routes, and regression tests—with deterministic, evidence-backed risk scoring.
 
-**ImpactLens** is a placement-focused application designed to compare two manually selected revisions of a public GitHub repository. The planned analyzer maps supported JavaScript and TypeScript dependencies, identifies potentially affected components, recommends regression tests, and explains the factors behind a change-risk score.
+**ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-The project focuses on a practical engineering problem: a small code change can affect functions, routes, modules, and tests that are not obvious from the changed lines alone.
-
-> **Project status:** The Next.js, Express, and worker scaffolds, local PostgreSQL and Redis setup, Prisma migrations, and automated local checks are implemented. Public repository comparison and the analysis dashboard are planned. [Progress tracker](PROGRESS.md)
+> **Project status:** All 30 days and Milestones M0–M6 are complete. The Next.js dashboard, Express API, BullMQ worker, static analyzer, graph/impact/risk/test engines, optional base-revision snapshot reuse, and 450 automated tests (including 28 real PostgreSQL/Redis integration tests) are implemented and verified. See [PROGRESS.md](PROGRESS.md) and [PLAN.md](PLAN.md).
 
 ---
 
 ## 1. Problem statement
 
-A developer changes a shared function, class, or module. Other parts of the application may depend on it, but those relationships are not always visible during pull-request review.
+During code review, a small edit to a shared helper, middleware, or type definition can affect callers, API endpoints, and tests far outside the modified lines. Reviewing only a line diff does not show:
 
-For example, changing an authentication function may affect middleware, API routes, controllers, and integration tests. Reviewing only the changed file may not reveal the full set of potential downstream effects.
+- Which symbols and modules depend on the changed code directly or transitively.
+- Whether a public Express or Next.js entry point is on the impact path or was removed.
+- Which regression tests cover the affected code, and where test evidence is missing.
+- Which relationships were statically confirmed versus dynamically uncertain.
 
-ImpactLens aims to make those relationships visible and help reviewers decide what deserves additional attention.
-
-## 2. Proposed solution
-
-1. Enter an HTTPS URL for a public GitHub repository and select a base and head revision by branch, tag, or commit SHA.
-2. Resolve both selections to exact commits and compare their file trees.
-3. Parse supported JavaScript and TypeScript source files, including unchanged files needed to trace dependents.
-4. Extract symbols and supported references to build a directed dependency graph.
-5. Trace the impact of changed symbols on callers, routes, and tests.
-6. Rank relevant regression tests and calculate an explainable risk score.
-7. Inspect the report and dependency paths in the local dashboard.
-
-Static analysis cannot discover every runtime relationship. A risk score summarizes the available evidence about a change.
-
-## 3. Project goals
-
-- Show which code symbols may be affected by a change between revisions.
-- Explain each impact through a traceable dependency path.
-- Identify relevant tests and potential test-coverage gaps.
-- Highlight affected application entry points where supported.
-- Provide deterministic, explainable risk factors.
-- Make findings reproducible by recording the exact revisions and analyzer version.
-- Measure analysis accuracy and performance using reproducible fixtures.
-
-## 4. Scope and non-goals
-
-### In scope
-
-- Manual public GitHub repository URL entry, revision selection, and commit comparison.
-- JavaScript and TypeScript analysis for the initial version.
-- Symbol extraction and supported dependency resolution.
-- Dependency graph construction and reverse traversal.
-- Basic Express and Next.js route/entry-point tagging.
-- Test-file discovery and test recommendations.
-- Explainable risk scoring.
-- Dashboard with an interactive dependency graph.
-- Optional evidence-grounded AI explanations.
-
-GitHub is the public source for read-only analysis and the place where the owner publishes ImpactLens manually. Development, testing, and demos run locally.
-
-### Outside the current scope
-
-- GitHub Apps, webhooks, automated Check Runs and PR comments, and hosted CI/CD.
-- Private repository access and application account onboarding.
-
-- Supporting every programming language.
-- Guaranteeing complete runtime dependency discovery.
-- Executing repository scripts, installing repository dependencies, or running untrusted code in ImpactLens workers.
-- Replacing code review, compilers, test runners, or security scanners.
-- Automatically changing or merging source code.
-- Building a large enterprise microservices platform.
+ImpactLens makes those relationships visible and traceable to exact source locations at the pinned base and head commits.
 
 ---
 
-## 5. Main features
+## 2. Key features
 
-### A. Manual public repository comparison
-
-- Enter the public repository URL and the base and head revisions from that repository.
-- Resolve each revision to an immutable commit SHA and store both SHAs with the report.
-- Identify added, modified, deleted, and renamed files between the selected trees.
-- Submit comparisons manually and keep analysis history by revision pair.
-
-### B. JavaScript and TypeScript code analysis
-
-- Use the TypeScript Compiler API as the single parser/semantic-analysis foundation for JavaScript and TypeScript in the initial version.
-- Parse JavaScript through TypeScript's `allowJs` support.
-- Extract functions, methods, classes, interfaces, imports, and exports.
-- Resolve supported symbol references.
-- Record source locations and resolution status.
-- Report dynamic or unresolved relationships instead of guessing.
-
-Tree-sitter is not used alongside the TypeScript Compiler API for JavaScript/TypeScript in the initial version. It may be considered later if additional languages are added.
-
-### C. Dependency and impact analysis
-
-- Build a directed graph of code symbols and relationships.
-- Identify symbols changed between the selected revisions.
-- Use reverse breadth-first traversal to find potential callers and dependents.
-- Separate direct from transitive impact.
-- Display the dependency path behind each affected symbol.
-- Detect cycles and prevent unbounded traversal.
-- Track confidence and provenance for graph edges.
-- Apply basic route/entry-point tagging for supported Express and Next.js patterns.
-
-### D. Risk assessment
-
-- Measure change complexity.
-- Measure dependency impact and affected entry points.
-- Consider test evidence and API/schema contract changes.
-- Re-normalize available factor weights when a factor is unavailable.
-- Apply explicit severity floors for confirmed high-impact changes.
-- Show the score, contributing factors, evidence, and confidence/completeness.
-- Version the scoring model.
-
-### E. Test intelligence
-
-- Discover common test-file patterns such as `*.test.ts` and `*.spec.ts`.
-- Identify tests that import or reference changed and affected symbols.
-- Use coverage data if it is available.
-- Rank candidate tests by relevance and evidence.
-- Report possible test gaps.
-- Clearly distinguish recommended tests from tests that were actually executed.
-
-ImpactLens recommends tests; its analysis worker does not execute untrusted repository test commands.
-
-### F. Dashboard and comparison report
-
-- Public repository URL and exact analyzed base and head SHAs.
-- Analysis status and history, with changed and affected symbols.
-- Interactive dependency graph using React Flow and direct and transitive evidence paths.
-- Risk factors, evidence coverage, and ranked regression test recommendations.
-- Links to source lines at the commit where each finding was observed.
-
-### G. Optional AI explanation assistant
-
-- Summarize the deterministic analysis.
-- Explain why a component is considered affected.
-- Suggest additional tests based on supplied evidence.
-- Explain risk factors and known limitations.
-- Cite symbol IDs, dependency paths, and source locations from the analysis result.
-
-AI is an optional read-only explanation layer. It cannot create authoritative dependency edges, change the deterministic risk score, or claim that tests were executed when they were not.
+- **Pinned public GitHub comparison:** Accepts canonical HTTPS `github.com/owner/repository` URLs, validates visibility and reachability, and pins branches, tags, or full SHAs to immutable commit SHAs.
+- **Exact revision diffs:** Reads Git objects through a read-only bare workspace without checking out files or executing repository code; tracks additions, modifications, deletions, renames, and omitted files.
+- **TypeScript Compiler API analysis (JS/TS):** Parses `.ts`, `.tsx`, `.js`, and `.jsx` (via `allowJs`) in a bounded worker thread; extracts functions, methods, classes, interfaces, imports, exports, calls, and type/value references with UTF-16 source spans.
+- **Dependency graph & bounded reverse BFS:** Persists revision-scoped nodes and typed edges (`IMPORTS`, `CALLS`, `REFERENCES`, `EXTENDS`, `IMPLEMENTS`, `TESTS`, `ROUTE_HANDLES`) in PostgreSQL, loads deterministic adjacency maps into worker memory, and traces cycle-safe shortest impact paths.
+- **Route & entry-point tagging:** Identifies supported Express (`app`/`router` routes and middleware chains) and Next.js (`app/**/route.ts` and `pages/api/**`) entry points, including removed endpoints pinned to the base commit.
+- **Explainable risk scoring (`risk-score-v1`):** Combines normalized factors—Change Complexity (`0.30`), Dependency Impact (`0.25`), Test Evidence Gap (`0.20`), Contract Impact (`0.15`), and Historical Failure Signal (`0.10`)—with dynamic weight re-normalization for unavailable factors, separate evidence-coverage reporting, and confirmed severity-floor guardrails.
+- **Regression test recommendations:** Discovers `*.test.*` / `*.spec.*` files, ranks confirmed static test links above filename-based suggestions, cites source evidence, and explicitly records that repository tests are never executed.
+- **Interactive React Flow dashboard:** Next.js UI with light/dark themes, revision-pair history, symbol/file graph views, runtime vs. type-only edge filtering, isolated shortest-path inspection, risk factor breakdown, and GitHub commit-pinned source links.
+- **Optional base-revision snapshot reuse:** Caches completed revision graphs keyed by `(repositoryUrl, commitSha, analyzerVersion, configHash)` with checksummed integrity verification and automatic full-index fallback.
 
 ---
 
-## 6. How ImpactLens will work
+## 3. Architecture
 
 ```mermaid
 flowchart TD
-    A[Select public repository and two revisions] --> B[Local Express API]
-    B --> C[Validate input and resolve commit SHAs]
-    C --> D[Redis and BullMQ]
-    D --> E[Analysis worker]
-    E --> F[Read source trees and compare commits]
-    F --> G[TypeScript Compiler API]
-    G --> H[Build dependency graph and trace impact]
-    H --> I[Rank regression tests and score risk]
-    I --> J[(PostgreSQL)]
-    J --> K[Next.js dashboard]
+    A[Public GitHub URL + Base & Head Revisions] --> B[Next.js Dashboard & Same-Origin Bridge]
+    B --> C[Local Express API - Zod Validation & SHA Pinning]
+    C --> D[Redis & BullMQ Queue]
+    D --> E[BullMQ Analysis Worker]
+    E --> F[Read-Only Bare Git Diff]
+    F --> G[TypeScript Compiler API Worker Thread]
+    G --> H[PostgreSQL Graph & Reverse BFS Impact]
+    H --> I[Route Tagging, Test Ranking & Risk Scoring]
+    I --> J[(PostgreSQL via Prisma)]
+    J --> B
 ```
 
-### Example
+### Technical design overview
 
-Suppose the selected revisions differ in this function.
-
-```ts
-// authService.ts
-export function validateToken(token: string) {
-  // changed implementation
-}
-```
-
-The dependency graph may show:
-
-```text
-validateToken()
-      |
-      v
-authMiddleware()
-      |
-      v
-userController()
-      |
-      v
-POST /api/users
-      |
-      v
-user.integration.test.ts
-```
-
-ImpactLens should report this as a potential impact path, with links to the relevant source locations. The report must distinguish statically resolved relationships from uncertain ones.
+- **Express API (`apps/api`):** Validates canonical GitHub URLs and revision inputs with Zod, resolves refs to immutable SHAs via `api.github.com`, deduplicates concurrent submissions by `(repositoryUrl, baseSha, headSha, analyzerVersion, configHash)`, enforces loopback-only access (`Host`, `Origin`, `Sec-Fetch-Site`), rate limits, and request/header timeouts, and persists durable run state in PostgreSQL.
+- **Redis & BullMQ (`apps/worker`):** Delivers analysis jobs with deterministic job IDs, bounded retries, stall recovery, and startup reconciliation so runs submitted during a Redis outage are picked up automatically when Redis returns.
+- **PostgreSQL & Prisma (`prisma/`):** Stores `analysis_runs`, `analysis_jobs`, `source_symbols`, `dependency_edges`, `revision_snapshots`, and versioned JSON impact reports. Conditional writes prevent stale worker attempts from overwriting committed results.
+- **TypeScript Compiler API (`packages/code-analyzer`):** Runs inside an isolated worker thread against an in-memory file map (`allowJs: true`) with a 5-second per-revision deadline, V8 heap/stack caps, and 20,000-record / 8 MiB serialized dependency guards. Using one parser for both JS and TS avoids dual-AST symbol-identity mismatches.
+- **Graph Engine & Reverse BFS (`packages/graph-engine`):** Loads confirmed incoming and outgoing adjacency maps into memory for bounded reverse breadth-first traversal (depth, node, edge, runtime, and memory budgets), separating runtime and type-only paths while preserving cycle safety.
+- **Risk Scoring & Snapshot Reuse (`apps/worker`):** Missing factors are excluded from the denominator rather than treated as zero, and evidence coverage is displayed independently. Confirmed breaking HTTP contract removals or entry-point thresholds enforce a minimum `High` severity floor; uncertain edges never trigger overrides. Snapshot reuse skips recompiling an already-indexed base revision when the exact `(repositoryUrl, commitSha, analyzerVersion, configHash)` key matches and checksums pass, falling back safely to full indexing on misses or corruption.
 
 ---
 
-## 7. Technology stack
+## 4. Technology stack
 
-| Area | Technology | Purpose |
+| Layer | Technology | Purpose |
 |---|---|---|
-| Frontend | Next.js, React, TypeScript | Dashboard |
-| UI | Tailwind CSS, shadcn/ui | Interface components |
-| Graph UI | React Flow | Dependency visualization |
-| Backend | Node.js, Express, TypeScript | Local REST API |
-| Repository input | Git | Read and compare selected public commits |
-| JS/TS analysis | TypeScript Compiler API | Parsing and semantic analysis |
-| Database | PostgreSQL | Repositories, revisions, symbols, edges, and reports |
-| ORM | Prisma | Typed database access and migrations |
-| Queue | Redis, BullMQ | Asynchronous analysis jobs |
-| Validation | Zod | Runtime input validation |
-| Testing | Vitest, Supertest, Playwright | Unit, API, and browser tests |
-| Benchmarking | k6 and custom fixtures | Performance and load measurement |
-| Infrastructure | Docker Compose | Local PostgreSQL and Redis |
-
-### Technology decisions
-
-- **No dual parser for JS/TS:** use the TypeScript Compiler API for JavaScript and TypeScript. Consider Tree-sitter only when adding other languages.
-- **No graph database initially:** use PostgreSQL and in-memory adjacency maps. Benchmark before adding a separate graph database.
-- **No microservices or Kubernetes initially:** keep the web app, API, and worker as clearly separated applications in one repository.
-- **No repository code execution:** analysis is static and read-only.
+| Frontend | Next.js 16, React 19, TypeScript 6 | Dashboard, history, and same-origin API bridge |
+| Styling & Graph | Tailwind CSS, shadcn/ui, React Flow | Responsive UI and interactive dependency graph |
+| Backend API | Node.js 22.23.5+, Express, Zod | Local REST API, validation, rate limiting, SHA pinning |
+| Queue & Worker | Redis 7, BullMQ | Asynchronous job delivery, retries, and crash recovery |
+| Static Analysis | TypeScript Compiler API (`~6.0.3`) | JS/TS parsing, symbol extraction, reference resolution |
+| Database & ORM | PostgreSQL 16, Prisma 7 | Relational graph storage, snapshots, and run history |
+| Testing & Quality | Vitest 5, ESLint 10, Prettier 3 | Unit, integration, and security regression suites |
+| Infrastructure | Docker Compose | Local PostgreSQL and Redis containers |
 
 ---
 
-## 8. Architecture and graph storage
-
-The planned analyzer will persist repository metadata, symbols, dependency edges, and analysis results in PostgreSQL. The worker will load the relevant graph into memory and perform bounded reverse breadth-first traversal.
-
-If benchmarks justify reusing previously analyzed base revisions, snapshots will use `(repository_id, commit_sha, analyzer_version, config_hash)` as their key.
-
-The snapshot contains extracted symbol metadata and graph adjacency data. It is not a serialized TypeScript `Program`; compiler state may need to be rebuilt for semantic resolution.
-
-A later optimization may store a compressed adjacency-list snapshot and load it into worker memory. This should be introduced only after comparing:
-
-- PostgreSQL relational graph queries.
-- In-memory traversal from relational data.
-- Compressed snapshot loading and traversal.
-
-Do not assume a particular graph size, database bottleneck, or traversal time without benchmarks.
-
----
-
-## 9. Risk scoring methodology
-
-The initial model uses measurable factors:
-
-- `C`: change complexity.
-- `D`: dependency impact.
-- `T`: test evidence gap.
-- `A`: API or database contract impact.
-- `H`: historical failure signal, only when reliable data exists.
-
-Initial weights:
-
-`C = 0.30, D = 0.25, T = 0.20, A = 0.15, H = 0.10`
-
-For available factors, calculate:
-
-`Risk = sum(weight_i * score_i) / sum(weight_i for available factors)`
-
-Each factor score is normalized to 0–100. Missing factors are excluded from the denominator, not silently treated as zero.
-
-Also calculate:
-
-`Evidence coverage = sum(weights of available factors) / sum(all configured weights)`
-
-Display evidence coverage separately from risk. A high score with partial evidence must be visibly marked as partial.
-
-### Severity guardrails
-
-A weighted average must not hide a confirmed severe change. Proposed rules:
-
-- A confirmed breaking public API contract change enforces at least **High** risk.
-- A confirmed destructive schema change enforces at least **High** risk.
-- A configurable number of high-confidence affected public entry points may enforce at least **High** risk.
-- Uncertain or unresolved evidence must not trigger a confirmed-severity override.
-
-Initial labels:
-
-| Score | Label |
-|---:|---|
-| 0–29 | Low |
-| 30–49 | Moderate |
-| 50–74 | High |
-| 75–100 | Critical |
-
-Weights, thresholds, and guardrails are initial design choices. Validate them against labelled examples before drawing conclusions about scoring quality.
-
----
-
-## 10. Performance and quality metrics
-
-Publish actual measured values only. Useful metrics include:
-
-| Metric | What it measures |
-|---|---|
-| Impact precision | Correct affected-symbol predictions / all predicted affected symbols |
-| Impact recall | Correct affected-symbol predictions / all known affected symbols |
-| F1 score | Balance between precision and recall |
-| Analysis latency | Time from accepted job to completed report |
-| Queue delay | Time waiting before a worker starts |
-| Index reuse rate | Comparisons that reuse a compatible base snapshot, if snapshotting is added |
-| Test reduction | Tests avoided compared with a baseline, alongside missed-failure rate |
-| Repository capacity | Files and symbols processed in a documented environment |
-| Worker memory | Peak memory used by an analysis job |
-| Job reliability | Successful, retried, and failed analysis jobs |
-
-Benchmark against labelled sample repositories and record hardware, commit SHAs, analyzer version, cache state, and dataset methodology.
-
----
-
-## 11. Security
-
-- Accept canonical HTTPS URLs for public repositories on `github.com`. Reject credentials in URLs and keep requests within the supported host.
-- Treat source trees as read-only and resolve user-supplied revisions to immutable commits.
-- Keep the planned analysis API local to the developer's machine.
-- Treat repository source, comments, and configuration as untrusted input.
-- Do not run `npm install`, repository scripts, build commands, or tests in analysis workers.
-- Apply file-count, size, memory, CPU, and time limits.
-- Prevent path traversal when reading repository files.
-- Keep repository contents and local database credentials out of logs.
-- Define repository data retention and deletion behavior.
-- Treat AI providers as external data processors and send only necessary evidence.
-
----
-
-## 12. Project structure
-
-The following is the planned structure. Keep it aligned with the actual repository as implementation progresses.
+## 5. Project structure
 
 ```text
-impactlens/
+ImpactLens/
 ├── apps/
-│   ├── web/                  # Next.js dashboard
-│   ├── api/                  # Express API for local analysis submissions
-│   └── worker/               # Background analysis worker
+│   ├── api/                  # Local Express API, GitHub SHA pinning, admission & rate limits
+│   ├── web/                  # Next.js dashboard, React Flow graph, and same-origin proxy
+│   └── worker/               # BullMQ worker, Git diff, impact/risk/test engines, benchmarks
 ├── packages/
-│   ├── code-analyzer/        # TypeScript Compiler API integration
-│   ├── symbol-index/         # Symbol extraction and resolution
-│   ├── graph-engine/         # Dependency graph and traversal
-│   ├── impact-engine/        # Changed-symbol impact analysis
-│   ├── risk-engine/          # Deterministic risk scoring
-│   ├── test-engine/          # Test discovery and recommendations
-│   ├── repository-source/    # Public Git repository and revision input
-│   └── shared/               # Shared types and validation
+│   ├── code-analyzer/        # TypeScript Compiler API worker thread, symbols, routes, deps
+│   ├── graph-engine/         # Adjacency graph model and bounded reverse-BFS traversal
+│   └── shared/               # Shared Zod schemas, Prisma client/store, BullMQ & HTTP guards
+├── prisma/                   # Schema and 4 PostgreSQL migrations
 ├── docs/
-│   ├── architecture.md
-│   ├── database.md
-│   └── analysis-methodology.md
-├── infrastructure/
-├── docker-compose.yml
-├── package.json
+│   ├── baseline-benchmark.md
+│   ├── day28-benchmark-review.md
+│   └── evidence/             # Day 25 dashboard screenshots & Day 26–28 raw benchmark JSON
+├── docker-compose.yml        # Local PostgreSQL 16 + Redis 7 (loopback ports 15432 & 16379)
 ├── .env.example
-├── README.md
-└── PLAN.md
+├── PLAN.md                   # Original 30-day engineering blueprint
+├── PROGRESS.md               # Verified 30-day feature, milestone, and test log
+└── README.md
 ```
 
 ---
 
-## 13. Local development
+## 6. Dashboard screenshots
 
-Use Node.js as specified in `package.json`, npm, and Docker with the Compose plugin. From the repository root, install dependencies, generate the Prisma client, and create a local environment file if one does not exist.
+| Graph & shortest path (Desktop, Light) | Risk breakdown & severity floor (Desktop, Light) |
+|---|---|
+| ![Dependency graph and shortest impact path](docs/evidence/day25/desktop-graph-light.png) | ![Risk breakdown and severity floor](docs/evidence/day25/desktop-risk-light.png) |
+
+| Graph view (Tablet, Dark) | Ranked test recommendations (Mobile, Dark) |
+|---|---|
+| ![Tablet dark dependency graph](docs/evidence/day25/tablet-graph-dark.png) | ![Mobile dark test recommendations](docs/evidence/day25/mobile-tests-dark.png) |
+
+---
+
+## 7. Local setup & verification
+
+### Prerequisites
+
+- **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1` (see `package.json` `engines`)
+- **Docker** with the Compose plugin
+- **Git** (`2.x`)
+
+### 1. Install dependencies & configure environment
 
 ```bash
-npm ci
+npm ci --engine-strict --ignore-scripts
 npm run db:generate
 test -e .env || cp .env.example .env
 ```
 
-Replace both occurrences of `replace-with-local-password` in `.env` with the same local password. If the password has URL-reserved characters, percent-encode them in `DATABASE_URL`. Start the services and apply the existing migration.
+Edit `.env` and replace both occurrences of `replace-with-local-password` with the same local password (percent-encode any URL-reserved characters in `DATABASE_URL`).
+
+### 2. Start PostgreSQL & Redis and apply migrations
 
 ```bash
 npm run infra:up
 npm run db:migrate
 ```
 
-Run the web app and API in separate terminals using `npm run dev -w @impactlens/web` and `npm run dev -w @impactlens/api`. Open `http://localhost:3000` for the web scaffold and `http://localhost:3001/health` for the API health response. The worker scaffold currently checks Redis and exits. To run that check against the local services, use `npm run build -w @impactlens/worker` followed by `npm run start -w @impactlens/worker`.
+### 3. Build and start the applications
 
-Run the local checks before publishing source changes.
+```bash
+npm run build
+```
+
+Run the three services in separate terminals:
+
+```bash
+# Terminal 1 — Express API (default http://127.0.0.1:3001)
+npm run start -w @impactlens/api
+
+# Terminal 2 — BullMQ Analysis Worker
+npm run start -w @impactlens/worker
+
+# Terminal 3 — Next.js Dashboard (http://127.0.0.1:3000)
+npm run start -w @impactlens/web -- -H 127.0.0.1 -p 3000
+```
+
+> If your API runs on a custom port (e.g., `PORT=3002`), set `IMPACTLENS_API_PORT=3002` for `@impactlens/web`.
+
+### 4. Run quality checks & tests
 
 ```bash
 npm run lint
 npm run format:check
 npm run typecheck
-npm test
 npm run build
+git diff --check
+
+# Unit & fixture tests (or include IMPACTLENS_TEST_DATABASE_URL & IMPACTLENS_TEST_REDIS_URL for real-service integration tests)
+npm test -- --maxWorkers=1
 ```
 
-Stop the development servers with Ctrl+C and run `npm run infra:down` to stop PostgreSQL and Redis while retaining their named volumes.
+Stop the containers when finished (volumes are preserved):
 
-## 14. Testing strategy
-
-The current Vitest suite covers the application scaffolds and their configuration. The following checks are planned for the analyzer.
-
-- **Unit:** diff parsing, symbol extraction, graph traversal, risk calculations.
-- **Parser fixtures:** imports, exports, calls, inheritance, re-exports, dynamic imports, and unsupported syntax.
-- **Integration:** public repository validation and revision fixtures, PostgreSQL, Redis, and BullMQ.
-- **Concurrency:** repeated submissions, retries, and isolation between exact revision pairs.
-- **End-to-end:** submit a public repository URL and two revisions, then inspect the dashboard report.
-- **Security:** URL and revision validation, path traversal, and hostile source inputs.
-- **Benchmark:** precision, recall, latency, memory, and snapshot reuse.
-
-Test both missed dependencies and false-positive dependencies. A graph that looks complete but silently misses dynamic relationships is not trustworthy.
+```bash
+npm run infra:down
+```
 
 ---
 
-## 15. Limitations
+## 8. Reproducible placement demo workflow
 
-- Static analysis cannot reliably resolve every dynamic call, reflection pattern, dependency injection container, or runtime-generated relationship.
-- Initial support is focused on JavaScript and TypeScript.
-- Framework route detection covers only explicitly supported patterns.
-- Test recommendations depend on discoverable references and available coverage data.
-- Risk scores are prioritization signals, not calibrated failure probabilities.
-- AI explanations may be incomplete and must be checked against source evidence.
-
-## 16. Development plan
-
-See **[PLAN.md](PLAN.md)** for the complete engineering blueprint, implementation approach, technical decisions, algorithms, database design, acceptance criteria, and 30-day day-by-day development schedule. See **[PROGRESS.md](PROGRESS.md)** for the live feature and milestone tracker.
-
-## 17. License
-
-Choose and add a license before distributing the project as open source. Until then, do not imply that the repository grants broad reuse rights.
+1. Start PostgreSQL, Redis, the built API (`127.0.0.1:3001`), the built worker, and the built Next.js dashboard (`http://127.0.0.1:3000`).
+2. Open `http://127.0.0.1:3000` in a browser.
+3. Enter:
+   - **Repository URL:** `https://github.com/jshttp/etag`
+   - **Base revision:** `v1.8.0`
+   - **Head revision:** `v1.8.1`
+4. Click **Validate** (confirms public visibility and ref syntax) and then **Compare revisions**.
+5. Observe the pinned immutable commits (`16979f788efa8c793c8d07543b4d6aef3d2bfff8` -> `9b1e3e41df31cda4080833c187120b91a7ce8327`), queue progression (`queued` -> `processing` -> `completed` in 1 attempt), and persisted run summary.
+6. Inspect the **Changes**, **Graph**, **Risk**, **Recommended tests**, and **Warnings** tabs, then reload the page and reopen the run from **History** to verify PostgreSQL persistence.
 
 ---
 
-**ImpactLens makes the potential impact of code changes visible, explainable, and measurable.**
+## 9. Security design
+
+- **Loopback-only local surface:** Express binds `127.0.0.1` and enforces `Host`, `Origin`, and `Sec-Fetch-Site` checks on both the API and the Next.js same-origin bridge; CORS is omitted and foreign origins receive `403`.
+- **Hardened headers & bounded budgets:** Responses set `Cache-Control: no-store`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and strict CSP. Express enforces 4 KiB uncompressed JSON limits, 10s header / 15s request timeouts, 4.5s PostgreSQL statement timeouts, and per-route rate limits (`429` + `Retry-After`).
+- **Strict public GitHub validation:** Accepts only credential-free HTTPS `github.com` URLs, rejects redirects, bounds response reads to 256 KiB, and verifies public visibility and ref reachability.
+- **No untrusted code execution:** Repository source, `package.json`, `tsconfig.json`, and tests are read strictly as text. Git runs with argument arrays in an isolated temporary bare directory with hooks, redirects, interactive prompts, checkouts, and submodules disabled, bounded by a 30s deadline, 10 CPU seconds, 384 MiB address space, and 64 MiB per-file write caps.
+
+---
+
+## 10. Verified benchmark & quality metrics
+
+All performance figures below are from the audited [Day 28 benchmark review](docs/day28-benchmark-review.md) on local mixed JS/TS call-chain fixtures (16, 160, and 480 source files per revision) using `impact-analysis-v4`, loopback PostgreSQL 16.16 and Redis 7.4.12, and production worker resource limits (Intel Core i5-12450H, 12 logical CPUs, ~7.46 GB RAM, NVMe ext4).
+
+### 480-source fixture comparison (32 complete warm jobs per series)
+
+| Metric | Day 26 Full Index | Day 27 Base Reuse (2 runs) | Measured Reduction |
+|---|---:|---:|---:|
+| Median submit-to-commit latency | 2,774.49 ms | 1,359.43 – 1,558.32 ms | **43.8% – 51.0%** |
+| Nearest-rank p95 latency | 2,990.54 ms | 1,446.95 – 1,641.20 ms | **45.1% – 51.6%** |
+| Median PostgreSQL publication | 746.17 ms | 136.39 – 148.52 ms | **80.1% – 81.7%** |
+| Peak worker RSS | 517.21 MiB | 380.79 – 382.84 MiB | **26.0% – 26.4%** |
+
+- **Snapshot hit behavior:** Across all three fixture sizes in the warm reuse series, 32/32 comparisons hit the retained base snapshot and missed the head snapshot, halving compiler requests (32 vs. 64; 100% base reuse, 0% head reuse, 50% lookup hit rate).
+- **160-source memory qualification:** On the 160-source fixture, base reuse peaked higher than the optimized full index (376.84–380.26 MiB vs. 325.84 MiB in the 48-job memory diagnostic), even though main-thread JS heap fell over time. Memory savings are therefore qualified by fixture size and mode.
+- **Cold execution (5 jobs/series, 480 sources):** Median latency improved by 20.2% (2,893.41 ms baseline -> 2,308.30 ms optimized worker with empty snapshot store).
+- **Concurrent bursts:** 144 loopback HTTP requests mapped to 48 one-attempt job executions across two worker processes with zero duplicate snapshots or label mismatches; two-hit replays required zero compiler requests.
+- **Labelled fixture accuracy:** Matched 51 affected symbols, 51 affected files, and 17 endpoints across all complete serial runs with precision, recall, and F1 of `1.000` (synthetic mixed JS/TS call chains; not a general public-repository accuracy estimate).
+
+---
+
+## 11. Known limitations & honest boundaries
+
+- **Express dependency-record limit (public repo diagnostic):** Replaying `expressjs/express` (`1faf228935aa0a13111f92c28ee795be64ce3f0f` -> `cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4`) preserved the exact 101-path diff, but the base revision hit the production 20,000-record per-revision dependency cap at record 20,001 (`PARSER_LIMIT`) and returned `complete: false`. The head revision indexed 142/143 files and emitted 18,551 records (4,114 resolved, 14,437 uncertain).
+- **Historical compiler timeouts:** In the Day 28 warm repeat (192 jobs), 10 jobs returned partial reports due to 11 revision-level `PARSER_LIMIT`/`PARSER_TIMEOUT` events under the 5-second per-revision compiler deadline while the host experienced concurrent swap activity and load > 7. Replaying both series on Day 29 under normal load (1.82–1.94) completed all 64 jobs in 290–842 ms.
+- **Supported languages & patterns:** Analyzes JavaScript, TypeScript, JSX, and TSX only. Route detection covers explicitly supported Express and Next.js App/Pages API conventions.
+- **Static analysis uncertainty:** Dynamic `import()`, reflection, runtime DI containers, and unresolved calls are recorded explicitly as uncertain rather than guessed.
+- **No test execution:** ImpactLens never runs repository tests or build scripts; test recommendations are static links and filename suggestions.
+
+---
+
+## 12. Deployment readiness
+
+ImpactLens is designed as a **local-first** application and is not deployed to a hosted environment. Moving to a shared deployment would require:
+
+- **Runtime & services:** Node.js `>=22.23.5` (matching `engines`), PostgreSQL 16+ with Prisma migrations applied, Redis 7+ with `appendonly yes` and `maxmemory-policy noeviction`, and `git` available to the worker.
+- **Security & isolation:** Removing or adapting loopback-only `Host`/`Origin` guards behind a TLS-terminating reverse proxy, adding user authentication/authorization, and isolating worker processes in dedicated containers/VMs with cgroup CPU/memory/disk quotas.
+- **Operational tuning:** Configuring `PORT`, `IMPACTLENS_API_PORT`, `DATABASE_URL`, `REDIS_URL`, and GitHub API rate-limit handling (e.g., authenticated GitHub tokens if higher metadata throughput is needed).
+
+---
+
+## 13. Resume-ready project bullet points
+
+- **Built ImpactLens**, a full-stack static code change impact analyzer (Next.js 16, Express, PostgreSQL/Prisma, Redis/BullMQ, TypeScript Compiler API) that pins public GitHub commits, builds revision-scoped dependency graphs, and traces cycle-safe reverse-BFS impact paths to Express/Next.js entry points and regression tests.
+- **Reduced 480-source median analysis latency by 43.8–51.0%** (2.77 s to 1.36–1.56 s), nearest-rank p95 latency by **45.1–51.6%**, and PostgreSQL publication time by **80.1–81.7%** across 32-job benchmark series by implementing checksummed base-revision snapshot reuse with automatic full-index fallback.
+- **Designed an explainable deterministic risk engine (`risk-score-v1`)** with dynamic missing-factor weight normalization, independent evidence-coverage reporting, and confirmed severity-floor guardrails, paired with an interactive React Flow graph UI.
+- **Hardened local execution and API reliability** using idempotent BullMQ job deduplication, stall/outage recovery, loopback origin/fetch-metadata guards, rate limiting, and zero-execution bare Git + bounded compiler worker threads—verified by **450 automated Vitest tests** (including 28 real PostgreSQL/Redis integration tests) and 0 npm audit advisories.
