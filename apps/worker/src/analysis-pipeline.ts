@@ -68,7 +68,7 @@ async function analyzeRevision(
   }
 }
 
-export async function analyzeComparisonSources(
+async function prepareComparisonImpact(
   diff: ExactDiff,
   { base: baseSources, head: headSources }: { base: RevisionSources; head: RevisionSources },
   analyzer: RouteAnalyzer,
@@ -84,10 +84,23 @@ export async function analyzeComparisonSources(
     diff.baseSha === diff.headSha
       ? base
       : await analyzeRevision(headSources, { repositoryId, commitSha: diff.headSha }, analyzer);
-  return buildImpactReport(diff, { base, head }, options);
+  // Order shared revision writes consistently when comparisons run concurrently.
+  const graphs = (base === head ? [base] : [base, head])
+    .flatMap((revision) => ("graph" in revision ? [revision.graph] : []))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  return { report: buildImpactReport(diff, { base, head }, options), graphs };
 }
 
-export async function analyzePinnedRevisions(
+export async function analyzeComparisonSources(
+  diff: ExactDiff,
+  sources: { base: RevisionSources; head: RevisionSources },
+  analyzer: RouteAnalyzer,
+  options?: ImpactOptions,
+) {
+  return (await prepareComparisonImpact(diff, sources, analyzer, options)).report;
+}
+
+export async function preparePinnedImpact(
   comparison: PinnedComparison,
   analyzer: RouteAnalyzer = typeScriptAnalyzer,
 ) {
@@ -98,5 +111,14 @@ export async function analyzePinnedRevisions(
       trees.base === trees.head ? base : await readRevisionSources(run, trees.head, analyzer);
     return { diff, base, head };
   });
-  return analyzeComparisonSources(diff, { base, head }, analyzer);
+  return prepareComparisonImpact(diff, { base, head }, analyzer);
 }
+
+export async function analyzePinnedRevisions(
+  comparison: PinnedComparison,
+  analyzer: RouteAnalyzer = typeScriptAnalyzer,
+) {
+  return (await preparePinnedImpact(comparison, analyzer)).report;
+}
+
+export type PreparedImpact = Awaited<ReturnType<typeof preparePinnedImpact>>;

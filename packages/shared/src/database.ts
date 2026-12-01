@@ -2,6 +2,10 @@ import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient } from "./generated/prisma/client.js";
 
+import type { Prisma } from "./generated/prisma/client.js";
+
+export type DatabaseTransaction = Prisma.TransactionClient;
+
 export function createDatabase(connectionString: string) {
   const adapter = new PrismaPg({
     connectionString,

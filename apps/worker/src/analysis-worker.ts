@@ -19,7 +19,12 @@ import type { AnalysisErrorCode } from "@impactlens/shared/analysis";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
 
 import { classifyAnalysisFailure, ReportLimitError } from "./analysis-errors.js";
-import { analyzePinnedRevisions } from "./analysis-pipeline.js";
+import { preparePinnedImpact } from "./analysis-pipeline.js";
+import type { PreparedImpact } from "./analysis-pipeline.js";
+import { writeDependencyGraph } from "./dependency-graph-store.js";
+import type { ImpactReport } from "./impact-report.js";
+import type { DependencyGraph } from "@impactlens/graph-engine";
+import type { PinnedComparison } from "@impactlens/shared/analysis";
 import { comparePinnedRevisions, DiffError } from "./exact-diff.js";
 
 const maxStalledCount = 1;
@@ -37,7 +42,7 @@ class RetryableAnalysisError extends Error {}
 export function startAnalysisWorker({
   redisUrl,
   store,
-  analyze = analyzePinnedRevisions,
+  analyze = preparePinnedImpact,
   prefix,
   lockDuration = 30_000,
   stalledInterval = 5_000,
@@ -45,9 +50,7 @@ export function startAnalysisWorker({
 }: {
   redisUrl: string;
   store: AnalysisStore;
-  analyze?: (
-    comparison: Parameters<typeof analyzePinnedRevisions>[0],
-  ) => ReturnType<typeof analyzePinnedRevisions>;
+  analyze?: (comparison: PinnedComparison) => Promise<PreparedImpact | ImpactReport>;
   prefix?: string;
   lockDuration?: number;
   stalledInterval?: number;
@@ -106,8 +109,11 @@ export function startAnalysisWorker({
     if (!token) throw new RetryableAnalysisError("ANALYSIS_UNAVAILABLE");
 
     let result;
+    let graphs: DependencyGraph[] = [];
     try {
-      const analysis = legacy ? await comparePinnedRevisions(pinned) : await analyze(pinned);
+      const output = legacy ? await comparePinnedRevisions(pinned) : await analyze(pinned);
+      const analysis = "report" in output ? output.report : output;
+      if ("report" in output) graphs = output.graphs;
       if (
         analysis.repositoryUrl !== repositoryUrl ||
         analysis.baseSha !== baseSha ||
@@ -142,7 +148,12 @@ export function startAnalysisWorker({
     }
 
     // Commit the result before acknowledging Redis. A replay sees the terminal row and exits.
-    if (!(await store.complete(id, token, result))) {
+    const publish = graphs.length
+      ? store.complete(id, token, result, async (tx) => {
+          for (const graph of graphs) await writeDependencyGraph(tx, graph);
+        })
+      : store.complete(id, token, result);
+    if (!(await publish)) {
       throw new RetryableAnalysisError("ANALYSIS_UNAVAILABLE");
     }
   }

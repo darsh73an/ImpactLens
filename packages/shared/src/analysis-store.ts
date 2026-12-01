@@ -107,12 +107,29 @@ export function createAnalysisStore(database: PrismaClient) {
       return changed.count === 1 ? token : undefined;
     },
 
-    async complete(id: string, token: string, result: Prisma.InputJsonObject) {
-      const changed = await database.analysisJob.updateMany({
-        where: { id, status: "processing", attemptToken: token },
-        data: { status: "completed", attemptToken: null, result, finishedAt: new Date() },
-      });
-      return changed.count === 1;
+    async complete(
+      id: string,
+      token: string,
+      result: Prisma.InputJsonObject,
+      writeEvidence?: (tx: Prisma.TransactionClient) => Promise<void>,
+    ) {
+      async function publish(tx: Prisma.TransactionClient) {
+        const changed = await tx.analysisJob.updateMany({
+          where: { id, status: "processing", attemptToken: token },
+          data: { status: "completed", attemptToken: null, result, finishedAt: new Date() },
+        });
+        if (!changed.count) return false;
+        if (writeEvidence) await writeEvidence(tx);
+        return true;
+      }
+      if (!writeEvidence) return publish(database);
+      return database.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SET LOCAL statement_timeout = '4500ms'`;
+          return publish(tx);
+        },
+        { isolationLevel: "ReadCommitted", timeout: 30_000 },
+      );
     },
 
     async recordAttemptFailure(id: string, token: string, terminalError?: AnalysisErrorCode) {

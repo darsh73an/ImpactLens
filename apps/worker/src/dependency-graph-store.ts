@@ -5,7 +5,13 @@ import {
   graphLimits,
   restoreDependencyGraph,
 } from "@impactlens/graph-engine";
-import type { DependencyGraphScope, GraphNode, GraphRelationship } from "@impactlens/graph-engine";
+import type {
+  DependencyGraph,
+  DependencyGraphScope,
+  GraphNode,
+  GraphRelationship,
+} from "@impactlens/graph-engine";
+import type { DatabaseTransaction } from "@impactlens/shared/database";
 import type { createDatabase } from "@impactlens/shared/database";
 
 type Database = ReturnType<typeof createDatabase>;
@@ -87,34 +93,37 @@ function graphRelationship(row: RelationshipRow) {
   };
 }
 
+export async function writeDependencyGraph(tx: DatabaseTransaction, graph: DependencyGraph) {
+  const { id, contentHash } = graph;
+  // Concurrent writers wait on the unique revision identity. Only the creator inserts children.
+  const created = await tx.dependencyGraphRevision.createMany({
+    data: { id, ...graph.scope, contentHash },
+    skipDuplicates: true,
+  });
+  if (!created.count) {
+    const existing = await tx.dependencyGraphRevision.findUnique({
+      where: { id, ...graph.scope },
+      select: { contentHash: true },
+    });
+    if (existing?.contentHash !== contentHash) throw new DependencyGraphError("GRAPH_CONFLICT");
+    return;
+  }
+  await insertBatches([...graph.nodes.values()], (batch) =>
+    tx.graphNode.createMany({ data: batch.map((node) => nodeRow(id, node)) }),
+  );
+  await insertBatches([...graph.edges, ...graph.uncertain], (batch) =>
+    tx.dependencyEdge.createMany({ data: batch.map((edge) => edgeRow(id, edge)) }),
+  );
+}
+
 export function createDependencyGraphStore(database: Database) {
   return {
     async save(scope: DependencyGraphScope, analysis: Parameters<typeof buildDependencyGraph>[1]) {
       const graph = buildDependencyGraph(scope, analysis);
-      const { id, contentHash } = graph;
       await database.$transaction(
         async (tx) => {
           await tx.$executeRaw`SET LOCAL statement_timeout = '4500ms'`;
-          // Concurrent writers wait on the unique revision identity. Only the creator inserts children.
-          const created = await tx.dependencyGraphRevision.createMany({
-            data: { id, ...graph.scope, contentHash },
-            skipDuplicates: true,
-          });
-          if (!created.count) {
-            const existing = await tx.dependencyGraphRevision.findUnique({
-              where: { id, ...graph.scope },
-              select: { contentHash: true },
-            });
-            if (existing?.contentHash !== contentHash)
-              throw new DependencyGraphError("GRAPH_CONFLICT");
-            return;
-          }
-          await insertBatches([...graph.nodes.values()], (batch) =>
-            tx.graphNode.createMany({ data: batch.map((node) => nodeRow(id, node)) }),
-          );
-          await insertBatches([...graph.edges, ...graph.uncertain], (batch) =>
-            tx.dependencyEdge.createMany({ data: batch.map((edge) => edgeRow(id, edge)) }),
-          );
+          await writeDependencyGraph(tx, graph);
         },
         { isolationLevel: "ReadCommitted", timeout: transactionTimeout },
       );

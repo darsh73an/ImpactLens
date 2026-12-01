@@ -23,13 +23,16 @@ import { createDatabase } from "@impactlens/shared/database";
 
 import { typeScriptAnalyzer } from "../../../packages/code-analyzer/test/compiled-analyzer.js";
 import { createApp } from "../../api/src/app.js";
-import { analyzePinnedRevisions } from "../src/analysis-pipeline.js";
+import { preparePinnedImpact } from "../src/analysis-pipeline.js";
 import { startAnalysisWorker } from "../src/analysis-worker.js";
+import { createDependencyGraphStore } from "../src/dependency-graph-store.js";
 import * as gitWorkspace from "../src/diff-git.js";
 import { DiffError } from "../src/diff-types.js";
 import { buildImpactReport } from "../src/impact-report.js";
 import type { ImpactReport } from "../src/impact-report.js";
 import { emptyReportRevision, legacyRoute, reportFixture } from "./impact-report-fixture.js";
+
+import { evaluateMilestoneReport, milestoneFixture } from "./milestone-impact-fixture.js";
 
 const databaseUrl = process.env.IMPACTLENS_TEST_DATABASE_URL;
 const redisUrl = process.env.IMPACTLENS_TEST_REDIS_URL;
@@ -146,6 +149,9 @@ async function setup(
       await queue.close();
       try {
         await database.analysisJob.deleteMany({ where: { repositoryUrl } });
+        await database.dependencyGraphRevision.deleteMany({
+          where: { repositoryId: repositoryUrl },
+        });
       } finally {
         await database.$disconnect();
       }
@@ -188,7 +194,7 @@ async function setup(
   }
 
   function startWorker(
-    compare: (comparison: PinnedComparison) => Promise<ImpactReport> = (input) =>
+    compare: NonNullable<Parameters<typeof startAnalysisWorker>[0]["analyze"]> = (input) =>
       Promise.resolve(result(input)),
     overrides: { redisUrl?: string; store?: typeof store } = {},
   ) {
@@ -249,7 +255,7 @@ async function setup(
   };
 }
 
-async function prepareGitFixture(cleanup: (() => Promise<void>)[]) {
+async function prepareGitFixture(cleanup: (() => Promise<void>)[], fixture = reportFixture) {
   const workspace = await mkdtemp(join(tmpdir(), "impactlens-report-git-"));
   cleanup.push(() => rm(workspace, { recursive: true, force: true }));
   const source = join(workspace, "source");
@@ -274,7 +280,7 @@ async function prepareGitFixture(cleanup: (() => Promise<void>)[]) {
     }).trim();
 
   async function commit(side: keyof typeof reportFixture) {
-    for (const { path, text } of reportFixture[side]) {
+    for (const { path, text } of fixture[side]) {
       const destination = join(source, path);
       await mkdir(dirname(destination), { recursive: true });
       await writeFile(destination, text);
@@ -317,7 +323,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
   it("reads exact Git trees, publishes labelled evidence by run ID, and serves legacy diff runs", async () => {
     const { workspaceCalls, ...pins } = await prepareGitFixture(cleanup);
     const f = await setup(cleanup, 80, pins);
-    f.startWorker((comparison) => analyzePinnedRevisions(comparison, typeScriptAnalyzer));
+    f.startWorker((comparison) => preparePinnedImpact(comparison, typeScriptAnalyzer));
     expect((await f.post()).status).toBe(202);
     const completed = await f.atStatus("completed");
     expect(completed).toMatchObject({
@@ -381,6 +387,96 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     expect(await f.atStatus("completed")).toEqual(completed);
     expect(workspaceCalls).toHaveBeenCalledTimes(2);
   }, 15_000);
+
+  it("matches independent impact labels after graph and report publication, rollback and retry", async () => {
+    const { workspaceCalls, ...pins } = await prepareGitFixture(cleanup, milestoneFixture);
+    const f = await setup(cleanup, 250, pins);
+    const second = createDatabase(f.databaseUrl);
+    cleanup.push(() => second.$disconnect());
+    const comparison = { repositoryUrl: f.repositoryUrl, ...pins };
+    const prepare = () => preparePinnedImpact(comparison, typeScriptAnalyzer);
+    const entered = deferred();
+    const retry = deferred();
+    let staged: { graphs: number; visibleGraphs: number; visibleRun: unknown } | undefined;
+    const complete = vi
+      .fn<typeof f.store.complete>()
+      .mockImplementationOnce((id, token, report, writeEvidence) =>
+        f.store.complete(id, token, report, async (tx) => {
+          if (!writeEvidence) throw new Error("Missing graph writer");
+          await writeEvidence(tx);
+          staged = {
+            graphs: await tx.dependencyGraphRevision.count({
+              where: { repositoryId: f.repositoryUrl },
+            }),
+            visibleGraphs: await second.dependencyGraphRevision.count({
+              where: { repositoryId: f.repositoryUrl },
+            }),
+            visibleRun: await f.atStatus("processing"),
+          };
+          throw new Error("simulated failure after staging both graphs");
+        }),
+      )
+      .mockImplementation((...args) => f.store.complete(...args));
+    expect((await f.post()).status).toBe(202);
+    const analyze = vi
+      .fn(prepare)
+      .mockImplementationOnce(prepare)
+      .mockImplementationOnce(async () => {
+        entered.resolve();
+        await retry.promise;
+        return prepare();
+      });
+    f.startWorker(analyze, { store: { ...f.store, complete } });
+
+    try {
+      await entered.promise;
+      expect(
+        await second.dependencyGraphRevision.count({ where: { repositoryId: f.repositoryUrl } }),
+      ).toBe(0);
+      expect(await f.atStatus("processing")).toMatchObject({ attempts: 2, result: null });
+      expect(staged).toMatchObject({
+        graphs: 2,
+        visibleGraphs: 0,
+        visibleRun: { attempts: 1, result: null },
+      });
+      const first = complete.mock.calls[0];
+      const staleWrite = vi.fn(first[3]);
+      expect(await f.store.complete(f.id, first[1], first[2], staleWrite)).toBe(false);
+      expect(staleWrite).not.toHaveBeenCalled();
+    } finally {
+      retry.resolve();
+    }
+
+    const completed = await f.atStatus("completed");
+    const prepared = (await analyze.mock.settledResults[1].value) as Awaited<
+      ReturnType<typeof prepare>
+    >;
+    expect(completed.attempts).toBe(2);
+    expect(completed.result).toEqual(prepared.report);
+    expect(prepared.report.complete).toBe(true);
+    const perfect = (tp: number) => ({
+      tp,
+      fp: 0,
+      fn: 0,
+      precision: 1,
+      recall: 1,
+      f1: 1,
+      extra: [],
+      missing: [],
+    });
+    expect(evaluateMilestoneReport(prepared.report)).toEqual({
+      symbols: perfect(8),
+      files: perfect(7),
+      endpoints: perfect(3),
+    });
+    const reader = createDependencyGraphStore(second);
+    for (const graph of prepared.graphs) expect(await reader.load(graph.scope)).toEqual(graph);
+    const [graph] = prepared.graphs;
+    expect(await reader.load({ ...graph.scope, commitSha: laterSha })).toBeUndefined();
+    expect((await f.post()).status).toBe(200);
+    expect(await f.atStatus("completed")).toEqual(completed);
+    expect(workspaceCalls).toHaveBeenCalledTimes(2);
+  }, 25_000);
 
   it("keeps the report hidden when PostgreSQL rejects completion and publishes the retry", async () => {
     const f = await setup(cleanup, 250);
