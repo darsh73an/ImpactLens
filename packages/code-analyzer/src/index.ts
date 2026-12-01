@@ -97,11 +97,26 @@ async function analyze(
   files: readonly RepositoryFile[],
   revision?: SourceRevision,
   operation?: CompilerRequest["operation"],
+  additionalRootPaths?: readonly string[],
 ) {
   if (parsing) throw new SourceParseError("PARSER_BUSY");
   parsing = true;
   try {
-    return await runCompiler({ files: selectCompilerFiles(files), revision, operation });
+    const selected = selectCompilerFiles(files);
+    if (additionalRootPaths && additionalRootPaths.length > parserLimits.maxFiles) {
+      throw new SourceParseError("PARSER_LIMIT");
+    }
+    if (!additionalRootPaths?.length)
+      return await runCompiler({ files: selected, revision, operation });
+    const requestedRoots = new Set(additionalRootPaths);
+    return await runCompiler({
+      files: selected,
+      revision,
+      operation,
+      additionalRootPaths: selected
+        .filter(({ path }) => requestedRoots.has(path) && supportedSource(path))
+        .map(({ path }) => path),
+    });
   } catch (error) {
     if (error instanceof SourceParseError) throw error;
     throw new SourceParseError("PARSER_FAILED");
@@ -146,8 +161,8 @@ export const typeScriptAnalyzer: RouteAnalyzer<TypeScriptParseResult> = {
     }
     return result;
   },
-  async identifyRoutes(files, revision) {
-    const result = await analyze(files, normalizeRevision(revision), "routes");
+  async identifyRoutes(files, revision, additionalRootPaths) {
+    const result = await analyze(files, normalizeRevision(revision), "routes", additionalRootPaths);
     if (!("routes" in result)) throw new SourceParseError("PARSER_FAILED");
     return result;
   },

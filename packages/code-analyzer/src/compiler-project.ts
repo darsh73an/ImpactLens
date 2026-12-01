@@ -75,15 +75,20 @@ function readProjectConfig(host: RepositoryHost) {
 }
 
 /** Runs inside the compiler worker. Keep the Program here for subsequent AST work. */
-export function createTypeScriptProject(files: readonly RepositoryFile[]) {
+export function createTypeScriptProject(
+  files: readonly RepositoryFile[],
+  additionalRootPaths: readonly string[] = [],
+) {
   const host = createRepositoryHost(files);
   const { config, parsed, diagnostics = [] } = readProjectConfig(host);
-  const rootNames =
-    parsed?.fileNames ??
-    files
-      .filter(({ path }) => supportedSource(path))
-      .map(({ path }) => host.realpath(path))
-      .sort();
+  const rootNames = parsed
+    ? additionalRootPaths.length
+      ? [...new Set([...parsed.fileNames, ...additionalRootPaths.map(host.realpath).sort()])]
+      : parsed.fileNames
+    : files
+        .filter(({ path }) => supportedSource(path))
+        .map(({ path }) => host.realpath(path))
+        .sort();
   const options = Object.assign(parsed?.options ?? {}, {
     allowJs: true,
     noEmit: true,

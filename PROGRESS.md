@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 22 of 30
-- **Current milestone:** M4 — Risk engine and test recommendations IN PROGRESS
-- **Current feature:** Completed Day 22 explainable scoring. New pinned reports include a versioned risk score, weighted factor contributions, evidence coverage, and confirmed severity floors.
-- **Next action:** Day 23 regression test recommendations remain NOT STARTED. Rank fixture tests with traceable evidence and connect available test evidence to the score.
+- **Current day:** Day 23 of 30
+- **Current milestone:** M4 — Risk engine and test recommendations DONE
+- **Current feature:** Completed Day 23 static test discovery, ranked regression recommendations, and evidence-gated test-gap scoring in pinned reports.
+- **Next action:** Day 24 dashboard submission and history remains NOT STARTED.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -61,10 +61,10 @@ Update the status and evidence column immediately after completing each feature.
 | F29 | Idempotent pull-request summary comment | DESCOPED | The planned report is displayed locally. |
 | F30 | Change complexity risk factor | DONE | Verified Git line churn yields a 0–100 factor. Omitted line evidence yields `null` and retains the known counts. |
 | F31 | Dependency impact risk factor | DONE | Pinned symbol, file, depth, and endpoint evidence yields a 0–100 factor. Runtime, type-only, runtime-unconfirmed, and incomplete evidence remain explicit. |
-| F32 | Test evidence gap and contract impact factors | IN PROGRESS | Day 21 completed the supported Express and Next.js HTTP contract factor. Test evidence gap calculation remains NOT STARTED. |
+| F32 | Test evidence gap and contract impact factors | DONE | The HTTP contract factor uses pinned registration edits. The test factor uses the proportion of eligible head symbols without direct runtime static test links and is unavailable when evidence is insufficient. |
 | F33 | Missing-factor weight normalization and evidence coverage | DONE | `risk-score-v1` renormalizes available weights, explains each contribution, reports coverage independently, and withholds Low severity when core evidence is incomplete. |
 | F34 | Confirmed severity-floor rules | DONE | Pinned HTTP removal and five-entry-point fixtures enforced High severity with traceable evidence. Uncertain relationships supplied no override. The scorer's destructive schema rule passed with supplied fixture evidence. |
-| F35 | Test-file discovery and test recommendations | NOT STARTED | |
+| F35 | Test-file discovery and test recommendations | DONE | Pinned reports rank supported JS/TS test files using resolved dependencies, cite source evidence, label filename suggestions, and report missing or unavailable links. Labelled and real-service fixtures verify selection and ranking. |
 | F36 | Public repository submission and comparison dashboard | NOT STARTED | |
 | F37 | Interactive dependency graph with React Flow | NOT STARTED | |
 | F38 | Risk breakdown and test recommendation UI | NOT STARTED | |
@@ -95,7 +95,7 @@ Update the status and evidence column immediately after completing each feature.
 | M1 | Manual public repository comparison | DONE | The compiled API accepted two concurrent submissions for the same public repository and pinned pair during a Redis outage. Both returned one run ID. After Redis restarted, the worker persisted the expected one-file diff in one attempt. |
 | M2 | JS/TS parser and symbol index | DONE | Days 11–15 verified Program creation, diagnostics, symbol identities, supported static relationships and explicit uncertainty. The checkpoint repeated the compiled labelled fixture and cold-start baseline, fixed resolution defects, and passed all local checks. |
 | M3 | Dependency graph and local impact report | DONE | Labelled fixture and live public submissions passed through the queue to persisted reports. Verified atomic graph and report publication, retries, stale-attempt protection and separate results for different SHA pairs. |
-| M4 | Risk engine and test recommendations | IN PROGRESS | Day 21 factors and Day 22 aggregate scoring are verified. Regression test recommendations and the test evidence gap factor remain NOT STARTED. |
+| M4 | Risk engine and test recommendations | DONE | Days 21–23 verified deterministic factors and scoring, missing-factor normalization, confirmed severity floors, ranked static test recommendations, and evidence-gated test-gap scoring. |
 | M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
 | M6 | Benchmarks, final validation and demo | NOT STARTED | Benchmarks and the local demo are reproducible. |
 
@@ -129,7 +129,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 20 | Impact checkpoint | DONE | Matched 8 affected symbols, 7 affected files and 3 endpoints against independent fixture labels. Verified live public reports, transactional rollback and retry, revision isolation and all 367 tests. |
 | 21 | Risk factors | DONE | Computed normalized complexity, dependency impact, and supported contract factors with evidence and explicit unavailability. Passed 379 tests, local checks, and compiled smoke checks. |
 | 22 | Explainable scoring | DONE | Verified weighted scoring, evidence coverage, missing factors, versioned reports, and confirmed floors. Passed 399 tests, local checks, and compiled replay. |
-| 23 | Regression test recommendations | NOT STARTED | |
+| 23 | Regression test recommendations | DONE | Ranked static test links and labelled filename suggestions with pinned evidence, reported test gaps, and connected sufficient evidence to scoring. Passed 411 tests, local quality checks, and compiled report replay. |
 | 24 | Dashboard submission and history | NOT STARTED | |
 | 25 | Interactive graph and report | NOT STARTED | |
 | 26 | Benchmark the baseline | NOT STARTED | |
@@ -184,8 +184,8 @@ Update the relevant row at the end of each development day. The detailed objecti
 - [x] Missing factors are not silently treated as zero.
 - [x] Evidence coverage is reported separately from the risk score in the analysis API.
 - [x] Uncertain evidence does not trigger confirmed severity overrides.
-- [ ] Test recommendations explain why each test was selected.
-- [ ] Recommendations are not misrepresented as executed tests.
+- [x] Test recommendations explain why each test was selected.
+- [x] Reports explicitly record that repository tests were never executed.
 
 ### Dashboard and incremental analysis
 
@@ -563,6 +563,25 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Compiled replay.** The production worker and compiler returned a score of 6.5, 70% coverage, and High severity for a removed Next.js route. Reversing fixture source order reproduced identical report bytes with SHA-256 `dc23b9153df1ef963189f9e899c908ddb816d639e4765634bea6a1b8450d7ce5`.
 - **Scope and limits.** The destructive schema floor was verified with supplied evidence in a unit test. The current analyzer has no schema evidence producer. Test and historical factors remain unavailable, so current reports have a maximum factor-weight coverage of 70%. Runtime deadlines can change which evidence an analysis collects. The scoring rules reproduce the same assessment for identical evidence and model versions. Predictive calibration and regression test recommendations remain future work.
 - **Files changed.** Added `risk-scoring.ts` and `risk-scoring.test.ts` in the worker. Updated worker report, route key typing, delivery version handling, report and integration fixtures, the shared analyzer version, and this tracker.
+
+### Day 23 verification notes
+
+- **Prerequisites and delivery.** Confirmed Days 1–22 are recorded as DONE. New comparisons use `impact-analysis-v4` and return `testRecommendations` in `impact-report-v2` through the existing analysis status endpoint. Pending `exact-diff-v1` and `impact-analysis-v1` through `v3` jobs still produce their respective report shapes. The worker publishes available graphs and the report in the same attempt-token-guarded transaction. The real Git, PostgreSQL, and BullMQ tests checked that v3 and v4 runs for the same pins have distinct IDs and graph scopes, that resubmission returns the saved bytes, and that the existing rollback, retry, and stale-attempt checks still pass.
+- **Discovery and ranking.** The matcher accepts trusted literal filename markers and defaults to `.test` and `.spec` on TS, TSX, JS, JSX, MTS, CTS, MJS, and CJS files. Declaration and dependency-directory files are excluded. The v4 compiler indexes recognized files as supplemental roots, including tests excluded by the root compiler configuration, within the existing Git, compiler, and graph limits. Recommendations use resolved test imports, calls, and references and the existing bounded impact witnesses for changed or affected symbols and files. A resolved relationship to a bound handler can associate a test with an affected or removed endpoint. Confirmed evidence ranks first, followed by exact same-directory filename-stem heuristics. Confirmed ties use shorter impact distance, runtime usage, finding kind, head evidence, and ordinal path order. Each recommendation includes a pinned dependency source span and a link to the underlying report finding, or the filename and finding for a heuristic. Base-only evidence remains visible with the path's head availability status.
+- **Gap and uncertainty.** The test factor measures the percentage of eligible changed or affected head source declarations without a direct runtime static test link. Declaration files, interface and type-alias symbols, type-only impact, and test files are outside its denominator. A numeric factor requires complete source and impact analysis, at least one eligible runtime symbol link, and no unresolved, dynamic, or ambiguous head dependency observations. The labelled fixture linked three of four eligible symbols, giving `T = 25` and 90% factor-weight coverage. A companion fixture linked all four and gave `T = 0`. Reports retain known test paths and omission reasons through source or compiler limits, distinguish no tests found from no reliable relationship, and expose uncertainty with pinned observations. Heuristics, historical links, and absent links supply no positive coverage evidence. The report records that tests were never run and coverage artifacts were unavailable.
+- **Measurement.** The independent labels in `apps/worker/test/regression-test-fixture.ts` come from inspecting the fixtures' imports, calls, and type references. Each distinct test path counts once, including the deleted test with base evidence. The second fixture variant includes a manually verified runtime import that the analyzer leaves unresolved. Precision is TP/(TP+FP), recall is TP/(TP+FN), and F1 is 2TP/(2TP+FP+FN).
+
+| Fixture and candidates | True positives | False positives | False negatives | Precision | Recall | F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| Supported static fixture, confirmed | 7 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| Supported static fixture, all | 7 | 1 | 0 | 0.875 | 1.000 | 0.933 |
+| Runtime import variant, confirmed | 7 | 0 | 1 | 1.000 | 0.875 | 0.933 |
+| Runtime import variant, all | 7 | 1 | 1 | 0.875 | 0.875 | 0.875 |
+
+- **Full verification.** `npm test` passed **411 tests across 29 files** in 84.18 seconds on Node.js 22.22.1 and Vitest 5.1.2. The 12 new tests include 11 discovery, ranking, evidence, and risk tests and one real-service integration test. All 23 real-service tests ran with isolated PostgreSQL 16.16 and Redis 7.4.12. All three migrations applied. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` passed. A separate whitespace check covered the four new files.
+- **Compiled smoke checks.** The built web home and API health endpoint returned HTTP 200. The compiled worker's Redis probe exited 0. The compiled analysis fixture gave seven confirmed and one heuristic recommendation and produced identical report bytes after reversing input order, with SHA-256 `de27e8d3fa1972fdf50d3a294a5d4ee831d67b28c6ffd1951b8fa4b41a9412db`. The compiled BullMQ worker published the fixture report in one attempt, and the built API returned JSON matching the stored report.
+- **Clean setup.** Engine-strict `npm ci --ignore-scripts --offline` installed 431 packages in an isolated copy using combined local npm caches. Prisma Client generation used a writable copy of the cached schema engine. The production build passed in that copy, and the lockfile matched byte for byte.
+- **Limitations and scope.** Evidence represents static dependencies. Runtime dispatch, unresolved package or CommonJS bindings, HTTP URL-only tests, custom runner discovery, and coverage artifacts are outside this implementation. Recommendations retain one representative witness per finding kind and revision, and shared handlers use a representative affected endpoint. The fixture metrics measure relevant paths in the labelled inputs. Test execution, missed failures, test reduction, and public-repository recommendation accuracy were unmeasured. The existing graph traversal deadlines can affect how much evidence is available. `README.md` and `PLAN.md` were preserved. Day 24 remains **NOT STARTED**.
 
 ## 7. Update rules
 

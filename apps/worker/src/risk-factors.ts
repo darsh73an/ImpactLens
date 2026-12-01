@@ -3,6 +3,7 @@ import type { RouteIndex } from "@impactlens/code-analyzer";
 import { publicRouteKey, routeSurfaceChanges } from "./comparison-route-impact.js";
 import type { ChangedFile } from "./diff-types.js";
 import type { ImpactRevision } from "./impact-report.js";
+import type { recommendRegressionTests } from "./test-recommendations.js";
 
 const sides = ["base", "head"] as const;
 type Revisions<Value> = Record<(typeof sides)[number], Value>;
@@ -41,6 +42,7 @@ export function calculateRiskFactors(
   revisions: Revisions<ImpactRevision>,
   completeSourceCoverage: Revisions<boolean>,
   routes?: Revisions<RouteIndex>,
+  testGap?: ReturnType<typeof recommendRegressionTests>["gap"],
 ) {
   let additions = 0;
   let deletions = 0;
@@ -147,12 +149,26 @@ export function calculateRiskFactors(
   return {
     C,
     D,
-    T: factor(
-      null,
-      ["test-evidence-unavailable"],
-      "Linked test and coverage evidence is unavailable.",
-      null,
-    ),
+    T: testGap
+      ? factor(
+          testGap.targets.length
+            ? (100 * testGap.withoutConfirmedLink) / testGap.targets.length
+            : null,
+          testGap.reasons,
+          "Percentage of changed or affected head runtime source symbols without a confirmed direct static test dependency, when analysis is complete and at least one symbol is linked. This measures a static evidence gap.",
+          {
+            eligibleSymbols: testGap.targets.length,
+            linkedSymbols: testGap.linked,
+            withoutConfirmedLink: testGap.withoutConfirmedLink,
+            findings: "/testRecommendations/gap/targets",
+          },
+        )
+      : factor(
+          null,
+          ["test-evidence-unavailable"],
+          "Linked test and coverage evidence is unavailable.",
+          null,
+        ),
     A,
     H: factor(
       null,

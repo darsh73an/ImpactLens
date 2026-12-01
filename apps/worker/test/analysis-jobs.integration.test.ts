@@ -13,11 +13,14 @@ import { z } from "zod";
 
 import {
   analysisIdentity,
+  analysisVersion,
   createAnalysisQueue,
   factorImpactAnalysisVersion,
   impactReportVersion,
   legacyAnalysisVersion,
   previousImpactAnalysisVersion,
+  previousImpactReportVersion,
+  scoringImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
 import { createAnalysisStore } from "@impactlens/shared/analysis-store";
@@ -35,6 +38,7 @@ import type { ImpactReport } from "../src/impact-report.js";
 import { emptyReportRevision, legacyRoute, reportFixture } from "./impact-report-fixture.js";
 
 import { evaluateMilestoneReport, milestoneFixture } from "./milestone-impact-fixture.js";
+import { regressionFixture } from "./regression-test-fixture.js";
 
 const databaseUrl = process.env.IMPACTLENS_TEST_DATABASE_URL;
 const redisUrl = process.env.IMPACTLENS_TEST_REDIS_URL;
@@ -294,7 +298,10 @@ async function prepareGitFixture(cleanup: (() => Promise<void>)[], fixture = rep
 
   git("init", "--quiet", "--template=");
   const baseSha = await commit("base");
-  await rm(join(source, legacyRoute));
+  const headPaths = new Set(fixture.head.map(({ path }) => path));
+  for (const { path } of fixture.base) {
+    if (!headPaths.has(path)) await rm(join(source, path));
+  }
   const headSha = await commit("head");
   git("clone", "--quiet", "--bare", "--template=", source, bare);
   const workspaceCalls = vi
@@ -325,7 +332,9 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
   it("reads exact Git trees, publishes labelled evidence by run ID, and serves legacy diff runs", async () => {
     const { workspaceCalls, ...pins } = await prepareGitFixture(cleanup);
     const f = await setup(cleanup, 80, pins);
-    f.startWorker((comparison) => preparePinnedImpact(comparison, typeScriptAnalyzer));
+    f.startWorker((comparison, version) =>
+      preparePinnedImpact(comparison, typeScriptAnalyzer, version),
+    );
     expect((await f.post()).status).toBe(202);
     const completed = await f.atStatus("completed");
     expect(completed).toMatchObject({
@@ -414,7 +423,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     expect(previousRun).toMatchObject({
       result: {
         ...pins,
-        reportVersion: impactReportVersion,
+        reportVersion: previousImpactReportVersion,
         runId: previous.id,
         analyzerVersion: previousImpactAnalysisVersion,
       },
@@ -435,7 +444,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     expect(factorsRun).toMatchObject({
       result: {
         ...pins,
-        reportVersion: impactReportVersion,
+        reportVersion: previousImpactReportVersion,
         runId: factorsOnly.id,
         analyzerVersion: factorImpactAnalysisVersion,
         riskFactors: { C: { score: 7 }, D: { score: 29 }, A: { score: 20 } },
@@ -444,6 +453,79 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     expect(factorsRun.result).not.toHaveProperty("riskAssessment");
     expect(await f.atStatus("completed")).toEqual(completed);
     expect(workspaceCalls).toHaveBeenCalledTimes(4);
+  }, 20_000);
+
+  it("publishes ranked static test evidence and isolates a prior scoring result for the same Git pins", async () => {
+    const { workspaceCalls, ...pins } = await prepareGitFixture(cleanup, regressionFixture);
+    const f = await setup(cleanup, 80, pins);
+    f.startWorker((comparison, version) =>
+      preparePinnedImpact(comparison, typeScriptAnalyzer, version),
+    );
+    expect((await f.post()).status).toBe(202);
+    const completed = await f.atStatus("completed");
+    expect(completed).toMatchObject({
+      attempts: 1,
+      result: {
+        ...pins,
+        runId: f.id,
+        reportVersion: impactReportVersion,
+        testRecommendations: {
+          execution: "not-run",
+          status: "linked",
+          gap: { linked: 3, withoutConfirmedLink: 1 },
+          recommendations: [
+            { path: "tests/a.test.ts", rank: 1, relationship: "confirmed" },
+            { path: "tests/b.spec.js", rank: 2, relationship: "confirmed" },
+            { path: "tests/old.test.ts", rank: 3, headStatus: "absent", relationship: "confirmed" },
+            { path: "tests/file.spec.jsx", rank: 4, relationship: "confirmed" },
+            { path: "tests/types.test.ts", rank: 5, relationship: "confirmed" },
+            { path: "tests/near.spec.tsx", rank: 6, relationship: "confirmed" },
+            { path: "tests/route.test.mjs", rank: 7, relationship: "confirmed" },
+            { path: "src/core.spec.ts", rank: 8, relationship: "heuristic" },
+          ],
+        },
+        riskFactors: { T: { score: 25 } },
+        riskAssessment: { evidenceCoverage: { ratio: 0.9 } },
+      },
+    });
+    const old = analysisIdentity(
+      { ...pins, repositoryUrl: f.repositoryUrl },
+      scoringImpactAnalysisVersion,
+    );
+    await f.database.analysisJob.create({ data: old });
+    await f.queue.enqueue(old.id);
+    const legacy = await f.atStatus("completed", old.id);
+    expect(legacy.result).toMatchObject({
+      ...pins,
+      runId: old.id,
+      reportVersion: previousImpactReportVersion,
+      analyzerVersion: scoringImpactAnalysisVersion,
+      riskFactors: { T: { score: null, evidence: null } },
+      riskAssessment: { evidenceCoverage: { ratio: 0.3 } },
+    });
+    expect(legacy.result).toHaveProperty(
+      "revisions.head.skipped",
+      expect.arrayContaining([{ path: "src/core.spec.ts", reason: "not-indexed" }]),
+    );
+    expect(legacy.result).not.toHaveProperty("testRecommendations");
+    const graphs = await f.database.dependencyGraphRevision.findMany({
+      where: { repositoryId: f.repositoryUrl },
+      select: { commitSha: true, dependencyAnalyzerVersion: true },
+    });
+    expect(graphs).toHaveLength(4);
+    for (const sha of [pins.baseSha, pins.headSha]) {
+      expect(
+        graphs
+          .filter(({ commitSha }) => commitSha === sha)
+          .map(({ dependencyAnalyzerVersion }) => dependencyAnalyzerVersion)
+          .sort(),
+      ).toEqual(["typescript-dependencies-v3", "typescript-dependencies-v3-test-roots-v1"]);
+    }
+    const raw = await f.database.analysisJob.findUniqueOrThrow({ where: { id: f.id } });
+    expect(raw.result).toEqual({ reportJson: JSON.stringify(completed.result) });
+    expect((await f.post()).status).toBe(200);
+    expect(await f.atStatus("completed")).toEqual(completed);
+    expect(workspaceCalls).toHaveBeenCalledTimes(2);
   }, 20_000);
 
   it("matches independent impact labels after graph and report publication, rollback and retry", async () => {
@@ -643,16 +725,16 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
   it("retries transient Git failures with exponential backoff and the same pins", async () => {
     const f = await setup(cleanup, 250);
     const compare = vi
-      .fn<(input: PinnedComparison) => Promise<ImpactReport>>()
+      .fn<(input: PinnedComparison, version: string) => Promise<ImpactReport>>()
       .mockRejectedValue(new DiffError("GIT_TRANSIENT"));
     expect((await f.post()).status).toBe(202);
 
     // Drain each failed delivery before another worker can promote its delayed retry.
     for (const [index, delay] of [250, 500].entries()) {
       const draining = deferred();
-      const worker = f.startWorker(async (input) => {
+      const worker = f.startWorker(async (input, version) => {
         draining.resolve(worker.close());
-        return compare(input);
+        return compare(input, version);
       });
       await draining.promise;
       expect(await f.atQueueState("delayed")).toMatchObject({ attemptsMade: index + 1, delay });
@@ -667,7 +749,10 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     });
     expect((await f.atQueueState("failed")).attemptsMade).toBe(3);
     expect(compare.mock.calls).toEqual(
-      Array.from({ length: 3 }, () => [{ repositoryUrl: f.repositoryUrl, baseSha, headSha }]),
+      Array.from({ length: 3 }, () => [
+        { repositoryUrl: f.repositoryUrl, baseSha, headSha },
+        analysisVersion,
+      ]),
     );
     expect((await f.post()).status).toBe(200);
   }, 15_000);

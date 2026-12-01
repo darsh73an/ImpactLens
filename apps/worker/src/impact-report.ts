@@ -7,13 +7,19 @@ import type {
   ImpactOptions,
   ImpactPath,
 } from "@impactlens/graph-engine";
-import { analysisIdentity, impactReportVersion } from "@impactlens/shared/analysis";
+import {
+  analysisIdentity,
+  analysisVersion,
+  impactReportVersion,
+  previousImpactReportVersion,
+} from "@impactlens/shared/analysis";
 
 import { analyzeComparisonRouteImpact, publicRouteKey } from "./comparison-route-impact.js";
 import type { ExactDiff } from "./diff-types.js";
 import type { RevisionSources } from "./revision-sources.js";
 import { calculateRiskFactors } from "./risk-factors.js";
 import { scoreRisk } from "./risk-scoring.js";
+import { recommendRegressionTests } from "./test-recommendations.js";
 
 type Side = "base" | "head";
 type RouteImpact = ReturnType<typeof analyzeComparisonRouteImpact>;
@@ -22,6 +28,7 @@ type RevisionFailure = "PARSER_LIMIT" | "PARSER_TIMEOUT" | "GRAPH_LIMIT";
 
 export type ReportRevision = {
   inputs: Omit<RevisionSources, "files"> & { selectedFiles: number };
+  testFiles?: readonly string[];
   skipped: readonly { path: string; reason: "syntax-error" | "not-indexed" }[];
   diagnostics: ParseResult["diagnostics"];
   diagnosticsTruncated: boolean;
@@ -256,6 +263,7 @@ export function buildImpactReport(
   diff: ExactDiff,
   { base, head }: Record<Side, ReportRevision>,
   options?: ImpactOptions,
+  version: string = analysisVersion,
 ) {
   const {
     id: runId,
@@ -264,7 +272,7 @@ export function buildImpactReport(
     repositoryUrl,
     baseSha,
     headSha,
-  } = analysisIdentity(diff);
+  } = analysisIdentity(diff, version);
   const baseInput =
     "graph" in base
       ? base
@@ -317,11 +325,14 @@ export function buildImpactReport(
   }
   const revisions = { base: project("base", baseSha, base), head: project("head", headSha, head) };
   const complete = revisions.base.complete && revisions.head.complete;
+  const testRecommendations =
+    version === analysisVersion ? recommendRegressionTests(revisions, { base, head }) : undefined;
   const riskFactors = calculateRiskFactors(
     files,
     revisions,
     { base: coverageComplete(base), head: headCoverageComplete },
     "routes" in base && "routes" in head ? { base: base.routes, head: head.routes } : undefined,
+    testRecommendations?.gap,
   );
   const breakingContracts: string[] = [];
   if (riskFactors.A.score !== null && riskFactors.A.evidence.routeSurface && "routes" in head) {
@@ -361,7 +372,7 @@ export function buildImpactReport(
     }
   }
   return {
-    reportVersion: impactReportVersion,
+    reportVersion: testRecommendations ? impactReportVersion : previousImpactReportVersion,
     runId,
     repositoryUrl,
     baseSha,
@@ -381,6 +392,7 @@ export function buildImpactReport(
       skipped: files.filter(({ analysis }) => analysis.status === "skipped").length,
     },
     revisions,
+    testRecommendations,
     riskFactors,
     riskAssessment: scoreRisk(riskFactors, {
       analysisComplete: complete && !unresolvedAffectedHandler,

@@ -209,6 +209,7 @@ export interface RouteAnalyzer<
   identifyRoutes: (
     files: readonly RepositoryFile[],
     revision: SourceRevision,
+    additionalRootPaths?: readonly string[],
   ) => Promise<Result & SymbolIndex & DependencyIndex & RouteIndex>;
 }
 
@@ -242,6 +243,7 @@ export type CompilerRequest = {
   files: readonly RepositoryFile[];
   revision?: SourceRevision;
   operation?: "dependencies" | "routes";
+  additionalRootPaths?: readonly string[];
 };
 
 export type CompilerResult =

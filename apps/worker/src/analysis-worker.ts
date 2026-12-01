@@ -16,6 +16,8 @@ import {
   isAnalysisErrorCode,
   legacyAnalysisVersion,
   previousImpactAnalysisVersion,
+  previousImpactReportVersion,
+  scoringImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 import type { AnalysisErrorCode } from "@impactlens/shared/analysis";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
@@ -44,7 +46,7 @@ class RetryableAnalysisError extends Error {}
 export function startAnalysisWorker({
   redisUrl,
   store,
-  analyze = preparePinnedImpact,
+  analyze = (comparison, version) => preparePinnedImpact(comparison, undefined, version),
   prefix,
   lockDuration = 30_000,
   stalledInterval = 5_000,
@@ -52,7 +54,10 @@ export function startAnalysisWorker({
 }: {
   redisUrl: string;
   store: AnalysisStore;
-  analyze?: (comparison: PinnedComparison) => Promise<PreparedImpact | ImpactReport>;
+  analyze?: (
+    comparison: PinnedComparison,
+    version: string,
+  ) => Promise<PreparedImpact | ImpactReport>;
   prefix?: string;
   lockDuration?: number;
   stalledInterval?: number;
@@ -94,9 +99,12 @@ export function startAnalysisWorker({
     const legacy = analyzerVersion === legacyAnalysisVersion;
     const previousImpact = analyzerVersion === previousImpactAnalysisVersion;
     const factorImpact = analyzerVersion === factorImpactAnalysisVersion;
+    const scoringImpact = analyzerVersion === scoringImpactAnalysisVersion;
+    const currentImpact = analyzerVersion === analysisVersion;
+    const expectedReportVersion = currentImpact ? impactReportVersion : previousImpactReportVersion;
     let failure: AnalysisErrorCode | undefined;
     if (
-      (!legacy && !previousImpact && !factorImpact && analyzerVersion !== analysisVersion) ||
+      (!legacy && !previousImpact && !factorImpact && !scoringImpact && !currentImpact) ||
       configHash !== analysisConfigHash
     ) {
       failure = "ANALYSIS_VERSION_UNAVAILABLE";
@@ -118,7 +126,9 @@ export function startAnalysisWorker({
     let result;
     let graphs: DependencyGraph[] = [];
     try {
-      const output = legacy ? await comparePinnedRevisions(pinned) : await analyze(pinned);
+      const output = legacy
+        ? await comparePinnedRevisions(pinned)
+        : await analyze(pinned, analyzerVersion);
       const analysis = "report" in output ? output.report : output;
       if ("report" in output) graphs = output.graphs;
       if (
@@ -130,19 +140,20 @@ export function startAnalysisWorker({
       }
       if ("reportVersion" in analysis) {
         if (
-          analysis.reportVersion !== impactReportVersion ||
-          analysis.runId !== analysisIdentity(pinned).id ||
-          analysis.analyzerVersion !== analysisVersion ||
+          analysis.reportVersion !== expectedReportVersion ||
+          analysis.runId !== id ||
+          analysis.analyzerVersion !== analyzerVersion ||
           analysis.configHash !== configHash
         )
           throw new DiffError("INVALID_COMPARISON");
-        const { riskAssessment, riskFactors, ...impact } = analysis;
+        const { riskAssessment, riskFactors, testRecommendations, ...impact } = analysis;
         const report = {
           ...impact,
           runId: id,
           analyzerVersion,
           ...(!previousImpact && { riskFactors }),
           ...(!previousImpact && !factorImpact && { riskAssessment }),
+          ...(currentImpact && { testRecommendations }),
         };
         // JSONB rejects escaped NULs and unpaired UTF-16 units in source-derived string values.
         // Keep the canonical report JSON as text inside the existing result object.

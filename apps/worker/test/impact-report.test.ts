@@ -216,7 +216,12 @@ it("calculates factors from labelled line changes, revision-local impacts and ro
       },
     },
   });
-  expect(T).toMatchObject({ score: null, reasons: ["test-evidence-unavailable"], evidence: null });
+  expect(T).toMatchObject({
+    score: null,
+    evidence: { linkedSymbols: 0 },
+  });
+  expect(T.reasons).toContain("no-head-tests-discovered");
+  expect(T.reasons).toContain("no-confirmed-runtime-symbol-links");
   expect(H).toMatchObject({
     score: null,
     reasons: ["historical-evidence-unavailable"],
