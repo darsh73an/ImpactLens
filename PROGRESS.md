@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 8 of 30
+- **Current day:** Day 9 of 30
 - **Current milestone:** M1 — Manual public repository comparison
-- **Current feature:** Exact public GitHub revision resolution verified.
-- **Next action:** Day 9 remains NOT STARTED. Its first task is to compare the pinned trees and verify expected file changes and line ranges.
+- **Current feature:** Exact revision diff extraction verified.
+- **Next action:** Day 10 remains NOT STARTED. Its first task is to persist comparison identities and enqueue the pinned SHAs.
 - **Last updated:** 2026-11-30
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -44,7 +44,7 @@ Update the status and evidence column immediately after completing each feature.
 | F12 | GitHub webhook signature verification | DESCOPED | Removed from the product scope before implementation. |
 | F13 | Webhook delivery deduplication | DESCOPED | Retry-safe handling remains planned for manual analysis submissions under F16. |
 | F14 | Pull-request metadata and base/head SHA retrieval | DESCOPED | Revision resolution for manual comparisons is tracked under F49. |
-| F15 | Changed-file and diff retrieval | NOT STARTED | |
+| F15 | Changed-file and diff retrieval | DONE | The worker returned expected changes and old and new ranges for divergent fixtures. The compiled resolver and worker passed live checks on two public repositories. All 52 Day 9 tests passed. |
 | F16 | Idempotent analysis job creation and retries | NOT STARTED | |
 | F17 | TypeScript Compiler API integration | NOT STARTED | |
 | F18 | JavaScript parsing through `allowJs` | NOT STARTED | |
@@ -89,7 +89,7 @@ Update the status and evidence column immediately after completing each feature.
 |---|---|---|---|
 | M0 | Local project foundation | DONE | The clean install and all local quality, build and runtime checks passed. PostgreSQL and Redis were healthy, Prisma migrated a fresh database without drift, the built web and API returned HTTP 200, and the built worker connected to Redis. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
 | Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
-| M1 | Manual public repository comparison | IN PROGRESS | Public repository validation and exact SHA pinning passed live. Milestone acceptance still requires expected diff data and one logical local job. |
+| M1 | Manual public repository comparison | IN PROGRESS | Public repository validation, exact SHA pinning, and tree comparison passed live. Milestone acceptance still requires one logical local job. |
 | M2 | JS/TS parser and symbol index | NOT STARTED | Parser fixtures pass for supported constructs |
 | M3 | Dependency graph and local impact report | NOT STARTED | Known changes produce the expected evidence paths in a pinned comparison. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
@@ -112,7 +112,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 6 | Scope revision | DONE | Removed GitHub App code and hosted automation, revised the architecture and schedule, and passed the local verification checks below. The original Day 6 work is descoped. |
 | 7 | Public repository and revision input | DONE | Validated the comparison contract and verified public GitHub metadata access through the compiled local API. Vitest passed all 117 tests. |
 | 8 | Public Git retrieval and revision pinning | DONE | Pinned both revisions through the compiled loopback API. All 161 tests and the root quality and production build commands passed after isolating a stale Turbopack cache. |
-| 9 | Exact revision diff | NOT STARTED | |
+| 9 | Exact revision diff | DONE | Compared exact shallow commit trees, verified expected changes and ranges, recorded omissions, and rejected incomplete results. Passed 213 tests, all local quality and build checks, and two live comparisons. |
 | 10 | Local analysis jobs | NOT STARTED | |
 | 11 | TypeScript Compiler API | NOT STARTED | |
 | 12 | Symbol extraction | NOT STARTED | |
@@ -155,7 +155,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 - [x] Public repository URLs and revision selections are validated.
 - [x] Base and head SHAs resolve through the API with mocked fixtures and live public repositories.
 - [ ] Base and head SHAs are persisted.
-- [ ] Exact tree comparison retrieves changed files and line ranges.
+- [x] Exact tree comparison retrieves changed files and line ranges.
 - [ ] Repeated submissions and retries reuse one logical run.
 - [ ] Reports for different revision pairs remain separate.
 
@@ -364,6 +364,15 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Turbopack diagnosis.** The existing workspace build repeatedly reported a PostCSS bind error. An independent Next.js/PostCSS fixture and a fresh copy of the web source both built successfully. Moving aside only the workspace's generated Turbopack production cache made the unchanged root `npm run build` pass and prerender `/`. The repeated failure was tied to the stale build cache. The original cause of the cached error was unverified. Sandbox protections were kept in place. A second root build passed with the regenerated cache. The stale cache was preserved under the SSD-backed `$TMPDIR` at `impactlens-day8-stale-turbopack-9ae027c3`.
 - **Final local checks passed.** `npm test` passed 161 tests across nine files, including 44 new resolver HTTP tests. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0.
 - **Files changed.** Added `github-api.ts`, `revision-resolution.ts`, and `revision-resolution.test.ts`. Updated `comparison-validation.ts`, `public-repository.ts`, and this tracker. Day 9 remains `NOT STARTED`.
+
+### Day 9 verification notes
+
+- **Pinned retrieval and typed output.** The worker consumes the canonical URL and full SHAs from the Day 8 resolver. It fetches the distinct SHAs at depth one into a new bare Git repository, validates the commits and trees, and compares the two trees directly. The file records carry old and new paths, object IDs, modes and sizes, similarity for renames, and zero-context line ranges and totals where available. A complete result accounts for every changed path and includes explicit omissions. The worker reconciles raw diff records against both tree inventories and verifies patch payloads and unchanged gaps against both blobs. Invalid, incomplete, or over-budget comparisons fail with sanitized errors.
+- **Fixture and security checks passed.** The divergent fixture produced 23 expected file records, including a base-only deletion, edited and exact renames, and additions and deletions. Tests checked hunk coordinates in both directions, equal trees, unusual filenames, CRLF and missing final newlines, binary and oversized content, unsupported encodings and extensions, generated files, symlinks, gitlinks, corrupt or truncated output, path escapes, failed retrieval, retries, timeout termination and cleanup. Git uses explicit argument arrays and a fresh environment, with HTTPS-only transport, redirects and credential prompts disabled, no checkout, and hooks, external diff drivers, text conversion and submodules disabled.
+- **Worker limits.** PLAN.md specifies the required resource bounds. Day 9 sets them to one active comparison per worker, a 30-second wall deadline, 10 CPU seconds and 384 MiB of address space per Git process, a 64 MiB Git file-write cap for the shallow pack, 128 MiB of blob data and 10,000 entries per tree, 1,000 changed paths, 8 MiB per tree or raw manifest, 2 MiB per patch, and 20,000 hunks. A file side above 512 KiB is explicitly omitted from line extraction. Verification used Git 2.53.0 and Linux `prlimit` with the NVMe-backed `$TMPDIR`. Rename matching uses Git's 50% similarity threshold. Text ranges require regular UTF-8 files without NUL bytes. Generated-source detection uses filename and header conventions.
+- **Live resolver and worker checks passed.** The compiled loopback resolver pinned `octocat/hello-world` at `553c2077f0edc3d5dc5d17262f6aa498e69d6f8e` and `7fd1a60b01f91b314f59955a4e4d4e80d8edf11d`. The worker found one `README` modification at old and new line 1 as expected from the published commit. It also compared `expressjs/express` tags `4.21.2` and `v5.1.0` at `1faf228935aa0a13111f92c28ee795be64ce3f0f` and `cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4`. An independent Git diff matched all 101 paths and statuses (3 added, 86 modified, 12 deleted), 2,003 additions, 4,137 deletions, and all 21 hunks in `lib/request.js`. The loopback server and temporary Git workspaces were cleaned up. [Hello-World commit](https://github.com/octocat/Hello-World/commit/7fd1a60b01f91b314f59955a4e4d4e80d8edf11d)
+- **Final checks passed.** `npm test` passed 213 tests across 10 files, including 52 new tests. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0. The unchanged web production build prerendered `/`. A separate whitespace check covered the new untracked files.
+- **Files changed.** Added `exact-diff.ts`, `diff-git.ts`, `diff-tree.ts`, `diff-lines.ts`, and `diff-types.ts` under `apps/worker/src` and `exact-diff.test.ts` under `apps/worker/test`. Updated this tracker. Day 10 remains `NOT STARTED`.
 
 ## 7. Update rules
 
