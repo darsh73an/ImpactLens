@@ -1,0 +1,293 @@
+import { createHash } from "node:crypto";
+
+import ts from "typescript";
+
+import { parserLimits } from "./repository-files.js";
+import { SourceParseError } from "./types.js";
+import type {
+  ParsedSource,
+  SourceRange,
+  SourceRevision,
+  SourceSymbol,
+  SymbolIndex,
+} from "./types.js";
+
+const analyzerVersion = "typescript-symbols-v1";
+const signaturePrinter = ts.createPrinter({ removeComments: true });
+
+type Declaration = {
+  kind: SourceSymbol["kind"];
+  name: ts.Node | string;
+  span?: ts.Node;
+  modifierOwner?: ts.Node;
+};
+type Scope = SourceSymbol["scope"];
+type ExportName = SourceSymbol["exports"][number];
+
+function unwrapExpression(expression: ts.Expression): ts.Expression {
+  while (
+    ts.isParenthesizedExpression(expression) ||
+    ts.isAsExpression(expression) ||
+    ts.isTypeAssertionExpression(expression) ||
+    ts.isSatisfiesExpression(expression) ||
+    ts.isNonNullExpression(expression)
+  ) {
+    expression = expression.expression;
+  }
+  return expression;
+}
+
+function expressionKind(expression: ts.Expression): "function" | "class" | undefined {
+  if (ts.isArrowFunction(expression) || ts.isFunctionExpression(expression)) return "function";
+  if (ts.isClassExpression(expression)) return "class";
+}
+
+function variableDeclaration(node: ts.VariableDeclaration, name: ts.Identifier): Declaration {
+  const initializer = node.initializer && unwrapExpression(node.initializer);
+  const statement = ts.isVariableDeclarationList(node.parent) ? node.parent.parent : undefined;
+  return {
+    kind: initializer ? (expressionKind(initializer) ?? "variable") : "variable",
+    name,
+    span: node,
+    modifierOwner: statement && ts.isVariableStatement(statement) ? statement : node,
+  };
+}
+
+function describeDeclaration(
+  node: ts.Node,
+  modifiers: readonly ts.Modifier[],
+): Declaration | undefined {
+  const isDefault = modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+  if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) {
+    if (node.name) return { kind: "function", name: node.name };
+    if (isDefault) return { kind: "function", name: "default" };
+  }
+  if (ts.isClassLike(node)) {
+    if (node.name) return { kind: "class", name: node.name };
+    if (isDefault) return { kind: "class", name: "default" };
+  }
+  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+    return variableDeclaration(node, node.name);
+  }
+  if (ts.isBindingElement(node) && ts.isIdentifier(node.name)) {
+    let owner = node.parent.parent;
+    while (ts.isBindingElement(owner)) owner = owner.parent.parent;
+    if (ts.isVariableDeclaration(owner)) {
+      return { ...variableDeclaration(owner, node.name), kind: "variable" };
+    }
+  }
+  if (ts.isConstructorDeclaration(node)) return { kind: "constructor", name: "constructor" };
+  if (ts.isMethodDeclaration(node) || ts.isMethodSignature(node)) {
+    return { kind: "method", name: node.name };
+  }
+  if (ts.isGetAccessorDeclaration(node)) return { kind: "getter", name: node.name };
+  if (ts.isSetAccessorDeclaration(node)) return { kind: "setter", name: node.name };
+  if (ts.isPropertyDeclaration(node) || ts.isPropertySignature(node)) {
+    return { kind: "property", name: node.name };
+  }
+  if (ts.isInterfaceDeclaration(node)) return { kind: "interface", name: node.name };
+  if (ts.isTypeAliasDeclaration(node)) return { kind: "typeAlias", name: node.name };
+  if (ts.isEnumDeclaration(node)) return { kind: "enum", name: node.name };
+  if (ts.isEnumMember(node)) return { kind: "enumMember", name: node.name };
+  if (ts.isModuleDeclaration(node)) return { kind: "namespace", name: node.name };
+  if (ts.isExportAssignment(node) && !node.isExportEquals) {
+    const expression = unwrapExpression(node.expression);
+    if (!ts.isIdentifier(expression)) {
+      return { kind: expressionKind(expression) ?? "export", name: "default" };
+    }
+  }
+}
+
+function declarationName(node: ts.Node): string | undefined {
+  if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) return node.text || undefined;
+  // A literal computed key has a fixed spelling. Expressions require resolution.
+  const name = ts.isComputedPropertyName(node) ? node.expression : node;
+  if (ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) return name.text;
+}
+
+function unnamedScope(node: ts.Node): string | undefined {
+  if (ts.isFunctionLike(node)) return "function";
+  if (ts.isClassLike(node)) return "class";
+  if (ts.isObjectLiteralExpression(node)) return "object";
+  if (ts.isTypeLiteralNode(node)) return "typeLiteral";
+  if (ts.isCatchClause(node)) return "catch";
+  if (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node))
+    return "loop";
+  if (ts.isCaseBlock(node)) return "switch";
+  if (ts.isClassStaticBlockDeclaration(node)) return "staticBlock";
+  if (ts.isBlock(node)) {
+    const parent = node.parent;
+    if (!(ts.isFunctionLike(parent) && "body" in parent && parent.body === node)) return "block";
+  }
+}
+
+function modifiersOf(node: ts.Node): readonly ts.Modifier[] {
+  return ts.canHaveModifiers(node) ? (ts.getModifiers(node) ?? []) : [];
+}
+
+function hash(value: readonly (string | number | null)[]): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+function symbolFor(checker: ts.TypeChecker, symbol: ts.Symbol | undefined): ts.Symbol | undefined {
+  return symbol && checker.getExportSymbolOfSymbol(symbol);
+}
+
+function localExports(source: ts.SourceFile, checker: ts.TypeChecker) {
+  const names = new Map<ts.Symbol, ExportName[]>();
+  function add(symbol: ts.Symbol | undefined, entry: ExportName) {
+    const target = symbolFor(checker, symbol);
+    // An import binding is an alias to another file. Keep local declaration exports here.
+    if (!target || target.flags & ts.SymbolFlags.Alias) return;
+    const entries = names.get(target);
+    if (entries) entries.push(entry);
+    else names.set(target, [entry]);
+  }
+
+  for (const statement of source.statements) {
+    if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier) {
+      const clause = statement.exportClause;
+      if (!clause || !ts.isNamedExports(clause)) continue;
+      for (const specifier of clause.elements) {
+        add(checker.getExportSpecifierLocalTargetSymbol(specifier), {
+          name: specifier.name.text,
+          typeOnly: statement.isTypeOnly || specifier.isTypeOnly,
+        });
+      }
+    } else if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
+      const expression = unwrapExpression(statement.expression);
+      if (ts.isIdentifier(expression)) {
+        add(checker.getSymbolAtLocation(expression), { name: "default", typeOnly: false });
+      }
+    }
+  }
+  return names;
+}
+
+function range(source: ts.SourceFile, node: ts.Node): SourceRange {
+  function position(offset: number) {
+    const { line, character } = source.getLineAndCharacterOfPosition(offset);
+    return { offset, line: line + 1, column: character + 1 };
+  }
+  return { start: position(node.getStart(source)), end: position(node.getEnd()) };
+}
+
+function discriminator(node: ts.Node, source: ts.SourceFile, isStatic: boolean): string {
+  const member = isStatic ? "static" : "instance";
+  if (!ts.isFunctionLike(node) || ("body" in node && node.body)) return member;
+
+  // Signatures have their own keys. Inserting an overload does not shift other signatures
+  // or the implementation. Identical repeated signatures are disambiguated by an ordinal.
+  const print = (part: ts.Node) =>
+    signaturePrinter.printNode(ts.EmitHint.Unspecified, part, source);
+  return hash([
+    member,
+    "signature",
+    ...(node.typeParameters?.map(print) ?? []),
+    "parameters",
+    ...node.parameters.map(print),
+    node.type ? print(node.type) : null,
+  ]);
+}
+
+export function createSymbolIndex(program: ts.Program, revision: SourceRevision) {
+  const symbols: SourceSymbol[] = [];
+  const symbolFilesSkipped: string[] = [];
+  const result: SymbolIndex = { revision, analyzerVersion, symbols, symbolFilesSkipped };
+  let outputBytes = 0;
+
+  function addFile(source: ts.SourceFile, { path, language }: ParsedSource) {
+    const checker = program.getTypeChecker();
+    const aliases = localExports(source, checker);
+    const occurrences = new Map<string, number>();
+
+    function keyFor(parts: readonly (string | null)[]): string {
+      const group = hash([revision.repositoryId, path, ...parts]);
+      const previous = occurrences.get(group) ?? 0;
+      occurrences.set(group, previous + 1);
+      return previous === 0 ? group : hash([group, previous]);
+    }
+
+    function visit(node: ts.Node, scope: Scope): Scope {
+      const modifiers = modifiersOf(node);
+      const candidate = describeDeclaration(node, modifiers);
+      const nameNode = typeof candidate?.name === "object" ? candidate.name : undefined;
+      const name = nameNode ? declarationName(nameNode) : candidate?.name;
+      if (!candidate || typeof name !== "string") {
+        const kind = unnamedScope(node);
+        if (!kind) return scope;
+        return {
+          key: keyFor([scope?.key ?? null, "scope", kind]),
+          kind,
+          symbolKey: scope?.symbolKey,
+        };
+      }
+
+      const { kind } = candidate;
+      const isStatic = modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword);
+      const key = keyFor([scope?.key ?? null, kind, name, discriminator(node, source, isStatic)]);
+      const declarationModifiers = candidate.modifierOwner
+        ? modifiersOf(candidate.modifierOwner)
+        : modifiers;
+      const target =
+        aliases.size && nameNode && symbolFor(checker, checker.getSymbolAtLocation(nameNode));
+      const typeOnly = kind === "typeAlias" || kind === "interface";
+      const exports = new Map<string, ExportName>();
+      function addExport(name: string, typeOnly: boolean) {
+        const previous = exports.get(name);
+        exports.set(name, { name, typeOnly: typeOnly && (previous?.typeOnly ?? true) });
+      }
+      const defaultExport =
+        ts.isExportAssignment(node) ||
+        declarationModifiers.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+      if (
+        defaultExport ||
+        declarationModifiers.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ||
+        (ts.isModuleDeclaration(node) && node.flags & ts.NodeFlags.NestedNamespace)
+      ) {
+        addExport(defaultExport ? "default" : name, typeOnly);
+      }
+      if (target) {
+        for (const alias of aliases.get(target) ?? []) {
+          addExport(alias.name, typeOnly || alias.typeOnly);
+        }
+      }
+      const symbol: SourceSymbol = {
+        ...revision,
+        analyzerVersion,
+        key,
+        id: hash([revision.commitSha, analyzerVersion, key]),
+        path,
+        language,
+        name,
+        kind,
+        scope,
+        range: range(source, candidate.span ?? node),
+        nameRange: nameNode ? range(source, nameNode) : undefined,
+        exports: [...exports.values()],
+      };
+      outputBytes += Buffer.byteLength(JSON.stringify(symbol));
+      if (symbols.length >= parserLimits.maxSymbols || outputBytes > parserLimits.maxSymbolBytes) {
+        throw new SourceParseError("PARSER_LIMIT");
+      }
+      symbols.push(symbol);
+      return { key, kind, symbolKey: key };
+    }
+
+    const pending: { node: ts.Node; scope: Scope }[] = [{ node: source, scope: null }];
+    while (pending.length) {
+      const current = pending.pop();
+      if (!current) break;
+      const scope = visit(current.node, current.scope);
+      const children: ts.Node[] = [];
+      current.node.forEachChild((child) => {
+        children.push(child);
+      });
+      for (let i = children.length - 1; i >= 0; i -= 1) {
+        pending.push({ node: children[i], scope });
+      }
+    }
+  }
+
+  return { result, addFile, skipFile: (path: string) => symbolFilesSkipped.push(path) };
+}

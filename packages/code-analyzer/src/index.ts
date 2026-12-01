@@ -3,7 +3,15 @@ import { Worker } from "node:worker_threads";
 
 import { parserLimits, selectCompilerFiles, supportedSource } from "./repository-files.js";
 import { SourceParseError } from "./types.js";
-import type { LanguageAnalyzer, TypeScriptParseResult, RepositoryFile } from "./types.js";
+import type {
+  CompilerReply,
+  CompilerRequest,
+  CompilerResult,
+  RepositoryFile,
+  SourceRevision,
+  SymbolAnalyzer,
+  TypeScriptParseResult,
+} from "./types.js";
 
 export { SourceParseError };
 export type {
@@ -12,10 +20,17 @@ export type {
   ParsedSource,
   ParseResult,
   RepositoryFile,
+  SourcePosition,
+  SourceRange,
+  SourceRevision,
+  SourceSymbol,
+  SymbolAnalyzer,
+  SymbolIndex,
+  SymbolKind,
   TypeScriptParseResult,
 } from "./types.js";
 
-function runCompiler(files: readonly RepositoryFile[]): Promise<TypeScriptParseResult> {
+function runCompiler(request: CompilerRequest): Promise<CompilerResult> {
   const fromSource = import.meta.url.endsWith(".ts");
   const entry = new URL(
     fromSource ? "./compiler-worker.dev.mjs" : "./compiler-worker.js",
@@ -23,7 +38,7 @@ function runCompiler(files: readonly RepositoryFile[]): Promise<TypeScriptParseR
   );
   return new Promise((resolve, reject) => {
     const worker = new Worker(entry, {
-      workerData: files,
+      workerData: request,
       execArgv: [],
       env: fromSource
         ? {
@@ -38,15 +53,15 @@ function runCompiler(files: readonly RepositoryFile[]): Promise<TypeScriptParseR
     worker.stdout.resume();
     worker.stderr.resume();
 
-    let result: TypeScriptParseResult | null = null;
+    let reply: CompilerReply | undefined;
     let failure: SourceParseError | undefined;
     const timer = setTimeout(() => {
       failure = new SourceParseError("PARSER_TIMEOUT");
       void worker.terminate().catch(() => {});
     }, parserLimits.timeoutMs);
 
-    worker.once("message", (reply: TypeScriptParseResult | null) => {
-      result = reply;
+    worker.once("message", (message: CompilerReply) => {
+      reply = message;
     });
     worker.on("error", (error: NodeJS.ErrnoException) => {
       failure ??= new SourceParseError(
@@ -55,26 +70,56 @@ function runCompiler(files: readonly RepositoryFile[]): Promise<TypeScriptParseR
     });
     worker.once("exit", (code) => {
       clearTimeout(timer);
-      if (code === 0 && result && !failure) resolve(result);
-      else reject(failure ?? new SourceParseError("PARSER_FAILED"));
+      if (code === 0 && reply && !failure) {
+        if ("result" in reply) resolve(reply.result);
+        else reject(new SourceParseError(reply.error));
+      } else reject(failure ?? new SourceParseError("PARSER_FAILED"));
     });
   });
 }
 
 let parsing = false;
 
-export const typeScriptAnalyzer: LanguageAnalyzer<TypeScriptParseResult> = {
+async function analyze(files: readonly RepositoryFile[], revision?: SourceRevision) {
+  if (parsing) throw new SourceParseError("PARSER_BUSY");
+  parsing = true;
+  try {
+    return await runCompiler({ files: selectCompilerFiles(files), revision });
+  } catch (error) {
+    if (error instanceof SourceParseError) throw error;
+    throw new SourceParseError("PARSER_FAILED");
+  } finally {
+    parsing = false;
+  }
+}
+
+function normalizeRevision(revision: unknown): SourceRevision {
+  if (
+    !revision ||
+    typeof revision !== "object" ||
+    !("repositoryId" in revision) ||
+    typeof revision.repositoryId !== "string" ||
+    revision.repositoryId.length > 1_024 ||
+    Buffer.byteLength(revision.repositoryId) > 1_024 ||
+    !revision.repositoryId.trim() ||
+    !("commitSha" in revision) ||
+    typeof revision.commitSha !== "string" ||
+    revision.commitSha.length !== 40 ||
+    !/^[a-fA-F0-9]{40}$/u.test(revision.commitSha)
+  ) {
+    throw new SourceParseError("INVALID_REVISION");
+  }
+  return { repositoryId: revision.repositoryId, commitSha: revision.commitSha.toLowerCase() };
+}
+
+export const typeScriptAnalyzer: SymbolAnalyzer<TypeScriptParseResult> = {
   supports: supportedSource,
-  async parse(files) {
-    if (parsing) throw new SourceParseError("PARSER_BUSY");
-    parsing = true;
-    try {
-      return await runCompiler(selectCompilerFiles(files));
-    } catch (error) {
-      if (error instanceof SourceParseError) throw error;
+  parse: (files) => analyze(files),
+  async indexSymbols(files, revision) {
+    const result = await analyze(files, normalizeRevision(revision));
+    if (!("symbols" in result)) {
       throw new SourceParseError("PARSER_FAILED");
-    } finally {
-      parsing = false;
     }
+    return result;
   },
 };

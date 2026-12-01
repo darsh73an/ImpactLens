@@ -11,6 +11,8 @@ export const parserLimits = {
   maxJsonBytes: 64 * 1_024,
   maxTreeBytes: 8 * 1_024 * 1_024,
   maxDiagnostics: 200,
+  maxSymbols: 20_000,
+  maxSymbolBytes: 16 * 1_024 * 1_024,
   timeoutMs: 5_000,
 } as const;
 

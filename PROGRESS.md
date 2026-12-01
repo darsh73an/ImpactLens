@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 11 of 30
+- **Current day:** Day 12 of 30
 - **Current milestone:** M2 — JS/TS parser and symbol index in progress
-- **Current feature:** TypeScript Compiler API foundation verified with mixed-language source trees.
-- **Next action:** Day 12 symbol extraction remains NOT STARTED.
+- **Current feature:** Revision-aware JavaScript and TypeScript symbol extraction verified in `@impactlens/code-analyzer`.
+- **Next action:** Day 13 dependency resolution remains NOT STARTED.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -48,9 +48,9 @@ Update the status and evidence column immediately after completing each feature.
 | F16 | Idempotent analysis job creation and retries | DONE | PostgreSQL and BullMQ reused one run across 24 concurrent requests. The 12 real-service integration tests verified lifecycle, retries, stalls, outages, shutdown, durable results, and recovery from partial writes. The compiled public comparison completed after Redis restarted. |
 | F17 | TypeScript Compiler API integration | DONE | The analyzer builds a read-only Program from fixture trees, enumerates repository sources, and returns bounded configuration and syntax diagnostics. |
 | F18 | JavaScript parsing through `allowJs` | DONE | Mixed fixtures passed with JavaScript, JSX, TypeScript, and TSX in one Program, including a config that sets `allowJs: false`. |
-| F19 | Function, method, class and interface extraction | NOT STARTED | |
-| F20 | Import/export extraction and supported reference resolution | NOT STARTED | |
-| F21 | Revision-aware symbol identity and source locations | NOT STARTED | |
+| F19 | Function, method, class and interface extraction | DONE | Day 12 fixtures verified declaration kinds, destructuring, JSX/TSX declarations, and local named and default export metadata. |
+| F20 | Import/export extraction and supported reference resolution | NOT STARTED | Day 13 covers dependency resolution. Local export declaration metadata is recorded under F19. |
+| F21 | Revision-aware symbol identity and source locations | DONE | Tests verified stable declaration keys, revision-specific IDs, distinct nested and overloaded declarations, and exact UTF-16 spans and line ranges. |
 | F22 | Typed dependency-edge model and provenance | NOT STARTED | |
 | F23 | In-memory adjacency graph | NOT STARTED | |
 | F24 | Bounded reverse-BFS impact analysis | NOT STARTED | |
@@ -90,7 +90,7 @@ Update the status and evidence column immediately after completing each feature.
 | M0 | Local project foundation | DONE | The clean install and all local quality, build and runtime checks passed. PostgreSQL and Redis were healthy, Prisma migrated a fresh database without drift, the built web and API returned HTTP 200, and the built worker connected to Redis. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
 | Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
 | M1 | Manual public repository comparison | DONE | The compiled API accepted two concurrent submissions for the same public repository and pinned pair during a Redis outage. Both returned one run ID. After Redis restarted, the worker persisted the expected one-file diff in one attempt. |
-| M2 | JS/TS parser and symbol index | IN PROGRESS | Day 11 verified Program creation, source enumeration, and diagnostics. Symbol extraction and relationship fixtures are scheduled for later days. |
+| M2 | JS/TS parser and symbol index | IN PROGRESS | Days 11 and 12 verified Program creation, diagnostics, and a revision-aware symbol index. Relationship fixtures and parser baseline measurements are pending. |
 | M3 | Dependency graph and local impact report | NOT STARTED | Known changes produce the expected evidence paths in a pinned comparison. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
 | M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
@@ -115,7 +115,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 9 | Exact revision diff | DONE | Compared exact shallow commit trees, verified expected changes and ranges, recorded omissions, and rejected incomplete results. Passed 213 tests, all local quality and build checks, and two live comparisons. |
 | 10 | Local analysis jobs | DONE | Added submission and status APIs, durable lifecycle and results, deterministic queue IDs, bounded retries and crash recovery. Passed 254 tests, quality and build checks, and one live queued public comparison after a Redis restart. |
 | 11 | TypeScript Compiler API | DONE | Built Programs for mixed JS/TS fixture trees and verified supported inputs, safe config and module resolution, and sanitized diagnostics. Passed 278 tests across 14 files and all required checks. |
-| 12 | Symbol extraction | NOT STARTED | |
+| 12 | Symbol extraction | DONE | Captured declaration kinds, stable keys, revision identity, and source ranges. Passed 13 new symbol tests, 291 total tests, all local quality and build checks, and a compiled analyzer smoke check. |
 | 13 | Dependency resolution | NOT STARTED | |
 | 14 | Parser fixtures and baseline | NOT STARTED | |
 | 15 | Parser checkpoint | NOT STARTED | |
@@ -163,8 +163,8 @@ Update the relevant row at the end of each development day. The detailed objecti
 
 - [x] Compiler Programs enumerate mixed JS/TS fixture inputs and report configuration and syntax diagnostics.
 - [ ] Parser fixtures cover supported JS/TS syntax.
-- [ ] Symbol identities distinguish same-name declarations.
-- [ ] Source locations are correct.
+- [x] Symbol identities distinguish same-name declarations.
+- [x] Source locations are correct.
 - [ ] Unresolved and dynamic references are reported.
 - [ ] Graph traversal handles cycles and respects limits.
 - [ ] Impact results include evidence paths.
@@ -250,6 +250,7 @@ Record important blockers and decisions. Include the date, impact, decision, and
 | 2026-11-30 | The owner revised ImpactLens to a locally developed application for placement. | GitHub App, webhooks, Check Runs, PR comments, and GitHub Actions CI/CD are descoped. | Preserve core analysis and local automation. Plan public repository URLs and explicit revision selection. The owner publishes source manually. |
 | 2026-12-01 | PostgreSQL owns the comparison lifecycle and exact diff for each pinned identity. BullMQ delivers work by the same deterministic ID. | Submission stays durable during queue outages. Conditional writes prevent obsolete attempts from changing a result. | The worker reconciles unsettled deliveries and caps processing at three durable attempts. |
 | 2026-12-01 | Compiler programs read one in-memory repository tree and run in a bounded worker thread. | Repository source, configuration, and package metadata are treated as text. The language-analyzer interface keeps compiler objects inside the compiler thread. | TypeScript 6.0.3 is pinned. The fixture suite checks the compiler's internal glob matcher before any compiler upgrade. |
+| 2026-12-01 | Symbol indexing omits files with compiler syntax errors and records their relative paths. | AST recovery can produce misleading declarations. The parsed file inventory and bounded diagnostics remain available. | The syntax check still runs for each indexed source after the diagnostic output cap is reached. |
 
 ### Day 1 session notes
 
@@ -398,6 +399,15 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Tests and checks passed.** `npm test` passed **278 tests across 14 files**, including **24 new parser tests** and all **12 existing integration tests** with PostgreSQL 16.16 and Redis 7.4.12. Both migrations applied to the isolated test database. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0. A separate whitespace check covered the untracked package files. The production analyzer returned two sources and one expected syntax diagnostic. The production web build prerendered `/`. In an isolated copy, engine-strict `npm ci --ignore-scripts --offline` installed 430 packages and preserved the lockfile. The analyzer built and parsed a fixture through its production export in that copy.
 - **Files changed.** Added `packages/code-analyzer` with the analyzer contract, virtual repository host, compiler project and thread entry points, unit tests, and fixture trees. Updated the root workspace manifest, lockfile, and this tracker. The package is an independent entry point, so the Day 10 ingestion, BullMQ processing, and PostgreSQL persistence continue on the established path. `README.md` and `PLAN.md` match their starting versions.
 - **Limitations.** The parser uses a single root configuration. Nested project references are reported and skipped. Standard libraries, automatic type acquisition, and `node_modules` are excluded. Diagnostics cover configuration and syntax. Day 12 symbol extraction remains `NOT STARTED`.
+
+### Day 12 verification notes
+
+- **Symbol extraction passed.** The language-neutral `SymbolAnalyzer` interface adds `indexSymbols(files, revision)` to the existing parser contract. The TypeScript implementation indexes functions, variable-bound arrows and function or class expressions, classes, methods, constructors, accessors, properties, variables and destructured bindings, interfaces, type aliases, enums and members, and namespaces. JSX/TSX declarations use the same rules. The checker binds local named, default, renamed, and type-only ESM exports to their declarations. Anonymous default functions, classes, arrows, and other explicit default expressions also produce records.
+- **Identity and source locations passed.** Each record includes its repository ID, normalized full commit SHA, language, analyzer version, repository-relative path, and enclosing source scope. A SHA-256 declaration key uses the repository, file, scope, kind, name, and declaration discriminator. Callable signatures use their compiler-printed signature, and repeated equivalent declarations use a source-order ordinal. The version `typescript-symbols-v1`, commit SHA, and declaration key determine the revision-specific ID. Records carry half-open UTF-16 spans with zero-based offsets and one-based lines and columns. Destructured bindings share the declarator span and carry separate name spans. Fixtures verified CRLF and non-BMP characters, file-order determinism, repository isolation, nested shadowing, merged declarations, and stability when adding or reordering distinct overloads.
+- **Safety and resource checks passed.** Indexing runs inside the same isolated compiler thread with the Day 11 input, diagnostics, heap, concurrency, and five-second deadline limits. The index fails with `PARSER_LIMIT` above 20,000 records or 16 MiB of serialized symbol records. Fixtures covered both caps, reuse after failure, outside-tree references, unsupported files and names, and repository source with an inert filesystem side effect. Syntax-invalid files are skipped even when diagnostic output is full. Their paths appear in `symbolFilesSkipped`.
+- **All checks passed.** `npm test` passed **291 tests across 15 files**, including **13 new Day 12 tests** and the **12 real-service integration tests**. Both migrations applied to a dedicated PostgreSQL 16.16 database, and the integration suite used Redis 7.4.12. The temporary test containers, network, and volumes were removed. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0. Whitespace checks on the two untracked files reported no findings. The production web build prerendered `/`. The compiled analyzer parsed two sources, indexed one TSX arrow declaration with a default export alias, skipped the malformed file, and preserved the declaration key across two revision pins while returning distinct IDs.
+- **Files changed.** Added `compiler-symbols.ts` and `symbols.test.ts`. Updated `compiler-project.ts`, `compiler-worker.ts`, `index.ts`, `repository-files.ts`, `types.ts`, and this tracker. Git confirmed `README.md` and `PLAN.md` match their starting versions.
+- **Limitations.** The index omits dynamic computed names, CommonJS export assignments, cross-module re-exports, and unresolved export targets. Framework wrapper bindings such as `React.memo(...)` are captured as declarations without inferring framework semantics. Syntax errors cause whole-file omission. Diagnosing semantic errors is outside this index. Moves, renames, signature changes, and changes to the order of indistinguishable declarations or anonymous scopes can change stable keys. The symbol index is available through the analyzer package. Day 13 remains `NOT STARTED`.
 
 ## 7. Update rules
 

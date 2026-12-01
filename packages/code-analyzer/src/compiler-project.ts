@@ -1,5 +1,6 @@
 import ts from "typescript";
 
+import { createSymbolIndex } from "./compiler-symbols.js";
 import {
   createRepositoryHost,
   parserLimits,
@@ -7,7 +8,13 @@ import {
   repositoryRoot,
   supportedSource,
 } from "./repository-files.js";
-import type { ParseDiagnostic, RepositoryFile, TypeScriptParseResult } from "./types.js";
+import type {
+  ParseDiagnostic,
+  RepositoryFile,
+  SourceRevision,
+  SymbolIndex,
+  TypeScriptParseResult,
+} from "./types.js";
 
 type RepositoryHost = ReturnType<typeof createRepositoryHost>;
 
@@ -132,8 +139,10 @@ function sanitizeDiagnostic(
 
 export function describeTypeScriptProject(
   project: ReturnType<typeof createTypeScriptProject>,
-): TypeScriptParseResult {
+  revision?: SourceRevision,
+): TypeScriptParseResult | (TypeScriptParseResult & SymbolIndex) {
   const { program, config, parsed } = project;
+  const index = revision && createSymbolIndex(program, revision);
   const roots = new Set(program.getRootFileNames());
   const sources = program
     .getSourceFiles()
@@ -166,16 +175,25 @@ export function describeTypeScriptProject(
   for (const source of sources) {
     const path = repositoryPath(source.fileName);
     if (!path) continue;
-    files.push({
+    const file: TypeScriptParseResult["files"][number] = {
       path,
       language: /\.(?:[cm]?js|jsx)$/u.test(path) ? "javascript" : "typescript",
       jsx: path.endsWith(".jsx") || path.endsWith(".tsx"),
       declaration: source.isDeclarationFile,
       root: roots.has(source.fileName),
-    });
-    if (!diagnosticsTruncated) {
-      diagnosticsTruncated = addDiagnostics(program.getSyntacticDiagnostics(source), "syntax");
+    };
+    files.push(file);
+    if (!diagnosticsTruncated || index) {
+      const syntax = program.getSyntacticDiagnostics(source);
+      if (!diagnosticsTruncated) diagnosticsTruncated = addDiagnostics(syntax, "syntax");
+      if (index) {
+        if (syntax.some((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)) {
+          index.skipFile(path);
+        } else {
+          index.addFile(source, file);
+        }
+      }
     }
   }
-  return { config, files, diagnostics, diagnosticsTruncated };
+  return { config, files, diagnostics, diagnosticsTruncated, ...index?.result };
 }

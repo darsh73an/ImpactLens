@@ -27,6 +27,68 @@ export interface LanguageAnalyzer<Result extends ParseResult = ParseResult> {
   parse: (files: readonly RepositoryFile[]) => Promise<Result>;
 }
 
+export type SourceRevision = Readonly<{ repositoryId: string; commitSha: string }>;
+
+export type SourcePosition = {
+  /** Zero-based UTF-16 offset from the beginning of the file. */
+  offset: number;
+  /** One-based line and UTF-16 column. */
+  line: number;
+  column: number;
+};
+
+export type SourceRange = { start: SourcePosition; end: SourcePosition };
+
+export type SymbolKind =
+  | "function"
+  | "class"
+  | "method"
+  | "constructor"
+  | "getter"
+  | "setter"
+  | "variable"
+  | "property"
+  | "interface"
+  | "typeAlias"
+  | "enum"
+  | "enumMember"
+  | "namespace"
+  | "export";
+
+export type SourceSymbol = SourceRevision & {
+  analyzerVersion: string;
+  id: string;
+  /** Declaration key that can be compared across revisions of the same repository. */
+  key: string;
+  path: string;
+  language: string;
+  name: string;
+  kind: SymbolKind;
+  /** Immediate scope and nearest recorded enclosing declaration, when one exists. */
+  scope: { key: string; kind: string; symbolKey?: string } | null;
+  /** Half-open declaration span, excluding leading trivia. */
+  range: SourceRange;
+  nameRange?: SourceRange;
+  exports: readonly { name: string; typeOnly: boolean }[];
+};
+
+export type SymbolIndex = {
+  revision: SourceRevision;
+  analyzerVersion: string;
+  symbols: readonly SourceSymbol[];
+  /** Repository files omitted from extraction because of syntax errors. */
+  symbolFilesSkipped: readonly string[];
+};
+
+export interface SymbolAnalyzer<
+  Result extends ParseResult = ParseResult,
+> extends LanguageAnalyzer<Result> {
+  indexSymbols: (
+    files: readonly RepositoryFile[],
+    revision: SourceRevision,
+  ) => Promise<Result & SymbolIndex>;
+}
+
 export type TypeScriptParseResult = ParseResult & {
   config: { path: string; status: "loaded" | "fallback" } | null;
   files: readonly (ParsedSource & {
@@ -39,6 +101,7 @@ export type TypeScriptParseResult = ParseResult & {
 
 const errorMessages = {
   INVALID_SOURCE_TREE: "The analyzer requires unique, safe repository paths and UTF-8 text.",
+  INVALID_REVISION: "Symbol extraction requires a repository ID and a full Git commit SHA.",
   PARSER_LIMIT: "The source tree exceeded an analyzer resource limit.",
   PARSER_BUSY: "The analyzer is already parsing a source tree.",
   PARSER_TIMEOUT: "The source parser exceeded its time limit.",
@@ -51,3 +114,12 @@ export class SourceParseError extends Error {
     this.name = "SourceParseError";
   }
 }
+
+export type CompilerRequest = {
+  files: readonly RepositoryFile[];
+  revision?: SourceRevision;
+};
+
+export type CompilerResult = TypeScriptParseResult | (TypeScriptParseResult & SymbolIndex);
+
+export type CompilerReply = { result: CompilerResult } | { error: SourceParseError["code"] };

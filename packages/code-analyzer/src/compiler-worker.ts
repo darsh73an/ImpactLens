@@ -1,13 +1,17 @@
 import { parentPort, workerData } from "node:worker_threads";
 
 import { createTypeScriptProject, describeTypeScriptProject } from "./compiler-project.js";
-import type { RepositoryFile } from "./types.js";
+import { SourceParseError } from "./types.js";
+import type { CompilerReply, CompilerRequest } from "./types.js";
 
 if (parentPort) {
+  let reply: CompilerReply;
   try {
-    const project = createTypeScriptProject(workerData as readonly RepositoryFile[]);
-    parentPort.postMessage(describeTypeScriptProject(project));
-  } catch {
-    parentPort.postMessage(null);
+    const { files, revision } = workerData as CompilerRequest;
+    const project = createTypeScriptProject(files);
+    reply = { result: describeTypeScriptProject(project, revision) };
+  } catch (error) {
+    reply = { error: error instanceof SourceParseError ? error.code : "PARSER_FAILED" };
   }
+  parentPort.postMessage(reply);
 }
