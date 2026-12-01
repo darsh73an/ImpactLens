@@ -1,5 +1,6 @@
 import ts from "typescript";
 
+import { resolveTypeScriptDependencies } from "./compiler-dependencies.js";
 import { createSymbolIndex } from "./compiler-symbols.js";
 import {
   createRepositoryHost,
@@ -9,10 +10,10 @@ import {
   supportedSource,
 } from "./repository-files.js";
 import type {
+  CompilerResult,
   ParseDiagnostic,
   RepositoryFile,
   SourceRevision,
-  SymbolIndex,
   TypeScriptParseResult,
 } from "./types.js";
 
@@ -107,7 +108,7 @@ export function createTypeScriptProject(files: readonly RepositoryFile[]) {
     },
   };
   const program = ts.createProgram({ rootNames, options, host: compilerHost });
-  return { program, config, parsed, diagnostics };
+  return { program, host, config, parsed, diagnostics };
 }
 
 const severities = {
@@ -140,9 +141,11 @@ function sanitizeDiagnostic(
 export function describeTypeScriptProject(
   project: ReturnType<typeof createTypeScriptProject>,
   revision?: SourceRevision,
-): TypeScriptParseResult | (TypeScriptParseResult & SymbolIndex) {
+  dependencies = false,
+): CompilerResult {
   const { program, config, parsed } = project;
-  const index = revision && createSymbolIndex(program, revision);
+  const index = revision && createSymbolIndex(program, revision, dependencies);
+  const indexedSources = new Map<ts.SourceFile, string>();
   const roots = new Set(program.getRootFileNames());
   const sources = program
     .getSourceFiles()
@@ -191,9 +194,17 @@ export function describeTypeScriptProject(
           index.skipFile(path);
         } else {
           index.addFile(source, file);
+          if (dependencies) indexedSources.set(source, path);
         }
       }
     }
   }
-  return { config, files, diagnostics, diagnosticsTruncated, ...index?.result };
+  const result = { config, files, diagnostics, diagnosticsTruncated };
+  if (!index) return result;
+  const indexed = { ...result, ...index.result };
+  if (!dependencies) return indexed;
+  return {
+    ...indexed,
+    ...resolveTypeScriptDependencies(program, project.host, index.declarations, indexedSources),
+  };
 }

@@ -89,6 +89,68 @@ export interface SymbolAnalyzer<
   ) => Promise<Result & SymbolIndex>;
 }
 
+export type DependencyKind = "IMPORTS" | "CALLS" | "REFERENCES" | "EXTENDS" | "IMPLEMENTS";
+
+export type DependencyEndpoint = {
+  path: string;
+  /** Absent for a module endpoint. */
+  symbolId?: string;
+};
+
+export type DependencyEvidence = {
+  kind:
+    | "import"
+    | "re-export"
+    | "export"
+    | "import-type"
+    | "dynamic-import"
+    | "commonjs"
+    | "reference"
+    | "call"
+    | "construct"
+    | "jsx"
+    | "heritage";
+  /** Half-open span in the source endpoint's file. */
+  range: SourceRange;
+};
+
+export type DependencyUncertainty =
+  | {
+      status: "unresolved";
+      reason:
+        | "missing-module"
+        | "missing-symbol"
+        | "unindexed-target"
+        | "type-only-binding"
+        | "unsupported-syntax";
+    }
+  | { status: "external"; reason: "external-module" }
+  | { status: "dynamic"; reason: "runtime-expression" }
+  | { status: "ambiguous"; reason: "multiple-targets" };
+
+export type StaticDependency = {
+  kind: DependencyKind;
+  usage: "runtime" | "type-only";
+  source: DependencyEndpoint;
+  evidence: DependencyEvidence;
+} & (
+  { status: "resolved"; target: DependencyEndpoint } | (DependencyUncertainty & { target?: never })
+);
+
+export type DependencyIndex = {
+  dependencyAnalyzerVersion: string;
+  dependencies: readonly StaticDependency[];
+};
+
+export interface DependencyAnalyzer<
+  Result extends ParseResult = ParseResult,
+> extends SymbolAnalyzer<Result> {
+  resolveDependencies: (
+    files: readonly RepositoryFile[],
+    revision: SourceRevision,
+  ) => Promise<Result & SymbolIndex & DependencyIndex>;
+}
+
 export type TypeScriptParseResult = ParseResult & {
   config: { path: string; status: "loaded" | "fallback" } | null;
   files: readonly (ParsedSource & {
@@ -118,8 +180,12 @@ export class SourceParseError extends Error {
 export type CompilerRequest = {
   files: readonly RepositoryFile[];
   revision?: SourceRevision;
+  dependencies?: true;
 };
 
-export type CompilerResult = TypeScriptParseResult | (TypeScriptParseResult & SymbolIndex);
+export type CompilerResult =
+  | TypeScriptParseResult
+  | (TypeScriptParseResult & SymbolIndex)
+  | (TypeScriptParseResult & SymbolIndex & DependencyIndex);
 
 export type CompilerReply = { result: CompilerResult } | { error: SourceParseError["code"] };

@@ -1,0 +1,474 @@
+import ts from "typescript";
+
+import {
+  ambiguous,
+  createBindingResolver,
+  dynamic,
+  missingSymbol,
+  unindexed,
+  unsupported,
+} from "./compiler-bindings.js";
+import { sourceRange, unwrapExpression } from "./compiler-symbols.js";
+import { parserLimits } from "./repository-files.js";
+import { SourceParseError } from "./types.js";
+import type {
+  DependencyEvidence,
+  DependencyIndex,
+  DependencyKind,
+  DependencyUncertainty,
+  SourceSymbol,
+  StaticDependency,
+} from "./types.js";
+
+const typeOnlyBinding = { status: "unresolved", reason: "type-only-binding" } as const;
+
+type Resolver = ReturnType<typeof createBindingResolver>;
+type Lookup = Parameters<Resolver["resolve"]>[0];
+type BindingResult = ReturnType<Resolver["resolve"]>;
+
+function isTypeOnlyBinding(binding: BindingResult): boolean {
+  return (
+    binding.status === "resolved" &&
+    (binding.typeOnly || ("symbol" in binding && !(binding.symbol.flags & ts.SymbolFlags.Value)))
+  );
+}
+
+function memberAccess(node: ts.Node) {
+  if (ts.isPropertyAccessExpression(node))
+    return { receiver: node.expression, name: node.name.text };
+  if (ts.isQualifiedName(node)) return { receiver: node.left, name: node.right.text };
+  if (ts.isElementAccessExpression(node)) {
+    const argument = unwrapExpression(node.argumentExpression);
+    const name =
+      ts.isStringLiteralLike(argument) || ts.isNumericLiteral(argument) ? argument.text : undefined;
+    return { receiver: node.expression, name };
+  }
+}
+
+function isReferenceName(node: ts.Identifier | ts.PrivateIdentifier) {
+  const parent = node.parent;
+  if (ts.isShorthandPropertyAssignment(parent) || ts.isComputedPropertyName(parent)) return true;
+  return !(
+    ("name" in parent && parent.name === node) ||
+    ("tagName" in parent && parent.tagName === node) ||
+    (ts.isQualifiedName(parent) && parent.right === node) ||
+    (ts.isBindingElement(parent) && parent.propertyName === node) ||
+    ts.isJsxNamespacedName(parent) ||
+    ts.isMetaProperty(parent) ||
+    ((ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)) &&
+      parent.label === node) ||
+    (ts.isTypePredicateNode(parent) && parent.parameterName === node)
+  );
+}
+
+function isTypeOnlyHeritage(clause: ts.HeritageClause) {
+  return (
+    clause.token === ts.SyntaxKind.ImplementsKeyword || ts.isInterfaceDeclaration(clause.parent)
+  );
+}
+
+function concreteCall(node: ts.Node, construct: boolean): boolean {
+  if (ts.isClassLike(node)) return construct && !hasDeclareModifier(node);
+  if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) return !!node.body;
+  if (ts.isMethodDeclaration(node)) return !construct && !!node.body;
+  if (ts.isVariableDeclaration(node)) {
+    return (
+      ts.isVariableDeclarationList(node.parent) &&
+      !!(node.parent.flags & ts.NodeFlags.Const) &&
+      !!node.initializer &&
+      directCallable(node.initializer, construct)
+    );
+  }
+  if (ts.isExportAssignment(node)) return directCallable(node.expression, construct);
+  if (ts.isPropertyDeclaration(node)) {
+    return (
+      !!node.initializer &&
+      !!ts
+        .getModifiers(node)
+        ?.some((modifier) => modifier.kind === ts.SyntaxKind.ReadonlyKeyword) &&
+      directCallable(node.initializer, construct)
+    );
+  }
+  return false;
+}
+
+function directCallable(node: ts.Expression, construct: boolean) {
+  const expression = unwrapExpression(node);
+  return (
+    ts.isFunctionExpression(expression) ||
+    (construct ? ts.isClassExpression(expression) : ts.isArrowFunction(expression))
+  );
+}
+
+function hasDeclareModifier(node: ts.ClassLikeDeclaration) {
+  return (
+    node.getSourceFile().isDeclarationFile ||
+    !!ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)
+  );
+}
+
+export function resolveTypeScriptDependencies(
+  program: ts.Program,
+  host: ts.ModuleResolutionHost,
+  declarations: ReadonlyMap<ts.Node, SourceSymbol>,
+  sources: ReadonlyMap<ts.SourceFile, string>,
+): DependencyIndex {
+  const { checker, resolve, countStep } = createBindingResolver(program, host, sources);
+  const dependencies: StaticDependency[] = [];
+  const expressions = new WeakMap<ts.Node, BindingResult>();
+  let outputBytes = 0;
+
+  function symbolAt(node: ts.Node) {
+    return ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
+      ? checker.getShorthandAssignmentValueSymbol(node.parent)
+      : checker.getSymbolAtLocation(node);
+  }
+
+  function bindingAt(node: ts.Node): BindingResult {
+    const pending: { node: ts.Node; receiver: ts.Node; name: string | undefined }[] = [];
+    let current = node;
+    let result = expressions.get(current);
+    // Walk receivers first so namespace and nested re-export lookups use the original
+    // module, including any conflicting star exports hidden by the checker.
+    while (!result) {
+      countStep();
+      const member = memberAccess(current);
+      if (!member) {
+        const symbol = symbolAt(current);
+        result = symbol ? resolve({ symbol }) : missingSymbol;
+        expressions.set(current, result);
+        break;
+      }
+      pending.push({ node: current, ...member });
+      current = unwrapExpression(member.receiver);
+      result = expressions.get(current);
+    }
+    for (let i = pending.length - 1; i >= 0; i -= 1) {
+      const { node: access, receiver, name } = pending[i];
+      if (name === undefined) result = dynamic;
+      else if (result.status === "resolved" && "source" in result) {
+        result = resolve({ source: result.source, name }, result.typeOnly);
+      } else if (result.status === "resolved" || result === missingSymbol) {
+        const receiverType = checker.getTypeAtLocation(receiver);
+        const symbol =
+          symbolAt(access) ??
+          (ts.isElementAccessExpression(access)
+            ? checker.getPropertyOfType(receiverType, name)
+            : undefined);
+        result = symbol
+          ? resolve({ symbol }, result.status === "resolved" && result.typeOnly)
+          : receiverType.flags &
+              (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeParameter)
+            ? dynamic
+            : missingSymbol;
+      }
+      expressions.set(access, result);
+    }
+    return result;
+  }
+
+  function addFile(source: ts.SourceFile, path: string) {
+    const covered = new Set<ts.Node>();
+
+    function record(
+      node: ts.Node,
+      owner: SourceSymbol | undefined,
+      kind: DependencyKind,
+      evidence: DependencyEvidence["kind"],
+      typeOnly: boolean,
+      binding: BindingResult,
+    ) {
+      let endpoint:
+        | Pick<Extract<StaticDependency, { status: "resolved" }>, "status" | "target">
+        | DependencyUncertainty;
+      const calling = kind === "CALLS" || (kind === "EXTENDS" && !typeOnly);
+      if (kind === "IMPORTS" || evidence === "export") {
+        typeOnly ||= isTypeOnlyBinding(binding);
+      }
+      if (binding.status !== "resolved") endpoint = binding;
+      else if (!typeOnly && isTypeOnlyBinding(binding)) endpoint = typeOnlyBinding;
+      else if ("source" in binding) {
+        const path = sources.get(binding.source);
+        endpoint = calling ? dynamic : path ? { status: "resolved", target: { path } } : unindexed;
+      } else {
+        const candidates = [...new Set(binding.symbol.declarations ?? [])];
+        // All overloads share a fixed runtime declaration when there is one body.
+        const implementations = candidates.filter(
+          (node) => ts.isFunctionLike(node) && "body" in node && node.body,
+        );
+        const targetNode =
+          candidates.length === 1
+            ? candidates[0]
+            : implementations.length === 1 &&
+                candidates.every(
+                  (node) =>
+                    node.kind === implementations[0].kind &&
+                    node.parent === implementations[0].parent,
+                )
+              ? implementations[0]
+              : undefined;
+        const target = targetNode && declarations.get(targetNode);
+        if (candidates.length > 1 && !targetNode) endpoint = ambiguous;
+        else if (
+          kind === "EXTENDS" &&
+          !typeOnly &&
+          targetNode &&
+          !(ts.isClassLike(targetNode) || target?.kind === "class")
+        )
+          endpoint = dynamic;
+        else if (
+          calling &&
+          targetNode &&
+          !concreteCall(targetNode, evidence === "construct" || kind === "EXTENDS")
+        ) {
+          endpoint = dynamic;
+        } else if (!target) endpoint = unindexed;
+        else endpoint = { status: "resolved", target: { path: target.path, symbolId: target.id } };
+      }
+      const dependency: StaticDependency = {
+        kind,
+        usage: typeOnly ? "type-only" : "runtime",
+        source: owner ? { path, symbolId: owner.id } : { path },
+        evidence: { kind: evidence, range: sourceRange(source, node) },
+        ...endpoint,
+      };
+      outputBytes += Buffer.byteLength(JSON.stringify(dependency));
+      if (
+        dependencies.length >= parserLimits.maxDependencies ||
+        outputBytes > parserLimits.maxDependencyBytes
+      ) {
+        throw new SourceParseError("PARSER_LIMIT");
+      }
+      dependencies.push(dependency);
+    }
+
+    function moduleEdge(
+      node: ts.Node,
+      owner: SourceSymbol | undefined,
+      evidence: DependencyEvidence["kind"],
+      typeOnly: boolean,
+      lookup: Lookup | undefined,
+    ) {
+      record(node, owner, "IMPORTS", evidence, typeOnly, lookup ? resolve(lookup) : unsupported);
+    }
+
+    function use(
+      node: ts.Node,
+      owner: SourceSymbol | undefined,
+      kind: DependencyKind,
+      evidence: DependencyEvidence["kind"],
+      typeOnly: boolean,
+    ) {
+      const expression = unwrapExpression(node);
+      covered.add(expression);
+      const binding =
+        ts.isIdentifier(expression) ||
+        ts.isPrivateIdentifier(expression) ||
+        memberAccess(expression)
+          ? bindingAt(expression)
+          : dynamic;
+      record(node, owner, kind, evidence, typeOnly, binding);
+    }
+
+    function visit(node: ts.Node, owner: SourceSymbol | undefined, typeOnly: boolean): boolean {
+      if (ts.isImportDeclaration(node)) {
+        const { importClause, moduleSpecifier } = node;
+        const isTypeOnly = importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword;
+        if (!ts.isStringLiteralLike(moduleSpecifier)) {
+          moduleEdge(moduleSpecifier, owner, "import", isTypeOnly, undefined);
+          return false;
+        }
+        const { name, namedBindings } = importClause ?? {};
+        if (name)
+          moduleEdge(name, owner, "import", isTypeOnly, {
+            specifier: moduleSpecifier,
+            name: "default",
+          });
+        if (namedBindings && ts.isNamedImports(namedBindings)) {
+          for (const binding of namedBindings.elements) {
+            moduleEdge(binding, owner, "import", isTypeOnly || binding.isTypeOnly, {
+              specifier: moduleSpecifier,
+              name: (binding.propertyName ?? binding.name).text,
+            });
+          }
+        } else if (namedBindings) {
+          moduleEdge(namedBindings, owner, "import", isTypeOnly, { specifier: moduleSpecifier });
+        }
+        if (
+          !name &&
+          (!namedBindings || (ts.isNamedImports(namedBindings) && !namedBindings.elements.length))
+        ) {
+          moduleEdge(moduleSpecifier, owner, "import", isTypeOnly, { specifier: moduleSpecifier });
+        }
+        return false;
+      }
+
+      if (ts.isExportDeclaration(node)) {
+        const { exportClause, moduleSpecifier, isTypeOnly } = node;
+        if (exportClause && ts.isNamedExports(exportClause) && exportClause.elements.length) {
+          for (const binding of exportClause.elements) {
+            const specifierTypeOnly = isTypeOnly || binding.isTypeOnly;
+            if (moduleSpecifier) {
+              moduleEdge(
+                binding,
+                owner,
+                "re-export",
+                specifierTypeOnly,
+                ts.isStringLiteralLike(moduleSpecifier)
+                  ? {
+                      specifier: moduleSpecifier,
+                      name: (binding.propertyName ?? binding.name).text,
+                    }
+                  : undefined,
+              );
+            } else {
+              const symbol = checker.getExportSpecifierLocalTargetSymbol(binding);
+              const result = symbol ? resolve({ symbol }) : missingSymbol;
+              record(binding, owner, "REFERENCES", "export", specifierTypeOnly, result);
+            }
+          }
+        } else if (moduleSpecifier) {
+          moduleEdge(
+            exportClause ?? moduleSpecifier,
+            owner,
+            "re-export",
+            isTypeOnly,
+            ts.isStringLiteralLike(moduleSpecifier) ? { specifier: moduleSpecifier } : undefined,
+          );
+        }
+        return false;
+      }
+
+      if (
+        ts.isImportEqualsDeclaration(node) ||
+        (ts.isExportAssignment(node) && node.isExportEquals)
+      ) {
+        moduleEdge(
+          node,
+          owner,
+          "commonjs",
+          ts.isImportEqualsDeclaration(node) && node.isTypeOnly,
+          undefined,
+        );
+        return false;
+      }
+
+      if (ts.isExportAssignment(node) && ts.isIdentifier(unwrapExpression(node.expression))) {
+        use(node.expression, owner, "REFERENCES", "export", false);
+      } else if (ts.isImportTypeNode(node)) {
+        const argument = ts.isLiteralTypeNode(node.argument) && node.argument.literal;
+        if (argument && ts.isStringLiteralLike(argument)) {
+          const qualifier = node.qualifier;
+          if (qualifier) {
+            const segments: string[] = [];
+            let name = qualifier;
+            while (ts.isQualifiedName(name)) {
+              segments.push(name.right.text);
+              name = name.left;
+            }
+            let result = resolve({ specifier: argument, name: name.text }, true);
+            for (const member of segments.reverse()) {
+              if (result.status !== "resolved") break;
+              if ("source" in result)
+                result = resolve({ source: result.source, name: member }, true);
+              else {
+                const symbol = checker
+                  .getExportsOfModule(result.symbol)
+                  .find((symbol) => symbol.name === member);
+                result = symbol ? resolve({ symbol }, true) : missingSymbol;
+              }
+            }
+            record(qualifier, owner, "IMPORTS", "import-type", true, result);
+            covered.add(qualifier);
+            covered.add(name);
+            for (let part = qualifier; ts.isQualifiedName(part); part = part.left)
+              covered.add(part);
+          } else moduleEdge(argument, owner, "import-type", true, { specifier: argument });
+        } else moduleEdge(node.argument, owner, "import-type", true, undefined);
+      } else if (
+        ts.isCallExpression(node) ||
+        ts.isNewExpression(node) ||
+        ts.isTaggedTemplateExpression(node)
+      ) {
+        const callee = ts.isTaggedTemplateExpression(node) ? node.tag : node.expression;
+        const expression = unwrapExpression(callee);
+        if (expression.kind === ts.SyntaxKind.ImportKeyword) {
+          record(node, owner, "IMPORTS", "dynamic-import", false, dynamic);
+        } else if (
+          ts.isCallExpression(node) &&
+          ts.isIdentifier(expression) &&
+          expression.text === "require" &&
+          !symbolAt(expression)
+        ) {
+          covered.add(expression);
+          const argument = node.arguments.at(0);
+          record(
+            node,
+            owner,
+            "IMPORTS",
+            "commonjs",
+            false,
+            argument && ts.isStringLiteralLike(argument) ? unsupported : dynamic,
+          );
+        } else use(callee, owner, "CALLS", ts.isNewExpression(node) ? "construct" : "call", false);
+      } else if (ts.isJsxOpeningLikeElement(node)) {
+        const { tagName } = node;
+        if (
+          ts.isPropertyAccessExpression(tagName) ||
+          (ts.isIdentifier(tagName) && !/^[a-z]|-/u.test(tagName.text))
+        ) {
+          use(tagName, owner, "REFERENCES", "jsx", false);
+        }
+      } else if (ts.isJsxClosingElement(node)) {
+        return false;
+      } else if (ts.isExpressionWithTypeArguments(node) && ts.isHeritageClause(node.parent)) {
+        const kind =
+          node.parent.token === ts.SyntaxKind.ImplementsKeyword ? "IMPLEMENTS" : "EXTENDS";
+        use(node.expression, owner, kind, "heritage", isTypeOnlyHeritage(node.parent));
+      } else if (
+        !covered.has(node) &&
+        (memberAccess(node) ||
+          ((ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) && isReferenceName(node)))
+      ) {
+        const symbol = symbolAt(node);
+        if (
+          !symbol?.declarations?.every(
+            (decl) => ts.isParameter(decl) || ts.isTypeParameterDeclaration(decl),
+          )
+        ) {
+          use(node, owner, "REFERENCES", "reference", typeOnly);
+        }
+      }
+      return true;
+    }
+
+    const pending: { node: ts.Node; owner?: SourceSymbol; typeOnly: boolean }[] = [
+      { node: source, typeOnly: false },
+    ];
+    while (pending.length) {
+      const entry = pending.pop();
+      if (!entry) break;
+      const { node, owner: enclosing, typeOnly: inherited } = entry;
+      const owner = declarations.get(node) ?? enclosing;
+      const typeOnly =
+        inherited ||
+        (ts.isTypeNode(node) &&
+          !(
+            ts.isExpressionWithTypeArguments(node) &&
+            ts.isHeritageClause(node.parent) &&
+            !isTypeOnlyHeritage(node.parent)
+          ));
+      if (!visit(node, owner, typeOnly)) continue;
+      const children: ts.Node[] = [];
+      node.forEachChild((child) => {
+        children.push(child);
+      });
+      for (let i = children.length - 1; i >= 0; i -= 1) {
+        pending.push({ node: children[i], owner, typeOnly });
+      }
+    }
+  }
+
+  for (const [source, path] of sources) addFile(source, path);
+  return { dependencyAnalyzerVersion: "typescript-dependencies-v1", dependencies };
+}

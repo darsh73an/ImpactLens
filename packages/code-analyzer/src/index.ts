@@ -7,14 +7,20 @@ import type {
   CompilerReply,
   CompilerRequest,
   CompilerResult,
+  DependencyAnalyzer,
   RepositoryFile,
   SourceRevision,
-  SymbolAnalyzer,
   TypeScriptParseResult,
 } from "./types.js";
 
 export { SourceParseError };
 export type {
+  DependencyAnalyzer,
+  DependencyEndpoint,
+  DependencyEvidence,
+  DependencyIndex,
+  DependencyKind,
+  DependencyUncertainty,
   LanguageAnalyzer,
   ParseDiagnostic,
   ParsedSource,
@@ -24,6 +30,7 @@ export type {
   SourceRange,
   SourceRevision,
   SourceSymbol,
+  StaticDependency,
   SymbolAnalyzer,
   SymbolIndex,
   SymbolKind,
@@ -80,11 +87,15 @@ function runCompiler(request: CompilerRequest): Promise<CompilerResult> {
 
 let parsing = false;
 
-async function analyze(files: readonly RepositoryFile[], revision?: SourceRevision) {
+async function analyze(
+  files: readonly RepositoryFile[],
+  revision?: SourceRevision,
+  dependencies?: true,
+) {
   if (parsing) throw new SourceParseError("PARSER_BUSY");
   parsing = true;
   try {
-    return await runCompiler({ files: selectCompilerFiles(files), revision });
+    return await runCompiler({ files: selectCompilerFiles(files), revision, dependencies });
   } catch (error) {
     if (error instanceof SourceParseError) throw error;
     throw new SourceParseError("PARSER_FAILED");
@@ -112,12 +123,19 @@ function normalizeRevision(revision: unknown): SourceRevision {
   return { repositoryId: revision.repositoryId, commitSha: revision.commitSha.toLowerCase() };
 }
 
-export const typeScriptAnalyzer: SymbolAnalyzer<TypeScriptParseResult> = {
+export const typeScriptAnalyzer: DependencyAnalyzer<TypeScriptParseResult> = {
   supports: supportedSource,
   parse: (files) => analyze(files),
   async indexSymbols(files, revision) {
     const result = await analyze(files, normalizeRevision(revision));
     if (!("symbols" in result)) {
+      throw new SourceParseError("PARSER_FAILED");
+    }
+    return result;
+  },
+  async resolveDependencies(files, revision) {
+    const result = await analyze(files, normalizeRevision(revision), true);
+    if (!("dependencies" in result) || !("symbols" in result)) {
       throw new SourceParseError("PARSER_FAILED");
     }
     return result;

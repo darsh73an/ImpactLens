@@ -7,9 +7,9 @@ import type { CompilerReply, CompilerRequest } from "./types.js";
 if (parentPort) {
   let reply: CompilerReply;
   try {
-    const { files, revision } = workerData as CompilerRequest;
+    const { files, revision, dependencies } = workerData as CompilerRequest;
     const project = createTypeScriptProject(files);
-    reply = { result: describeTypeScriptProject(project, revision) };
+    reply = { result: describeTypeScriptProject(project, revision, dependencies) };
   } catch (error) {
     reply = { error: error instanceof SourceParseError ? error.code : "PARSER_FAILED" };
   }

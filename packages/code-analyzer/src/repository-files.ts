@@ -13,6 +13,9 @@ export const parserLimits = {
   maxDiagnostics: 200,
   maxSymbols: 20_000,
   maxSymbolBytes: 16 * 1_024 * 1_024,
+  maxDependencies: 20_000,
+  maxDependencyBytes: 8 * 1_024 * 1_024,
+  maxBindingSteps: 200_000,
   timeoutMs: 5_000,
 } as const;
 

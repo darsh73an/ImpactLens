@@ -24,7 +24,9 @@ type Declaration = {
 type Scope = SourceSymbol["scope"];
 type ExportName = SourceSymbol["exports"][number];
 
-function unwrapExpression(expression: ts.Expression): ts.Expression {
+export function unwrapExpression(expression: ts.Expression): ts.Expression;
+export function unwrapExpression(expression: ts.Node): ts.Node;
+export function unwrapExpression(expression: ts.Node): ts.Node {
   while (
     ts.isParenthesizedExpression(expression) ||
     ts.isAsExpression(expression) ||
@@ -164,7 +166,7 @@ function localExports(source: ts.SourceFile, checker: ts.TypeChecker) {
   return names;
 }
 
-function range(source: ts.SourceFile, node: ts.Node): SourceRange {
+export function sourceRange(source: ts.SourceFile, node: ts.Node): SourceRange {
   function position(offset: number) {
     const { line, character } = source.getLineAndCharacterOfPosition(offset);
     return { offset, line: line + 1, column: character + 1 };
@@ -190,8 +192,13 @@ function discriminator(node: ts.Node, source: ts.SourceFile, isStatic: boolean):
   ]);
 }
 
-export function createSymbolIndex(program: ts.Program, revision: SourceRevision) {
+export function createSymbolIndex(
+  program: ts.Program,
+  revision: SourceRevision,
+  trackNodes = false,
+) {
   const symbols: SourceSymbol[] = [];
+  const declarations = new Map<ts.Node, SourceSymbol>();
   const symbolFilesSkipped: string[] = [];
   const result: SymbolIndex = { revision, analyzerVersion, symbols, symbolFilesSkipped };
   let outputBytes = 0;
@@ -262,8 +269,8 @@ export function createSymbolIndex(program: ts.Program, revision: SourceRevision)
         name,
         kind,
         scope,
-        range: range(source, candidate.span ?? node),
-        nameRange: nameNode ? range(source, nameNode) : undefined,
+        range: sourceRange(source, candidate.span ?? node),
+        nameRange: nameNode ? sourceRange(source, nameNode) : undefined,
         exports: [...exports.values()],
       };
       outputBytes += Buffer.byteLength(JSON.stringify(symbol));
@@ -271,6 +278,7 @@ export function createSymbolIndex(program: ts.Program, revision: SourceRevision)
         throw new SourceParseError("PARSER_LIMIT");
       }
       symbols.push(symbol);
+      if (trackNodes) declarations.set(node, symbol);
       return { key, kind, symbolKey: key };
     }
 
@@ -289,5 +297,10 @@ export function createSymbolIndex(program: ts.Program, revision: SourceRevision)
     }
   }
 
-  return { result, addFile, skipFile: (path: string) => symbolFilesSkipped.push(path) };
+  return {
+    result,
+    declarations,
+    addFile,
+    skipFile: (path: string) => symbolFilesSkipped.push(path),
+  };
 }
