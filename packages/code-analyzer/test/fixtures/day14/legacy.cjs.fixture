@@ -1,0 +1,14 @@
+const model = require("./core/model");
+
+function fallback() {
+  return model;
+}
+
+module.exports = fallback;
+
+function shadowed() {
+  function require() {
+    return 1;
+  }
+  return require();
+}

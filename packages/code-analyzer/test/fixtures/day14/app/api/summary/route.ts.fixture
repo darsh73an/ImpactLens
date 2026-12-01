@@ -1,0 +1,5 @@
+import { display, first } from "@core/index";
+
+export function GET() {
+  return Response.json({ label: display(first(2)) });
+}

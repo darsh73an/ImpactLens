@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { typeScriptAnalyzer } from "../src/index.js";
+import { typeScriptAnalyzer } from "./compiled-analyzer.js";
 import type { RepositoryFile, SourceSymbol, SymbolAnalyzer } from "../src/index.js";
 import { parserLimits } from "../src/repository-files.js";
 

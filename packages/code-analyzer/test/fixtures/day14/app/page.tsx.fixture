@@ -1,0 +1,10 @@
+import Badge from "../react/badge";
+import { label, type Summary } from "@core/index";
+
+export default function Page() {
+  function makeSummary(): Summary {
+    return { label: label(42) };
+  }
+
+  return <Badge value={makeSummary().label} />;
+}

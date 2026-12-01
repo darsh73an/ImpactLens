@@ -7,7 +7,7 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
 import { createTypeScriptProject } from "../src/compiler-project.js";
-import { typeScriptAnalyzer } from "../src/index.js";
+import { typeScriptAnalyzer } from "./compiled-analyzer.js";
 import type { LanguageAnalyzer, RepositoryFile } from "../src/index.js";
 import { parserLimits } from "../src/repository-files.js";
 

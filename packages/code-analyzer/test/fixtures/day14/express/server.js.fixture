@@ -1,0 +1,5 @@
+import express from "express";
+import { summary as handler } from "./handler";
+
+const app = express();
+app.get("/summary", handler);

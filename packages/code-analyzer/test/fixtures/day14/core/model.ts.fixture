@@ -1,0 +1,11 @@
+export interface Item {
+  label: string;
+}
+
+export class Base {}
+
+export function label(value: string): string;
+export function label(value: number): string;
+export function label(value: string | number) {
+  return `${value}`;
+}

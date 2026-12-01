@@ -1,6 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
 
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
@@ -13,7 +13,27 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["{apps,packages}/**/*.{test,spec}.ts"],
     restoreMocks: true,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "workspace",
+          include: ["{apps,packages}/**/*.{test,spec}.ts"],
+          exclude: [...configDefaults.exclude, "packages/code-analyzer/**"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "code-analyzer",
+          include: ["packages/code-analyzer/**/*.{test,spec}.ts"],
+          globalSetup: ["packages/code-analyzer/test/build-analyzer.mjs"],
+          // Near-limit fixtures share the production compiler's fixed wall deadline.
+          fileParallelism: false,
+          sequence: { groupOrder: 1 },
+        },
+      },
+    ],
   },
 });

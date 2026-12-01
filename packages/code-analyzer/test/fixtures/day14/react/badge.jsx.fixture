@@ -1,0 +1,5 @@
+import { formatLabel as format } from "../core/format";
+
+export default function Badge({ value }) {
+  return <strong>{format(value)}</strong>;
+}

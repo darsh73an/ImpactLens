@@ -398,7 +398,8 @@ export function resolveTypeScriptDependencies(
           ts.isCallExpression(node) &&
           ts.isIdentifier(expression) &&
           expression.text === "require" &&
-          !symbolAt(expression)
+          // The checker can synthesize a CommonJS require symbol without a declaration.
+          !symbolAt(expression)?.declarations?.length
         ) {
           covered.add(expression);
           const argument = node.arguments.at(0);
@@ -470,5 +471,5 @@ export function resolveTypeScriptDependencies(
   }
 
   for (const [source, path] of sources) addFile(source, path);
-  return { dependencyAnalyzerVersion: "typescript-dependencies-v1", dependencies };
+  return { dependencyAnalyzerVersion: "typescript-dependencies-v2", dependencies };
 }

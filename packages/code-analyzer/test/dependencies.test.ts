@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { typeScriptAnalyzer } from "../src/index.js";
+import { typeScriptAnalyzer } from "./compiled-analyzer.js";
 import type {
   DependencyAnalyzer,
   RepositoryFile,
@@ -70,7 +70,7 @@ export const count = 1;`,
     const index = await analyzer.indexSymbols(files(sources), revision);
     expect(result.symbols).toEqual(index.symbols);
     expect(result.revision).toEqual(revision);
-    expect(result.dependencyAnalyzerVersion).toBe("typescript-dependencies-v1");
+    expect(result.dependencyAnalyzerVersion).toBe("typescript-dependencies-v2");
   });
 
   it("resolves path aliases, namespace members and re-exports through excluded roots", async () => {

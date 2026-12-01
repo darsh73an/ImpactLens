@@ -1,6 +1,6 @@
 import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { EventEmitter, once } from "node:events";
+import { once } from "node:events";
 import { createServer } from "node:http";
 import { createConnection, createServer as createTcpServer } from "node:net";
 
@@ -41,6 +41,14 @@ const reportSchema = z.looseObject({
 
 function result(comparison: PinnedComparison): ExactDiff {
   return { ...comparison, complete: true, files: [] };
+}
+
+function deferred() {
+  let resolve!: (value?: PromiseLike<void>) => void;
+  const promise = new Promise<void>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
 }
 
 function mockGitHub() {
@@ -269,9 +277,9 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     });
     expect((await f.api.request(`${analysesPath}/${unknown.id}`)).status).toBe(404);
 
-    const gate = new EventEmitter();
+    const gate = deferred();
     const compare = vi.fn(async (input: PinnedComparison) => {
-      if (input.headSha === headSha) await once(gate, "release");
+      if (input.headSha === headSha) await gate.promise;
       return result(input);
     });
     f.startWorker(compare);
@@ -280,7 +288,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
       expect(processing).toMatchObject({ attempts: 1, finishedAt: null });
       expect(processing.startedAt).toBeTypeOf("string");
     } finally {
-      gate.emit("release");
+      gate.resolve();
     }
     const completed = await f.atStatus("completed");
     expect(completed).toMatchObject({
@@ -306,15 +314,20 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
       .fn<(input: PinnedComparison) => Promise<ExactDiff>>()
       .mockRejectedValue(new DiffError("GIT_TRANSIENT"));
     expect((await f.post()).status).toBe(202);
+
+    // Drain each failed delivery before another worker can promote its delayed retry.
+    for (const [index, delay] of [250, 500].entries()) {
+      const draining = deferred();
+      const worker = f.startWorker(async (input) => {
+        draining.resolve(worker.close());
+        return compare(input);
+      });
+      await draining.promise;
+      expect(await f.atQueueState("delayed")).toMatchObject({ attemptsMade: index + 1, delay });
+      expect(await f.atStatus("queued")).toMatchObject({ attempts: index + 1, error: null });
+    }
+
     f.startWorker(compare);
-    expect((await f.atQueueState("delayed")).delay).toBe(250);
-    expect(await f.atStatus("queued")).toMatchObject({ attempts: 1, error: null });
-    await vi.waitFor(async () => {
-      const job = await f.queue.getJob(f.id);
-      expect(job?.attemptsMade).toBe(2);
-      expect(job?.delay).toBe(500);
-      expect(await job?.getState()).toBe("delayed");
-    }, waitOptions);
     expect(await f.atStatus("failed")).toMatchObject({
       attempts: 3,
       result: null,
@@ -480,9 +493,9 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
 
   it("finishes active work on close and leaves the next run available", async () => {
     const f = await setup(cleanup);
-    const gate = new EventEmitter();
+    const gate = deferred();
     const compare = vi.fn(async (input: PinnedComparison) => {
-      await once(gate, "release");
+      await gate.promise;
       return result(input);
     });
     expect((await f.post()).status).toBe(202);
@@ -496,7 +509,7 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
       queuedId = reportSchema.parse(await queued.json()).id;
       draining = worker.close();
     } finally {
-      gate.emit("release");
+      gate.resolve();
     }
     await draining;
     expect(await f.atStatus("completed")).toMatchObject({ attempts: 1 });

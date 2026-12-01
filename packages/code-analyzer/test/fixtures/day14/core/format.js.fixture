@@ -1,0 +1,5 @@
+function format(value) {
+  return String(value);
+}
+
+export { format as formatLabel };

@@ -1,0 +1,5 @@
+import { second } from "./cycle-b";
+
+export function first(depth: number): number {
+  return depth > 0 ? second(depth - 1) : 0;
+}

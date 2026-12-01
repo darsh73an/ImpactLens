@@ -1,0 +1,11 @@
+import { broken } from "./broken";
+import { ghost } from "./missing";
+import { absent } from "./core/model";
+
+export function runtime(key: string, registry: Record<string, () => void>) {
+  broken();
+  ghost();
+  absent();
+  registry[key]();
+  return import("./core/model");
+}

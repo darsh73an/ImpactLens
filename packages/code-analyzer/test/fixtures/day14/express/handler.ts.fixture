@@ -1,0 +1,9 @@
+import { Base, display, type Summary } from "@core/index";
+
+export class Report extends Base implements Summary {
+  label = display("ready");
+}
+
+export function summary() {
+  return new Report();
+}

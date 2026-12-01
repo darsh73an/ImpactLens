@@ -5,10 +5,10 @@
 ## Current project status
 
 - **Overall status:** IN PROGRESS
-- **Current day:** Day 13 of 30
+- **Current day:** Day 14 of 30
 - **Current milestone:** M2 — JS/TS parser and symbol index in progress
-- **Current feature:** Static JavaScript and TypeScript dependency resolution verified in `@impactlens/code-analyzer`.
-- **Next action:** Day 14 remains NOT STARTED.
+- **Current feature:** Day 14 labelled parser fixtures and cold-start measurements are complete in `@impactlens/code-analyzer`.
+- **Next action:** Day 15 parser checkpoint remains NOT STARTED.
 - **Last updated:** 2026-12-01
 
 Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
@@ -80,6 +80,7 @@ Update the status and evidence column immediately after completing each feature.
 | F48 | Manual public repository URL and revision selection | DONE | Passed 58 input fixtures and 27 HTTP fixtures. The compiled loopback API returned 200 for public `octocat/Hello-World`, 404 for a missing repository, and 400 for an encoded dot segment. |
 | F49 | Public Git retrieval and immutable revision resolution | DONE | The resolver pinned live branches, both tag types, and historical commits. It rejected a fork-only SHA and missing selections. Added 44 mocked HTTP tests. |
 | F50 | Local scope revision | DONE | Removed GitHub automation and App code. Clean install, local quality checks, 32 tests, production builds, and infrastructure smoke checks passed. |
+| F51 | Labelled JS/TS parser fixtures and cold-start baseline | DONE | The mixed fixture matched 22 labelled symbols and 30 cross-file relationships. Parser startup and peak RSS were measured at 13, 100 and 500 source files. |
 
 ---
 
@@ -90,7 +91,7 @@ Update the status and evidence column immediately after completing each feature.
 | M0 | Local project foundation | DONE | The clean install and all local quality, build and runtime checks passed. PostgreSQL and Redis were healthy, Prisma migrated a fresh database without drift, the built web and API returned HTTP 200, and the built worker connected to Redis. The user confirmed GitHub-hosted CI passed for commit `03c0095`. |
 | Original M1 | GitHub App and PR event pipeline | DESCOPED | The local App foundation was verified with mocks before it was removed. |
 | M1 | Manual public repository comparison | DONE | The compiled API accepted two concurrent submissions for the same public repository and pinned pair during a Redis outage. Both returned one run ID. After Redis restarted, the worker persisted the expected one-file diff in one attempt. |
-| M2 | JS/TS parser and symbol index | IN PROGRESS | Days 11–13 verified Program creation, diagnostics, symbol identities and static relationships. Day 14 fixtures and parser baseline measurements are pending. |
+| M2 | JS/TS parser and symbol index | IN PROGRESS | Days 11–13 verified Program creation, diagnostics, symbol identities and static relationships. Day 14 added labelled fixtures and cold-start measurements. The Day 15 checkpoint remains pending. |
 | M3 | Dependency graph and local impact report | NOT STARTED | Known changes produce the expected evidence paths in a pinned comparison. |
 | M4 | Risk engine and test recommendations | NOT STARTED | Scoring edge cases pass and recommendations show evidence |
 | M5 | Local dashboard and optional indexing optimization | NOT STARTED | Dashboard displays both exact SHAs and the evidence. Snapshot reuse requires benchmark and parity evidence. |
@@ -117,7 +118,7 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 11 | TypeScript Compiler API | DONE | Built Programs for mixed JS/TS fixture trees and verified supported inputs, safe config and module resolution, and sanitized diagnostics. Passed 278 tests across 14 files and all required checks. |
 | 12 | Symbol extraction | DONE | Captured declaration kinds, stable keys, revision identity, and source ranges. Passed 13 new symbol tests, 291 total tests, all local quality and build checks, and a compiled analyzer smoke check. |
 | 13 | Dependency resolution | DONE | Verified supported imports, exports, calls and references with explicit uncertainty. Passed 12 new tests, 303 total tests, all local checks and a compiled analyzer smoke check. |
-| 14 | Parser fixtures and baseline | NOT STARTED | |
+| 14 | Parser fixtures and baseline | DONE | Verified manually labelled symbols and relationships, uncertainty and determinism. Recorded cold-start time and memory. Both full test modes passed all 305 tests. |
 | 15 | Parser checkpoint | NOT STARTED | |
 | 16 | Dependency graph persistence | NOT STARTED | |
 | 17 | Change mapping and reverse BFS | NOT STARTED | |
@@ -162,7 +163,8 @@ Update the relevant row at the end of each development day. The detailed objecti
 ### Code analysis
 
 - [x] Compiler Programs enumerate mixed JS/TS fixture inputs and report configuration and syntax diagnostics.
-- [ ] Parser fixtures cover supported JS/TS syntax.
+- [x] Parser fixtures cover supported JS/TS syntax.
+- [x] Cold-start time and peak process RSS are measured on fixture sizes.
 - [x] Symbol identities distinguish same-name declarations.
 - [x] Source locations are correct.
 - [x] Unresolved and dynamic references are reported.
@@ -418,6 +420,25 @@ The following checks describe the removed GitHub App foundation. Its manual regi
 - **Local checks passed.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, and `git diff --check` exited 0. Whitespace checks on all three untracked files reported no findings. The production web build prerendered `/`. A smoke check through the compiled analyzer export returned three files, two symbols and eight relationships. It verified revision-scoped IDs for two calls through a barrel, an explicit dynamic import, and identical results after reversing the input file order.
 - **Limitations.** Method targets represent the declaration bound by the checker. Runtime dispatch, reassignment, callbacks, reflection, injection, CommonJS interop, named exports of unavailable packages and dynamically loaded modules remain outside supported resolution. Type-only usage describes the binding or use site. Compiler import-elision behavior is outside scope. The analyzer entry point returns relationships for a single pinned revision.
 - **Files changed.** Added `compiler-bindings.ts`, `compiler-dependencies.ts` and `dependencies.test.ts`. Updated the analyzer contract and entry point, compiler project and worker, symbol index, limit definitions, and this tracker. Git confirmed `README.md` and `PLAN.md` match their starting versions. Day 14 remains `NOT STARTED`.
+
+### Day 14 verification notes
+
+- **Fixture correctness.** The 13-source mixed tree covers JavaScript and TypeScript declarations, a React JSX component consumed by a Next.js TSX page, a Next.js route module, and an Express handler wired through a JavaScript entry module. Manually labelled sites cover default and named imports, local export aliases, same-tree path aliases, named and wildcard re-exports, nested scope, overloads, circular calls, JSX, inheritance and type-only references. The test checks the full symbol list and every confirmed cross-file site, including evidence kind, usage, source line and source text, and target declaration or module. It checks 12 expected uncertainty sites with no target endpoints. A malformed source appears in the file inventory and syntax diagnostics and is skipped for indexing.
+- **Accuracy and determinism.** The compiled analyzer found 22 true-positive symbols and 30 true-positive cross-file relationships, each with 0 false positives and 0 false negatives. Precision, recall and F1 were each 1.000 for both sets. These measurements apply to the labelled fixture. Same-file dependencies and uncertain relationships are outside the relationship metric. The test compared raw JSON from three fresh workers with the same synthetic revision, including a reversed file order. The compiled smoke check matched the same labels and produced 13 sources and 56 total relationships. Its result SHA-256 was `78f0d7d8e14a2523cd0431b931913575fd3cfa0e29ebbf8b1fd656c00e4e6e1a`.
+- **CommonJS correction.** TypeScript can synthesize a declaration-free `require` binding in a CommonJS file. The resolver now reports the literal call as `unresolved/unsupported-syntax` while calls with a locally declared `require` keep their ordinary resolution. This changes the relationship version to `typescript-dependencies-v2`. Symbol identities still use `typescript-symbols-v1`. The compiler host, language-neutral interface and production limits are preserved.
+- **Parallel test investigation.** The original `npm test` passed 303 tests across 16 files on this host. With `taskset -c 0,1 npm test -- packages/code-analyzer --maxWorkers=3`, the original analyzer tests reproduced five `PARSER_TIMEOUT` failures across 49 tests. CPUs 0 and 1 are sibling threads on one physical core. The original source worker loaded and transpiled TypeScript through tsx with caching disabled for each request. Compiling the trusted analyzer once for the test run reduced the constrained failures to one near-limit case before scheduling isolation was applied. Vitest now compiles to a unique scratch directory and runs the analyzer project serially with the production worker. The rest of the workspace suite retains file parallelism in a separate group.
+- **Queue test investigation.** A controlled run of the original retry test delayed its first queue-state observation by 1.4 seconds after the first compare call. Redis had already reached `failed` when the test looked for `delayed`. The original Day 13 queue failure lacks a saved trace to identify its exact assertion. The updated test drains the worker after each of the first two attempts, observes the real 250 ms and 500 ms Redis delay records and the corresponding durable queued states, and then starts the next worker. It still checks the three attempts, fixed pins and terminal error. Lifecycle and shutdown fixtures now use a promise gate that retains the release signal if it arrives before the comparator waits.
+- **Baseline method.** From the repository root, run `npm run build` and `npm exec -- tsx packages/code-analyzer/test/baseline.ts`. The runner starts five fresh Node processes per fixture size and calls the compiled public parse entry point in each. Elapsed time covers entry-point import, input validation, compiler worker startup, Program creation and parser diagnostics, with fixture I/O and JSON decoding before the timer. Peak RSS is the child process high-water mark, including the compiler thread. The OS page cache used normal operating conditions. The generated TypeScript fixtures form rings of relative imports. Verification used Ubuntu 26.04.1 LTS x86-64, Linux 7.0.0-44-generic, Intel Core i5-12450H with 12 available logical CPUs, 6,860 MiB system RAM, Node.js 22.22.1 and TypeScript 6.0.3. The working tree was based on `e961962792ea8f5c9c88112c45e864dd8a2363d8` with the Day 14 changes. The labelled fixture uses the synthetic `day14-fixture` repository and a 40-character `e` revision pin.
+
+| Fixture | Sources | Input text bytes | Elapsed samples (ms) | Median (ms) | Peak RSS samples (KiB) |
+|---|---:|---:|---|---:|---|
+| Mixed JS/TS/JSX/TSX/CommonJS | 13 | 2,247 | 1056.1, 1033.3, 1005.2, 988.7, 960.6 | 1005.2 | 142312, 138936, 140796, 142400, 141664 |
+| TypeScript module ring | 100 | 18,980 | 1065.9, 1025.5, 1075.8, 1020.7, 1029.6 | 1029.6 | 143016, 143380, 143760, 141560, 142588 |
+| TypeScript module ring | 500 | 95,780 | 1229.5, 1226.5, 1231.8, 1214.0, 1183.0 | 1226.5 | 153524, 151960, 153812, 151440, 156404 |
+
+- **Full verification.** Vitest 5.1.2 passed 305 tests across 17 files with both `npm test` (76.77 s) and `npm test -- --maxWorkers=1` (81.47 s). Both runs included all 12 integration tests with dedicated PostgreSQL 16.16 and Redis 7.4.12 services after `npm run db:migrate` applied both migrations. The constrained analyzer replay passed all 51 tests across four files on the same CPU affinity. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`, the compiled analyzer smoke check in the baseline runner and `git diff --check` exited 0. A separate whitespace check covered the new paths. The production web build prerendered `/`. The test containers, volumes, network and temporary compiler builds were removed. The analyzer read fixtures as data. `README.md` and `PLAN.md` were preserved.
+- **Remaining limitations.** The baseline covers parse startup for small fixture modules and does not establish dependency-index latency, public repository capacity, or impact accuracy. Dynamic dispatch and imports, external packages, CommonJS interop and framework-specific route tagging remain outside the measured supported relationships.
+- **Files changed.** Added `packages/code-analyzer/test/fixtures/day14/`, the manual labels, fixture tests, compiled test setup and baseline runner under `packages/code-analyzer/test/`. Updated CommonJS uncertainty classification, the existing analyzer test entry points, the queue integration test harness, Vitest configuration and this tracker.
 
 ## 7. Update rules
 
