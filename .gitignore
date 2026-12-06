@@ -9,3 +9,9 @@ next-env.d.ts
 .env.*
 !.env.example
 /packages/shared/src/generated/prisma/
+
+# Local AI agent skills
+/.agents/
+/.claude/
+/.windsurf/
+/skills-lock.json
