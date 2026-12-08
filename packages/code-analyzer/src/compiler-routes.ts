@@ -5,7 +5,7 @@ import { collectNextRoutes } from "./next-routes.js";
 import { createRouteContext } from "./route-context.js";
 import type { RouteDeclarations } from "./route-context.js";
 
-const routeAnalyzerVersion = "typescript-routes-v1";
+const routeAnalyzerVersion = "typescript-routes-v2";
 
 export function prepareTypeScriptRoutes(
   program: ts.Program,

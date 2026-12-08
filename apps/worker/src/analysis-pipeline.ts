@@ -2,7 +2,11 @@ import { SourceParseError, typeScriptAnalyzer } from "@impactlens/code-analyzer"
 import type { RouteAnalyzer, SourceRevision } from "@impactlens/code-analyzer";
 import { buildDependencyGraph, DependencyGraphError } from "@impactlens/graph-engine";
 import type { ImpactOptions } from "@impactlens/graph-engine";
-import { analysisConfigHash, analysisVersion } from "@impactlens/shared/analysis";
+import {
+  analysisConfigHash,
+  analysisVersion,
+  testImpactAnalysisVersion,
+} from "@impactlens/shared/analysis";
 import { performance } from "node:perf_hooks";
 
 import { recordTiming, timeStage } from "./analysis-timing.js";
@@ -209,8 +213,8 @@ export async function preparePinnedImpact(
   if (!isPinnedComparison(comparison)) throw new DiffError("INVALID_COMPARISON");
   const { repositoryUrl: repositoryId, baseSha, headSha } = comparison;
   const equal = baseSha === headSha;
-  const indexTests = version === analysisVersion;
-  const snapshotStore = indexTests ? snapshots : undefined;
+  const indexTests = version === analysisVersion || version === testImpactAnalysisVersion;
+  const snapshotStore = version === analysisVersion ? snapshots : undefined;
   const baseKey = {
     repositoryId,
     commitSha: baseSha,

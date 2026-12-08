@@ -14,6 +14,7 @@ import {
   analysisVersion,
   impactReportVersion,
   previousImpactReportVersion,
+  testImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 
 import { analyzeComparisonRouteImpact, publicRouteKey } from "./comparison-route-impact.js";
@@ -139,7 +140,10 @@ function reportRevision(
     .filter(({ path }) => !changedPaths.has(path))
     .map(affected);
   const affectedEndpoints = findings.map(({ handlerImpact, status, ...finding }) => {
-    for (const handler of finding.route.handlers) nodeIds.add(handler.symbolId);
+    for (const handler of finding.route.handlers) {
+      nodeIds.add(handler.symbolId);
+      for (const id of handler.exportBindingIds ?? []) nodeIds.add(id);
+    }
     return {
       ...finding,
       status: status === "removed" && !headCoverageComplete ? ("indeterminate" as const) : status,
@@ -329,7 +333,9 @@ export function buildImpactReport(
   const revisions = { base: project("base", baseSha, base), head: project("head", headSha, head) };
   const complete = revisions.base.complete && revisions.head.complete;
   const testRecommendations =
-    version === analysisVersion ? recommendRegressionTests(revisions, { base, head }) : undefined;
+    version === analysisVersion || version === testImpactAnalysisVersion
+      ? recommendRegressionTests(revisions, { base, head })
+      : undefined;
   const { riskFactors, riskAssessment } = timeStage(timings, "risk", () => {
     const riskFactors = calculateRiskFactors(
       files,

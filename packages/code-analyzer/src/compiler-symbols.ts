@@ -91,6 +91,9 @@ function describeDeclaration(
   if (ts.isEnumDeclaration(node)) return { kind: "enum", name: node.name };
   if (ts.isEnumMember(node)) return { kind: "enumMember", name: node.name };
   if (ts.isModuleDeclaration(node)) return { kind: "namespace", name: node.name };
+  if (ts.isExportSpecifier(node)) {
+    return { kind: "export", name: node.name, span: node.parent.parent };
+  }
   if (ts.isExportAssignment(node) && !node.isExportEquals) {
     const expression = unwrapExpression(node.expression);
     if (!ts.isIdentifier(expression)) {
@@ -261,6 +264,9 @@ export function createSymbolIndex(
         for (const alias of aliases.get(target) ?? []) {
           addExport(alias.name, typeOnly || alias.typeOnly);
         }
+      }
+      if (ts.isExportSpecifier(node)) {
+        addExport(name, ts.isTypeOnlyImportOrExportDeclaration(node));
       }
       const symbol: SourceSymbol = {
         ...revision,

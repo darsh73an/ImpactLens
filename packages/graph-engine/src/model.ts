@@ -117,6 +117,7 @@ const observation = {
     kind: z.enum([
       "import",
       "re-export",
+      "export-binding",
       "export",
       "import-type",
       "dynamic-import",

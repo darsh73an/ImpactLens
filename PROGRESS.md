@@ -4,21 +4,21 @@
 
 ## Current project status
 
-- **Overall status:** DONE
-- **Current day:** Day 30 of 30 — DONE
-- **Current milestone:** M6 — Benchmarks, final validation and demo DONE
-- **Current feature:** Completed final verification, repository cleanup, README.md documentation, and release preparation.
-- **Next action:** Project complete (30/30 days). Ready for manual commit and publishing.
-- **Last updated:** 2026-12-01
+- **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
+- **Overall status:** Corrective roadmap IN PROGRESS
+- **Current day:** Day 31 of 40 — COMPLETED
+- **Current milestone:** Dependency graph correctness (H1, H2) — COMPLETED
+- **Next action:** Day 32 risk scoring and endpoint correctness is ready for a separate session and remains NOT STARTED.
+- **Last updated:** 2026-12-08
 
-Do not mark a feature complete just because Codex generated code. Mark it `DONE` only after the acceptance criteria and relevant checks pass.
+Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
 
 ## Status definitions
 
 - `NOT STARTED` — no implementation work has begun.
 - `IN PROGRESS` — implementation is underway.
 - `BLOCKED` — work cannot continue until a blocker is resolved.
-- `DONE` — implementation, tests, and acceptance criteria are complete.
+- `DONE` or `COMPLETED` — implementation, tests, and acceptance criteria are complete.
 - `DEFERRED` — optional work held for a later decision.
 - `DESCOPED` — intentionally removed from the project requirements. Historical verification still applies to the earlier implementation.
 
@@ -137,6 +137,23 @@ Update the relevant row at the end of each development day. The detailed objecti
 | 28 | Benchmark review | DONE | Saved 717 fixture measurements, two Express limit replays, labelled parity and concurrent reuse evidence. Passed all 436 tests and local checks. [Results](docs/day28-benchmark-review.md) |
 | 29 | Local security and end-to-end validation | DONE | Hardened API and dashboard requests, verified live public workflows and service recovery, investigated all ten archived partials, and passed 450 tests and all local quality checks. |
 | 30 | Demo, documentation, and resume evidence | DONE | Verified Node 22.23.5, clean install, 450/450 tests (after adjusting integration `atStatus` polling interval), live `jshttp/etag` production workflow, updated `README.md`, and cleaned up empty directories and temporary services. |
+
+### Corrective milestones
+
+The audit findings below use the independent audit IDs. The original milestone IDs above record the local-first development history. Public multi-user release readiness is tracked separately from operation on loopback.
+
+| Day | Milestone | Audit findings | Status |
+|---:|---|---|---|
+| 31 | Dependency graph correctness | H1, H2 | COMPLETED |
+| 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | NOT STARTED |
+| 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | NOT STARTED |
+| 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | NOT STARTED |
+| 35 | User ownership, isolated history and account controls | — | NOT STARTED |
+| 36 | Repository selection, branch/tag selection and history filters | M12 | NOT STARTED |
+| 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | NOT STARTED |
+| 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | NOT STARTED |
+| 39 | Benchmark verification and documentation corrections | D1–D7 | NOT STARTED |
+| 40 | Final security, integration and release audit | — | NOT STARTED |
 
 ---
 
@@ -702,6 +719,18 @@ Warm submit-to-commit latency in milliseconds, shown as median / nearest-rank p9
 - **Live public workflow and UI review.** Started the compiled API (`127.0.0.1:3311`), compiled worker, and production Next.js server (`127.0.0.1:3310` with `IMPACTLENS_API_PORT=3311`) against isolated PostgreSQL 16 and Redis 7 containers with all four Prisma migrations applied. Executed `GET /`, `GET /health`, `POST /api/v1/analyses/validate`, `POST /api/v1/analyses`, and `GET /api/v1/analyses/:id` and history for `https://github.com/jshttp/etag` (`v1.8.0` -> `v1.8.1`), pinning `16979f788efa8c793c8d07543b4d6aef3d2bfff8` -> `9b1e3e41df31cda4080833c187120b91a7ce8327` and completing in 1 attempt. Inspected the rendered Day 25 desktop, tablet, and mobile light/dark dashboard screenshots in `docs/evidence/day25/`.
 - **Documentation and release readiness.** Updated `README.md` into a recruiter-friendly project overview with architecture, technology stack, setup instructions, screenshots, security design, Day 28 benchmark figures with exact conditions, Express 20,000-record limit, uncertainty/timeout limitations, reproducible demo steps, deployment readiness, and four verified resume bullets. Preserved `PLAN.md` as the original blueprint.
 - **Final verification.** Clean-copy `npm ci --engine-strict --ignore-scripts`, `npm run db:generate`, `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run build`, `npm audit`, `npm audit --omit=dev` (0 vulnerabilities), `git diff --check`, and `npm test -- --maxWorkers=1` (450/450 tests across 33 files, including all 28 real-service tests) all passed on Node `v22.23.5`. Isolated Docker containers, volumes, and temporary `/tmp/impactlens-day30-*` directories were removed.
+
+### Day 31 verification notes
+
+- **Audit reproduction.** The two regression tests initially failed through real Git fixture diffs, the compiled TypeScript analyzer, graph construction, reverse BFS, endpoint projection, BullMQ, PostgreSQL publication and the run-detail API. H1 returned zero endpoints where the initial fixture expected `/eager` and `/invoked`. H2 returned zero where the initial fixture expected `/direct`, `/chained` and `/namespace`.
+- **H1 implementation.** Initializer calls previously belonged only to the variable declaration. The analyzer now retains the lexical relationship and attributes eager runtime evidence to the enclosing callable. The expanded fixture covers an unused side-effecting initializer, a destructuring default, an immediately invoked function, a called nested function and a circular dependency. Deferred function creation, instance field initialization and a shadowed function supply negative controls.
+- **H2 implementation.** Resolving directly to the final declaration discarded named bindings that could themselves change between revisions. The graph now retains each resolved named binding and the chain of references to it. Base/head target and usage comparisons exclude unchanged exports even when they share the edited Git line. Express and Next.js registrations can retain the binding used to select a handler. Type-only changes stay separate from runtime paths, and a binding that loses runtime resolution retains the former runtime evidence on the base side.
+- **Verified impact.** The expanded H1 report identified `/destructured`, `/eager`, `/immediate` and `/invoked`. The expanded H2 report identified `/api/selected`, `/chained`, `/direct`, `/namespace` and `/registered` on head. The former runtime path to `/erased` appeared on base. No deferred, shadowed, unrelated, direct-to-target or type-only control produced a head endpoint finding. The compiled graph fixture retained module-level re-export relationships alongside the binding-specific records.
+- **Compatibility.** New runs use `impact-analysis-v5`, graphs carry `typescript-dependencies-v4` with the existing test-root suffix where applicable, and route catalogues use `typescript-routes-v2`. These dependency versions separate old and new graph identities. Existing declaration IDs and the stored `impact-report-v2` format remain compatible. The additive PostgreSQL migration permits `export-binding` evidence and retains the original graph constraints and data.
+- **Snapshot verification.** A v4 report, graph and snapshots remained readable after v5 analyzed the same pins under a new run ID. V5 recorded two snapshot misses and two compiler requests. A replay of the corrected re-export fixture hit both compatible v5 snapshots with zero compiler requests and matched the fresh-index report byte for byte, with identical restored graphs. The dashboard rendered both v4 and v5 reports and retained exact-diff history coverage.
+- **Quality checks.** On Node.js 22.23.5, `npm test -- --maxWorkers=1` passed **454 tests across 33 files** in 161.94 seconds with zero skips, including all 31 service-backed tests. All five migrations applied to a disposable PostgreSQL 18.6 database. Integration tests used that database and a separate Redis 8.0.5 instance. `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build` and `git diff --check` passed. Turbopack initially reported a port-bind failure. Moving aside the generated Turbopack cache and rerunning the original build with loopback access resolved it.
+- **Cleanup.** Both test instances stopped, their ports stopped accepting connections, and their temporary directory was removed. All database writes for verification targeted the disposable database.
+- **Scope.** Static dispatch and supported JS/TS and route patterns still govern coverage. Dynamic dispatch, deferred callback scheduling, unresolved bindings and unsupported framework conventions can limit findings. The additional records count against the existing resource limits. The local-first workflow remains on loopback. Shared deployment readiness is tracked through Days 34–40.
 
 ## 7. Update rules
 

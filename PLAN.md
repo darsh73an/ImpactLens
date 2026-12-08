@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status:** The local foundation is implemented. The public repository workflow and core analysis are planned. [Progress tracker](PROGRESS.md)
+**Status:** The original 30-day local-first plan and Day 31 dependency graph corrections are complete. The independent source audit opened the corrective roadmap for Days 31–40. [Progress tracker](PROGRESS.md)
 
 ---
 
@@ -35,7 +35,7 @@ ImpactLens should be ambitious enough to demonstrate SDE-level engineering, but 
 - Historical analysis and benchmark improvements.
 - Optional AI explanation assistant.
 
-### Outside the current scope
+### Outside the original MVP scope
 
 - GitHub Apps, webhooks, automated Check Runs and PR comments, and GitHub Actions CI/CD. The owner publishes source manually.
 - Private repository access and application account onboarding.
@@ -885,6 +885,25 @@ Days 1–5 retain the completed foundation. Day 6 records the scope revision. Da
 
 Optional evidence-grounded AI remains outside the 30-day critical path.
 
+## 29. Corrective roadmap (Days 31–40)
+
+The Days 1–30 schedule records the original local-first scope. The loopback application remains the supported local deployment. A public multi-user deployment depends on verified authentication, authorization, user isolation, and operational safeguards. Day 40 audits release readiness for each deployment model.
+
+| Day | Milestone | Audit findings | Acceptance |
+|---:|---|---|---|
+| 31 | Dependency graph correctness | H1, H2 | Eager variable initializers reach their enclosing callables and endpoints. Retargeted named re-exports reach their consumers with binding-specific evidence. Historical reports stay readable and incompatible snapshots trigger full indexing. |
+| 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | Verify corrected factors, severity and endpoint findings against labelled comparisons. |
+| 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | Verify rerun behavior and worker readiness, retry and recovery paths. |
+| 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | Verify authenticated access and authorization for public multi-user deployment. |
+| 35 | User ownership, isolated history and account controls | — | Verify per-user access and account controls across the API and dashboard. |
+| 36 | Repository selection, branch/tag selection and history filters | M12 | Verify selection and filtering with pinned revisions and isolated history. |
+| 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | Verify workload limits, queue isolation, retention and failure behavior. |
+| 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | Verify each remaining finding with targeted regression coverage. |
+| 39 | Benchmark verification and documentation corrections | D1–D7 | Reproduce measurements and align documentation with observed behavior. |
+| 40 | Final security, integration and release audit | — | Review security and end-to-end evidence and record release readiness and unresolved findings. |
+
+Day 31 verification requires real Git fixture comparisons through the analyzer, graph, reverse BFS and HTTP endpoint projection. Include negative controls for deferred callables, shadowed symbols, unrelated barrel exports and type-only usage. Run the full quality suite against disposable PostgreSQL and Redis services and verify fresh-index and compatible-snapshot report parity.
+
 ## Daily Codex session routine
 
 At the beginning of each day:
@@ -906,7 +925,7 @@ We are building ImpactLens.
 
 Read README.md, PLAN.md, and PROGRESS.md first.
 
-Today is Day [N] of the 30-day plan.
+Today is Day [N] of the ImpactLens roadmap.
 
 Follow only the tasks and acceptance criteria for Day [N].
 Inspect the current repository and existing implementation before editing.

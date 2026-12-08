@@ -41,8 +41,8 @@ export function createRouteContext(
   host: ts.ModuleResolutionHost,
   sources: ReadonlyMap<ts.SourceFile, string>,
 ) {
-  const bindings = createBindingResolver(program, host, sources);
-  const { checker, resolve, countStep } = bindings;
+  const bindings = createBindingResolver(program, host, sources, true);
+  const { checker, resolve, resolveNamespaceMember, countStep } = bindings;
   const writes = new Set<ts.Symbol>();
 
   function markWrite(node: ts.Expression) {
@@ -118,7 +118,7 @@ export function createRouteContext(
     for (let i = members.length - 1; i >= 0; i--) {
       if (binding.status !== "resolved") return binding;
       if (!("source" in binding)) return;
-      binding = resolve({ source: binding.source, name: members[i] }, binding.typeOnly);
+      binding = resolveNamespaceMember(binding, members[i]);
     }
     return binding;
   }
@@ -166,6 +166,19 @@ export function createRouteContext(
     return { status: binding?.status === "ambiguous" ? "ambiguous" : "unresolved" };
   }
 
+  function handlerExportBindings(
+    binding: ReturnType<typeof bindingAt>,
+    declarations: RouteDeclarations,
+  ) {
+    if (binding?.status !== "resolved") return;
+    const ids = new Set<string>();
+    for (const { declaration, typeOnly } of binding.namedExports ?? []) {
+      const symbol = declarations.get(declaration);
+      if (symbol && !typeOnly) ids.add(symbol.id);
+    }
+    return ids.size ? { exportBindingIds: [...ids].sort() } : undefined;
+  }
+
   function sourceOf(node: ts.Node): RouteSource {
     const source = node.getSourceFile();
     const path = sources.get(source);
@@ -191,6 +204,7 @@ export function createRouteContext(
     sourceOf,
     bindingAt,
     handlerTarget,
+    handlerExportBindings,
     get routes() {
       return routes.filter((route) => !suppressed.has(route));
     },

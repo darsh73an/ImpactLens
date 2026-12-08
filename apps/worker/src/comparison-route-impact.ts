@@ -60,7 +60,14 @@ export function validateRouteIndex(graph: DependencyGraph, index: RouteIndex) {
     if (
       (route.application && !paths.has(route.application.path)) ||
       routeSources(route).some(({ path }) => !paths.has(path)) ||
-      route.handlers.some(({ symbolId }) => graph.nodes.get(symbolId)?.kind !== "symbol")
+      route.handlers.some(
+        ({ symbolId, exportBindingIds }) =>
+          graph.nodes.get(symbolId)?.kind !== "symbol" ||
+          exportBindingIds?.some((id) => {
+            const node = graph.nodes.get(id);
+            return node?.kind !== "symbol" || node.symbol.kind !== "export";
+          }),
+      )
     ) {
       invalidIndex();
     }
@@ -235,16 +242,19 @@ function mapRevision(
   for (const route of index.routes) {
     let handlerImpact: HandlerImpact | undefined;
     for (const handler of route.handlers) {
-      const direct = roots.get(handler.symbolId);
-      if (direct) {
-        handlerImpact = { handler, change: direct };
-        break;
+      for (const id of [handler.symbolId, ...(handler.exportBindingIds ?? [])]) {
+        const direct = roots.get(id);
+        if (direct) {
+          handlerImpact = { handler, change: direct };
+          break;
+        }
+        const path = paths.get(id);
+        const change = path && roots.get(path.startId);
+        if (change && (!handlerImpact?.path || path.distance < handlerImpact.path.distance)) {
+          handlerImpact = { handler, path, change };
+        }
       }
-      const path = paths.get(handler.symbolId);
-      const change = path && roots.get(path.startId);
-      if (change && (!handlerImpact?.path || path.distance < handlerImpact.path.distance)) {
-        handlerImpact = { handler, path, change };
-      }
+      if (handlerImpact && !handlerImpact.path) break;
     }
 
     const registrationChanges = [...(priorEdits?.get(routeKey(route)) ?? [])];

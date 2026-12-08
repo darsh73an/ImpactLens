@@ -70,7 +70,7 @@ export const count = 1;`,
     const index = await analyzer.indexSymbols(files(sources), revision);
     expect(result.symbols).toEqual(index.symbols);
     expect(result.revision).toEqual(revision);
-    expect(result.dependencyAnalyzerVersion).toBe("typescript-dependencies-v3");
+    expect(result.dependencyAnalyzerVersion).toBe("typescript-dependencies-v4");
   });
 
   it("resolves path aliases, namespace members and re-exports through excluded roots", async () => {
@@ -92,9 +92,12 @@ export * as tools from "./leaf";`,
       { path: "lib/leaf.ts", root: false },
       { path: "src/main.ts", root: true },
     ]);
-    expect(result.sites("lib/entry.ts", "re-export").map(({ target }) => target)).toEqual([
-      "run",
-      "lib/leaf.ts",
+    expect(
+      result.sites("lib/entry.ts", "re-export").map(({ owner, target }) => [owner, target]),
+    ).toEqual([
+      ["publicRun", "run"],
+      [undefined, "run"],
+      [undefined, "lib/leaf.ts"],
     ]);
     expect(result.sites("src/main.ts", "import").map(({ target }) => target)).toEqual([
       "run",
@@ -241,8 +244,11 @@ export function caller(value: Left | Right) {
   names.competing(); other(); competing(); value.send();
 }`,
     });
-    expect(result.sites("forward.ts", "re-export").map(({ target }) => target)).toEqual([
-      "ambiguous",
+    expect(
+      result.sites("forward.ts", "re-export").map(({ owner, target }) => [owner, target]),
+    ).toEqual([
+      ["other", "ambiguous"],
+      [undefined, "ambiguous"],
     ]);
     const calls = result.sites("main.ts", "call");
     expect(calls.map(({ target }) => target)).toEqual([
@@ -334,8 +340,15 @@ export function caller(fn: () => void) {
       "dynamic",
     ]);
     expect(
-      result.sites("main.ts", "reference").filter(({ target }) => target === "known"),
-    ).toHaveLength(2);
+      result
+        .sites("main.ts", "reference")
+        .filter(({ target }) => target === "known")
+        .map(({ text, owner }) => [text, owner]),
+    ).toEqual([
+      ["api.known", "caller"],
+      ["api.known", "callback"],
+      ["api.known", "caller"],
+    ]);
   });
 
   it("honors NodeNext mode, package exports and repository-local workspace files", async () => {

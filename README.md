@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status:** All 30 days and Milestones M0–M6 are complete. The Next.js dashboard, Express API, BullMQ worker, static analyzer, graph/impact/risk/test engines, optional base-revision snapshot reuse, and 450 automated tests (including 28 real PostgreSQL/Redis integration tests) are implemented and verified. See [PROGRESS.md](PROGRESS.md) and [PLAN.md](PLAN.md).
+> **Project status:** The original 30-day local-first plan and Milestones M0–M6 are complete. Day 30 verified 450 automated tests, including 28 real PostgreSQL/Redis integration tests. Current corrective milestones and verification results are tracked in [PROGRESS.md](PROGRESS.md) and [PLAN.md](PLAN.md).
 
 ---
 
@@ -91,15 +91,15 @@ ImpactLens/
 │   ├── code-analyzer/        # TypeScript Compiler API worker thread, symbols, routes, deps
 │   ├── graph-engine/         # Adjacency graph model and bounded reverse-BFS traversal
 │   └── shared/               # Shared Zod schemas, Prisma client/store, BullMQ & HTTP guards
-├── prisma/                   # Schema and 4 PostgreSQL migrations
+├── prisma/                   # Schema and PostgreSQL migrations
 ├── docs/
 │   ├── baseline-benchmark.md
 │   ├── day28-benchmark-review.md
 │   └── evidence/             # Day 25 dashboard screenshots & Day 26–28 raw benchmark JSON
 ├── docker-compose.yml        # Local PostgreSQL 16 + Redis 7 (loopback ports 15432 & 16379)
 ├── .env.example
-├── PLAN.md                   # Original 30-day engineering blueprint
-├── PROGRESS.md               # Verified 30-day feature, milestone, and test log
+├── PLAN.md                   # Original plan and corrective roadmap
+├── PROGRESS.md               # Feature, milestone, and verification history
 └── README.md
 ```
 

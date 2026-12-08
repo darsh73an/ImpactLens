@@ -294,17 +294,22 @@ export function collectExpressRoutes(context: RouteContext) {
     ) {
       countStep();
       const expression = unwrapExpression(argument);
+      const binding = bindingAt(expression);
       const target = isInlineHandler(expression)
         ? { node: expression }
         : ts.isCallExpression(expression) || ts.isConditionalExpression(expression)
           ? { status: "dynamic" as const }
-          : context.handlerTarget(bindingAt(expression));
+          : context.handlerTarget(binding);
       const symbol = "node" in target ? declarations.get(target.node) : undefined;
       if (!symbol) {
         observe(argument, "status" in target ? target.status : "unresolved", reason, endpoint);
         return;
       }
-      return { symbolId: symbol.id, binding: sourceOf(argument) };
+      return {
+        symbolId: symbol.id,
+        binding: sourceOf(argument),
+        ...context.handlerExportBindings(binding, declarations),
+      };
     }
 
     const reached = new Set<Router>();

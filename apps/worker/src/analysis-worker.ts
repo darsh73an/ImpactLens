@@ -18,6 +18,7 @@ import {
   previousImpactAnalysisVersion,
   previousImpactReportVersion,
   scoringImpactAnalysisVersion,
+  testImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 import type { AnalysisErrorCode } from "@impactlens/shared/analysis";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
@@ -104,11 +105,12 @@ export function startAnalysisWorker({
     const previousImpact = analyzerVersion === previousImpactAnalysisVersion;
     const factorImpact = analyzerVersion === factorImpactAnalysisVersion;
     const scoringImpact = analyzerVersion === scoringImpactAnalysisVersion;
-    const currentImpact = analyzerVersion === analysisVersion;
-    const expectedReportVersion = currentImpact ? impactReportVersion : previousImpactReportVersion;
+    const testImpact =
+      analyzerVersion === analysisVersion || analyzerVersion === testImpactAnalysisVersion;
+    const expectedReportVersion = testImpact ? impactReportVersion : previousImpactReportVersion;
     let failure: AnalysisErrorCode | undefined;
     if (
-      (!legacy && !previousImpact && !factorImpact && !scoringImpact && !currentImpact) ||
+      (!legacy && !previousImpact && !factorImpact && !scoringImpact && !testImpact) ||
       configHash !== analysisConfigHash
     ) {
       failure = "ANALYSIS_VERSION_UNAVAILABLE";
@@ -161,7 +163,7 @@ export function startAnalysisWorker({
           analyzerVersion,
           ...(!previousImpact && { riskFactors }),
           ...(!previousImpact && !factorImpact && { riskAssessment }),
-          ...(currentImpact && { testRecommendations }),
+          ...(testImpact && { testRecommendations }),
         };
         // JSONB rejects escaped NULs and unpaired UTF-16 units in source-derived string values.
         // Keep the canonical report JSON as text inside the existing result object.

@@ -17,8 +17,8 @@ it("round-trips all symbol and dependency records from the compiled analyzer int
     result,
   );
 
-  expect(graph.nodes.size).toBe(35);
-  expect(graph.edges.length + graph.uncertain.length).toBe(56);
+  expect(graph.nodes.size).toBe(40);
+  expect(graph.edges.length + graph.uncertain.length).toBe(76);
   for (const symbol of result.symbols) {
     expect(graph.nodes.get(symbol.id)).toMatchObject({
       path: symbol.path,

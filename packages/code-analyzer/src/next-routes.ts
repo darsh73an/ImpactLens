@@ -167,7 +167,8 @@ export function collectNextRoutes(
         }
         const [site] = sites;
         const registration = context.sourceOf(site);
-        const target = context.handlerTarget(context.resolve({ source, name }));
+        const binding = context.resolve({ source, name });
+        const target = context.handlerTarget(binding);
         const symbol = "node" in target ? declarations.get(target.node) : undefined;
         if (!symbol)
           observe(site, "status" in target ? target.status : "unresolved", "handler", method);
@@ -179,7 +180,16 @@ export function collectNextRoutes(
           method,
           registration,
           mounts: [],
-          handlers: symbol ? [{ symbolId: symbol.id, role: "handler", binding: registration }] : [],
+          handlers: symbol
+            ? [
+                {
+                  symbolId: symbol.id,
+                  role: "handler",
+                  binding: registration,
+                  ...context.handlerExportBindings(binding, declarations),
+                },
+              ]
+            : [],
         });
       }
     }

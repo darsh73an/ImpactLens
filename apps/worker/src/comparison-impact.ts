@@ -62,6 +62,15 @@ function overlappingRange({ symbol }: SymbolNode, ranges: readonly LineRange[]) 
   return first && first.start <= lastLine ? first : undefined;
 }
 
+function bindingTarget(graph: DependencyGraph, node: SymbolNode) {
+  if (node.symbol.kind !== "export") return;
+  const edge = graph.outgoing
+    .get(node.id)
+    ?.find(({ evidence }) => evidence.kind === "re-export" || evidence.kind === "export");
+  const target = edge && graph.nodes.get(edge.targetId);
+  return edge && target ? { key: target.key, usage: edge.usage } : undefined;
+}
+
 /** Map an exact diff using graphs indexed under the canonical repository URL. */
 export function analyzeComparisonImpact(
   { repositoryUrl, baseSha, headSha, files }: ExactDiff,
@@ -83,6 +92,13 @@ export function analyzeComparisonImpact(
   const indexes = { base: fileIndex(base), head: fileIndex(head) };
   const changed = { base: new Map<string, ChangedNode>(), head: new Map<string, ChangedNode>() };
   const omissions: MappingOmission[] = [];
+
+  function unchangedExportBinding(node: SymbolNode, previous: SymbolNode | undefined) {
+    if (!previous) return false;
+    const before = bindingTarget(base, previous);
+    const after = bindingTarget(head, node);
+    return before && after && before.key === after.key && before.usage === after.usage;
+  }
 
   function indexed(side: Side, path: string) {
     const file = indexes[side].files.get(path);
@@ -151,7 +167,10 @@ export function analyzeComparisonImpact(
       if (newRanges[0]) record("head", next.module, "head", { path, range: newRanges[0] });
       for (const node of next.symbols) {
         const range = overlappingRange(node, newRanges);
-        if (range) record("head", node, "head", { path, range });
+        // Git supplies line ranges. Multiple named bindings can share an edited line
+        // or a multiline export clause. Keep only the bindings whose resolution changed.
+        if (range && !unchangedExportBinding(node, indexes.base.symbolsByKey.get(node.key)))
+          record("head", node, "head", { path, range });
       }
     }
     if (!oldRanges.length) continue;
@@ -161,8 +180,15 @@ export function analyzeComparisonImpact(
       const range = overlappingRange(node, oldRanges);
       if (!range) continue;
       const surviving = indexes.head.symbolsByKey.get(node.key);
-      if (surviving) record("head", surviving, "base", { path, range });
-      else record("base", node, "base", { path, range });
+      if (surviving) {
+        if (unchangedExportBinding(surviving, node)) continue;
+        record("head", surviving, "base", { path, range });
+        // The base graph still owns any reference whose binding disappeared or became type-only.
+        const before = bindingTarget(base, node);
+        const after = before && bindingTarget(head, surviving);
+        if (before && (!after || (before.usage === "runtime" && after.usage === "type-only")))
+          record("base", node, "base", { path, range });
+      } else record("base", node, "base", { path, range });
     }
   }
 

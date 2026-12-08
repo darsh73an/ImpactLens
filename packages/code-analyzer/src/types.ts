@@ -101,6 +101,7 @@ export type DependencyEvidence = {
   kind:
     | "import"
     | "re-export"
+    | "export-binding"
     | "export"
     | "import-type"
     | "dynamic-import"
@@ -167,6 +168,8 @@ export type ApiRoute = {
   mounts: readonly RouteSource[];
   handlers: readonly {
     symbolId: string;
+    /** Confirmed named export bindings used to select this handler. */
+    exportBindingIds?: readonly string[];
     role: "handler" | "middleware";
     binding: RouteSource;
     /** Present for middleware registered outside the endpoint declaration. */

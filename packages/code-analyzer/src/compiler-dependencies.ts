@@ -121,7 +121,12 @@ export function resolveTypeScriptDependencies(
   declarations: ReadonlyMap<ts.Node, SourceSymbol>,
   sources: ReadonlyMap<ts.SourceFile, string>,
 ): DependencyIndex {
-  const { checker, resolve, countStep } = createBindingResolver(program, host, sources);
+  const { checker, resolve, resolveNamespaceMember, countStep } = createBindingResolver(
+    program,
+    host,
+    sources,
+    true,
+  );
   const dependencies: StaticDependency[] = [];
   const expressions = new WeakMap<ts.Node, BindingResult>();
   let outputBytes = 0;
@@ -155,7 +160,7 @@ export function resolveTypeScriptDependencies(
       const { node: access, receiver, name } = pending[i];
       if (name === undefined) result = dynamic;
       else if (result.status === "resolved" && "source" in result) {
-        result = resolve({ source: result.source, name }, result.typeOnly);
+        result = resolveNamespaceMember(result, name);
       } else if (result.status === "resolved" || result === missingSymbol) {
         const receiverType = checker.getTypeAtLocation(receiver);
         const symbol =
@@ -177,6 +182,25 @@ export function resolveTypeScriptDependencies(
 
   function addFile(source: ts.SourceFile, path: string) {
     const covered = new Set<ts.Node>();
+
+    function append(dependency: StaticDependency) {
+      outputBytes += Buffer.byteLength(JSON.stringify(dependency));
+      if (dependencies.length >= parserLimits.maxDependencies) {
+        throw new SourceParseError("PARSER_LIMIT", {
+          resource: "dependency-records",
+          observed: dependencies.length + 1,
+          maximum: parserLimits.maxDependencies,
+        });
+      }
+      if (outputBytes > parserLimits.maxDependencyBytes) {
+        throw new SourceParseError("PARSER_LIMIT", {
+          resource: "dependency-bytes",
+          observed: outputBytes,
+          maximum: parserLimits.maxDependencyBytes,
+        });
+      }
+      dependencies.push(dependency);
+    }
 
     function record(
       node: ts.Node,
@@ -243,22 +267,22 @@ export function resolveTypeScriptDependencies(
         evidence: { kind: evidence, range: sourceRange(source, node) },
         ...endpoint,
       };
-      outputBytes += Buffer.byteLength(JSON.stringify(dependency));
-      if (dependencies.length >= parserLimits.maxDependencies) {
-        throw new SourceParseError("PARSER_LIMIT", {
-          resource: "dependency-records",
-          observed: dependencies.length + 1,
-          maximum: parserLimits.maxDependencies,
+      append(dependency);
+      if (binding.status !== "resolved" || (!typeOnly && isTypeOnlyBinding(binding))) return;
+      for (const alias of binding.namedExports ?? []) {
+        const target = declarations.get(alias.declaration);
+        if (!target || target === owner) continue;
+        // A type-only branch of a star export supplies no runtime dependency.
+        if (!typeOnly && alias.typeOnly) continue;
+        append({
+          kind: kind === "IMPORTS" ? "IMPORTS" : "REFERENCES",
+          usage: dependency.usage,
+          source: dependency.source,
+          evidence: { ...dependency.evidence, kind: "export-binding" },
+          status: "resolved",
+          target: { path: target.path, symbolId: target.id },
         });
       }
-      if (outputBytes > parserLimits.maxDependencyBytes) {
-        throw new SourceParseError("PARSER_LIMIT", {
-          resource: "dependency-bytes",
-          observed: outputBytes,
-          maximum: parserLimits.maxDependencyBytes,
-        });
-      }
-      dependencies.push(dependency);
     }
 
     function moduleEdge(
@@ -327,10 +351,12 @@ export function resolveTypeScriptDependencies(
         if (exportClause && ts.isNamedExports(exportClause) && exportClause.elements.length) {
           for (const binding of exportClause.elements) {
             const specifierTypeOnly = isTypeOnly || binding.isTypeOnly;
+            const bindingOwner = declarations.get(binding) ?? owner;
+            const primaryIndex = dependencies.length;
             if (moduleSpecifier) {
               moduleEdge(
                 binding,
-                owner,
+                bindingOwner,
                 "re-export",
                 specifierTypeOnly,
                 ts.isStringLiteralLike(moduleSpecifier)
@@ -343,7 +369,15 @@ export function resolveTypeScriptDependencies(
             } else {
               const symbol = checker.getExportSpecifierLocalTargetSymbol(binding);
               const result = symbol ? resolve({ symbol }) : missingSymbol;
-              record(binding, owner, "REFERENCES", "export", specifierTypeOnly, result);
+              record(binding, bindingOwner, "REFERENCES", "export", specifierTypeOnly, result);
+            }
+            if (bindingOwner !== owner) {
+              // Preserve the original module-level relationship for consumers that
+              // import the barrel as a module, including side-effect-only imports.
+              append({
+                ...dependencies[primaryIndex],
+                source: owner ? { path, symbolId: owner.id } : { path },
+              });
             }
           }
         } else if (moduleSpecifier) {
@@ -388,8 +422,7 @@ export function resolveTypeScriptDependencies(
             let result = resolve({ specifier: argument, name: name.text }, true);
             for (const member of segments.reverse()) {
               if (result.status !== "resolved") break;
-              if ("source" in result)
-                result = resolve({ source: result.source, name: member }, true);
+              if ("source" in result) result = resolveNamespaceMember(result, member);
               else {
                 const symbol = checker
                   .getExportsOfModule(result.symbol)
@@ -462,14 +495,48 @@ export function resolveTypeScriptDependencies(
       return true;
     }
 
-    const pending: { node: ts.Node; owner?: SourceSymbol; typeOnly: boolean }[] = [
-      { node: source, typeOnly: false },
-    ];
+    const pending: {
+      node: ts.Node;
+      owner?: SourceSymbol;
+      callable?: SourceSymbol;
+      executable?: boolean;
+      typeOnly: boolean;
+    }[] = [{ node: source, typeOnly: false }];
     while (pending.length) {
       const entry = pending.pop();
       if (!entry) break;
       const { node, owner: enclosing, typeOnly: inherited } = entry;
-      const owner = declarations.get(node) ?? enclosing;
+      const declared = declarations.get(node);
+      let owner = declared ?? enclosing;
+      let { callable, executable } = entry;
+      if (ts.isFunctionLike(node)) {
+        let container: ts.Node = node;
+        while (
+          ts.isParenthesizedExpression(container.parent) ||
+          ts.isAsExpression(container.parent) ||
+          ts.isTypeAssertionExpression(container.parent) ||
+          ts.isSatisfiesExpression(container.parent) ||
+          ts.isNonNullExpression(container.parent)
+        ) {
+          countStep();
+          container = container.parent;
+        }
+        const parent = container.parent;
+        const immediate =
+          ts.isCallExpression(parent) &&
+          parent.expression === container &&
+          (ts.isArrowFunction(node) || (ts.isFunctionExpression(node) && !node.asteriskToken));
+        if (!immediate) {
+          const bound =
+            (ts.isVariableDeclaration(parent) && parent.initializer === container) ||
+            (ts.isExportAssignment(parent) && parent.expression === container)
+              ? declarations.get(parent)
+              : undefined;
+          owner = declared ?? bound;
+          callable = bound ?? declared;
+          executable = !!bound && !!declared && bound !== declared;
+        }
+      }
       const typeOnly =
         inherited ||
         (ts.isTypeNode(node) &&
@@ -478,17 +545,51 @@ export function resolveTypeScriptDependencies(
             ts.isHeritageClause(node.parent) &&
             !isTypeOnlyHeritage(node.parent)
           ));
-      if (!visit(node, owner, typeOnly)) continue;
+      const start = dependencies.length;
+      const descend = visit(node, owner, typeOnly);
+      // Retain the lexical dependency and also attribute eager runtime evaluation to
+      // its callable. Creating a nested function above starts a separate execution context.
+      if (callable && executable && owner !== callable) {
+        const end = dependencies.length;
+        for (let i = start; i < end; i++) {
+          const dependency = dependencies[i];
+          if (dependency.usage === "runtime")
+            append({ ...dependency, source: { path, symbolId: callable.id } });
+        }
+      }
+      if (!descend) continue;
       const children: ts.Node[] = [];
       node.forEachChild((child) => {
         children.push(child);
       });
       for (let i = children.length - 1; i >= 0; i -= 1) {
-        pending.push({ node: children[i], owner, typeOnly });
+        const child = children[i];
+        const evaluatesVariable =
+          ts.isVariableDeclaration(node) &&
+          (child === node.initializer || (child === node.name && !ts.isIdentifier(child)));
+        const deferredField =
+          ts.isPropertyDeclaration(node) &&
+          child === node.initializer &&
+          !ts.getModifiers(node)?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword);
+        const evaluatesOutsideCallable =
+          ts.isFunctionLike(node) && (ts.isComputedPropertyName(child) || ts.isDecorator(child));
+        pending.push({
+          node: child,
+          owner,
+          callable: evaluatesOutsideCallable
+            ? entry.callable
+            : deferredField
+              ? undefined
+              : callable,
+          executable: evaluatesOutsideCallable
+            ? entry.executable
+            : !deferredField && (executable || evaluatesVariable),
+          typeOnly,
+        });
       }
     }
   }
 
   for (const [source, path] of sources) addFile(source, path);
-  return { dependencyAnalyzerVersion: "typescript-dependencies-v3", dependencies };
+  return { dependencyAnalyzerVersion: "typescript-dependencies-v4", dependencies };
 }

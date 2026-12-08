@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { analysisVersion, testImpactAnalysisVersion } from "@impactlens/shared/analysis";
 
 import {
   getAnalysis,
@@ -76,39 +77,45 @@ describe("dashboard state rendering", () => {
     expect(html).not.toContain(text);
   });
 
-  it("renders a backend-generated completed report and keeps exact-diff history browsable", () => {
-    const { baseSha, headSha, repositoryUrl } = job;
-    const result = buildImpactReport(
-      { baseSha, headSha, repositoryUrl, complete: true, files: [] },
-      {
-        base: emptyReportRevision(repositoryUrl, baseSha),
-        head: emptyReportRevision(repositoryUrl, headSha),
-      },
-    );
-    const completed = {
-      ...job,
-      id: result.runId,
-      configHash: result.configHash,
-      status: "completed" as const,
-      result,
-    };
-    const completeHtml = renderRun(completed);
-    expect(completeHtml).toContain("Recommended tests");
-    expect(completeHtml).toContain("Analysis coverage and warnings");
-    expect(completeHtml).toContain("The two pinned commits have no file changes.");
-    expect(readSavedReport({ ...completed, headSha: baseSha })).toBeNull();
+  it.each([testImpactAnalysisVersion, analysisVersion])(
+    "renders a backend-generated %s report and keeps exact-diff history browsable",
+    (analyzerVersion) => {
+      const { baseSha, headSha, repositoryUrl } = job;
+      const result = buildImpactReport(
+        { baseSha, headSha, repositoryUrl, complete: true, files: [] },
+        {
+          base: emptyReportRevision(repositoryUrl, baseSha),
+          head: emptyReportRevision(repositoryUrl, headSha),
+        },
+        undefined,
+        analyzerVersion,
+      );
+      const completed = {
+        ...job,
+        id: result.runId,
+        configHash: result.configHash,
+        analyzerVersion,
+        status: "completed" as const,
+        result,
+      };
+      const completeHtml = renderRun(completed);
+      expect(completeHtml).toContain("Recommended tests");
+      expect(completeHtml).toContain("Analysis coverage and warnings");
+      expect(completeHtml).toContain("The two pinned commits have no file changes.");
+      expect(readSavedReport({ ...completed, headSha: baseSha })).toBeNull();
 
-    const exactDiff = {
-      ...job,
-      status: "completed" as const,
-      analyzerVersion: "exact-diff-v1",
-      result: { baseSha, headSha, repositoryUrl, complete: true, files: [] },
-    };
-    expect(readSavedReport(exactDiff)).toEqual({ kind: "diff", files: [] });
-    const oldHtml = renderRun(exactDiff);
-    expect(oldHtml).toContain("Inspect the saved comparison and exact file changes.");
-    expect(oldHtml).not.toContain("Recommended tests");
-  });
+      const exactDiff = {
+        ...job,
+        status: "completed" as const,
+        analyzerVersion: "exact-diff-v1",
+        result: { baseSha, headSha, repositoryUrl, complete: true, files: [] },
+      };
+      expect(readSavedReport(exactDiff)).toEqual({ kind: "diff", files: [] });
+      const oldHtml = renderRun(exactDiff);
+      expect(oldHtml).toContain("Inspect the saved comparison and exact file changes.");
+      expect(oldHtml).not.toContain("Recommended tests");
+    },
+  );
 
   it("shows loading separately from empty history and API failure", () => {
     expect(renderHistory(null, true)).toContain("Loading comparison history");

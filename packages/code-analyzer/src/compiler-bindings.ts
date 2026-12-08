@@ -16,12 +16,20 @@ type Lookup =
   | { source: ts.SourceFile; name?: string }
   | { specifier: ts.StringLiteralLike; name?: string };
 
-type Binding = { status: "resolved"; typeOnly: boolean } & (
+type NamedExport = { declaration: ts.ExportSpecifier; typeOnly: boolean };
+type Binding = { status: "resolved"; typeOnly: boolean; namedExports?: readonly NamedExport[] } & (
   { symbol: ts.Symbol } | { source: ts.SourceFile }
 );
 type BindingResult = Binding | DependencyUncertainty;
 type ModuleResult = ts.SourceFile | DependencyUncertainty;
 type ExportStar = { specifier: ts.StringLiteralLike; typeOnly: boolean };
+
+function sameTarget(left: Binding, right: Binding) {
+  return (
+    ("symbol" in left ? left.symbol : left.source) ===
+    ("symbol" in right ? right.symbol : right.source)
+  );
+}
 
 function isCommonJsExport(symbol: ts.Symbol): boolean {
   return !!symbol.declarations?.some(
@@ -90,6 +98,7 @@ export function createBindingResolver(
   program: ts.Program,
   host: ts.ModuleResolutionHost,
   sources: ReadonlyMap<ts.SourceFile, string>,
+  trackNamedExports = false,
 ) {
   const checker = program.getTypeChecker();
   const options = program.getCompilerOptions();
@@ -97,6 +106,7 @@ export function createBindingResolver(
   const modules = new WeakMap<ts.StringLiteralLike, ModuleResult>();
   const stars = new WeakMap<ts.SourceFile, readonly ExportStar[]>();
   const commonJsExports = new WeakMap<ts.SymbolTable, boolean>();
+  const namedTargets = new WeakMap<ts.Symbol, BindingResult>();
   let steps = 0;
 
   function countStep() {
@@ -164,44 +174,54 @@ export function createBindingResolver(
 
   // The checker flattens star exports to one symbol even when two branches conflict.
   // Follow the visible export name across the in-tree branches before accepting a target.
-  function resolve(initial: Lookup, initialTypeOnly = false): BindingResult {
-    const pending: { lookup: Lookup; typeOnly: boolean }[] = [];
+  function resolve(
+    initial: Lookup,
+    initialTypeOnly = false,
+    collectNamedExports = trackNamedExports,
+  ): BindingResult {
+    const pending: { lookup: Lookup; typeOnly: boolean; pastNamedExport: boolean }[] = [];
     const seenSymbols = new Map<ts.Symbol, number>();
     const seenExports = new Map<ts.SourceFile, Map<string, number>>();
+    const candidates = new Map<ts.ExportSpecifier, { symbol: ts.Symbol; typeOnly: boolean }>();
     let result: Binding | undefined;
     let unavailable: DependencyUncertainty | undefined;
 
-    function enqueue(lookup: Lookup, typeOnly: boolean) {
+    function enqueue(lookup: Lookup, typeOnly: boolean, pastNamedExport: boolean) {
       countStep();
-      pending.push({ lookup, typeOnly });
+      pending.push({ lookup, typeOnly, pastNamedExport });
     }
 
-    function accept(target: ts.Symbol | ts.SourceFile, binding: Binding): boolean {
+    function accept(binding: Binding): boolean {
       if (!result) {
         result = binding;
         return true;
       }
-      if (target !== ("symbol" in result ? result.symbol : result.source)) return false;
+      if (!sameTarget(binding, result)) return false;
       if (!binding.typeOnly) result = binding;
       return true;
     }
 
-    function firstVisit<Key>(seen: Map<Key, number>, key: Key, typeOnly: boolean) {
-      const flag = typeOnly ? 1 : 2;
+    function firstVisit<Key>(
+      seen: Map<Key, number>,
+      key: Key,
+      typeOnly: boolean,
+      pastNamedExport: boolean,
+    ) {
+      const flag = 1 << (Number(typeOnly) + 2 * Number(pastNamedExport));
       const previous = seen.get(key) ?? 0;
       if (previous & flag) return false;
       seen.set(key, previous | flag);
       return true;
     }
 
-    enqueue(initial, initialTypeOnly);
+    enqueue(initial, initialTypeOnly, !collectNamedExports);
     while (pending.length) {
       const next = pending.pop();
       if (!next) break;
-      const { lookup, typeOnly } = next;
+      const { lookup, typeOnly, pastNamedExport } = next;
       if ("symbol" in lookup) {
         const symbol = checker.getExportSymbolOfSymbol(lookup.symbol);
-        if (!firstVisit(seenSymbols, symbol, typeOnly)) continue;
+        if (!firstVisit(seenSymbols, symbol, typeOnly, pastNamedExport)) continue;
         const declarations = symbol.declarations ?? [];
         const declaration = declarations.at(0);
         // The compiler represents a parenthesized default identifier as a property.
@@ -214,9 +234,18 @@ export function createBindingResolver(
           if (declarations.length > 1) return ambiguous;
           const target = declaration && aliasLookup(declaration, checker);
           if (target) {
-            enqueue(target, typeOnly || ts.isTypeOnlyImportOrExportDeclaration(declaration));
+            const nextTypeOnly = typeOnly || ts.isTypeOnlyImportOrExportDeclaration(declaration);
+            const namedExport = ts.isExportSpecifier(declaration);
+            if (!pastNamedExport && namedExport) {
+              const previous = candidates.get(declaration);
+              candidates.set(declaration, {
+                symbol,
+                typeOnly: nextTypeOnly && (previous?.typeOnly ?? true),
+              });
+            }
+            enqueue(target, nextTypeOnly, pastNamedExport || namedExport);
           } else unavailable ??= unsupported;
-        } else if (!accept(symbol, { status: "resolved", typeOnly, symbol })) return ambiguous;
+        } else if (!accept({ status: "resolved", typeOnly, symbol })) return ambiguous;
         continue;
       }
 
@@ -227,7 +256,7 @@ export function createBindingResolver(
       }
       const { name } = lookup;
       if (name === undefined) {
-        if (!accept(source, { status: "resolved", typeOnly, source })) return ambiguous;
+        if (!accept({ status: "resolved", typeOnly, source })) return ambiguous;
         continue;
       }
       let names = seenExports.get(source);
@@ -235,7 +264,7 @@ export function createBindingResolver(
         names = new Map();
         seenExports.set(source, names);
       }
-      if (!firstVisit(names, name, typeOnly)) continue;
+      if (!firstVisit(names, name, typeOnly, pastNamedExport)) continue;
 
       const moduleExports = checker.getSymbolAtLocation(source)?.exports;
       const exported = moduleExports?.get(ts.escapeLeadingUnderscores(name));
@@ -243,7 +272,7 @@ export function createBindingResolver(
         // The checker also synthesizes named exports from CommonJS assignments.
         if (isCommonJsExport(exported)) {
           unavailable ??= unsupported;
-        } else enqueue({ symbol: exported }, typeOnly);
+        } else enqueue({ symbol: exported }, typeOnly, pastNamedExport);
       } else if (
         moduleExports?.has(ts.InternalSymbolName.ExportEquals) ||
         (name === "default" && moduleExports && hasCommonJsExports(moduleExports))
@@ -253,14 +282,44 @@ export function createBindingResolver(
         const exports = exportStars(source);
         for (let i = exports.length - 1; i >= 0; i -= 1) {
           const { specifier, typeOnly: exportTypeOnly } = exports[i];
-          enqueue({ specifier, name }, typeOnly || exportTypeOnly);
+          enqueue({ specifier, name }, typeOnly || exportTypeOnly, pastNamedExport);
         }
       }
     }
 
     if (result && unavailable) return ambiguous;
+    if (result && candidates.size) {
+      const namedExports: NamedExport[] = [];
+      for (const [declaration, { symbol, typeOnly }] of candidates) {
+        // A star branch can encounter a named alias in a cycle with no target.
+        // Confirm that the alias itself resolves to the same declaration.
+        let target = namedTargets.get(symbol);
+        if (!target) {
+          target = resolve({ symbol }, false, false);
+          namedTargets.set(symbol, target);
+        }
+        if (target.status === "resolved" && sameTarget(result, target)) {
+          namedExports.push({ declaration, typeOnly: typeOnly || target.typeOnly });
+        }
+      }
+      return { ...result, namedExports };
+    }
     return result ?? unavailable ?? missingSymbol;
   }
 
-  return { checker, countStep, resolve };
+  function resolveNamespaceMember(binding: Binding & { source: ts.SourceFile }, name: string) {
+    const member = resolve({ source: binding.source, name }, binding.typeOnly);
+    if (member.status !== "resolved" || !binding.namedExports?.length) return member;
+    const aliases = new Map<ts.ExportSpecifier, NamedExport>();
+    for (const list of [binding.namedExports, member.namedExports ?? []]) {
+      for (const alias of list) {
+        countStep();
+        const previous = aliases.get(alias.declaration);
+        if (!previous || !alias.typeOnly) aliases.set(alias.declaration, alias);
+      }
+    }
+    return { ...member, namedExports: [...aliases.values()] };
+  }
+
+  return { checker, countStep, resolve, resolveNamespaceMember };
 }

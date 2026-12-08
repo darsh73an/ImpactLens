@@ -125,7 +125,9 @@ export default (local);
     expect(find(symbols, "Label").exports).toEqual([exported("PublicLabel", true)]);
     expect(find(symbols, "item").exports).toEqual([exported("publicItem")]);
     expect(find(symbols, "outside").exports).toEqual([exported("outside")]);
-    expect(symbols.map(({ name }) => name)).not.toContain("default");
+    expect(
+      symbols.filter(({ name }) => name === "default").map(({ path, kind }) => [path, kind]),
+    ).toEqual([["src/alias.ts", "export"]]);
   });
 
   it("captures JSX/TSX component declarations and anonymous defaults using source syntax", async () => {
@@ -385,7 +387,12 @@ export const inMain = true;`),
         ],
         revision,
       );
-      expect(symbols.map(({ name }) => name)).toEqual(["inMain", "inTree"]);
+      expect(symbols.map(({ name, kind, path }) => [name, kind, path])).toEqual([
+        ["onDisk", "export", "src/main.ts"],
+        ["inTree", "export", "src/main.ts"],
+        ["inMain", "variable", "src/main.ts"],
+        ["inTree", "variable", "src/selected.ts"],
+      ]);
       expect(existsSync(marker)).toBe(false);
       expect(JSON.stringify(symbols)).not.toContain(directory);
     } finally {
