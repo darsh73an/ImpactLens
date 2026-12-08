@@ -5,10 +5,12 @@ import { Redis } from "ioredis";
 import {
   analysisAttempts,
   analysisConfigHash,
+  analysisDeliveryId,
+  analysisExecution,
   analysisIdentity,
-  analysisIdPattern,
   analysisJobName,
   analysisQueueName,
+  analysisRunId,
   analysisVersion,
   createAnalysisQueue,
   dependencyImpactAnalysisVersion,
@@ -80,13 +82,15 @@ export function startAnalysisWorker({
   const queue = createAnalysisQueue(redisUrl, { prefix });
 
   async function processDelivery(job: Delivery, redisToken?: string) {
-    const id = job.id;
-    if (!id || !analysisIdPattern.test(id) || job.name !== analysisJobName) {
+    const id = job.id && analysisRunId(job.id);
+    if (!id || job.name !== analysisJobName) {
       throw new UnrecoverableError("INVALID_COMPARISON");
     }
 
     const run = await store.readDelivery(id);
     if (!run) throw new UnrecoverableError("INVALID_COMPARISON");
+    // A reconciliation may have replaced this delivery while Redis still retained it.
+    if (analysisDeliveryId(run) !== job.id) return;
     if (run.status === "completed") return;
     if (run.status === "failed") {
       const code =
@@ -103,6 +107,7 @@ export function startAnalysisWorker({
 
     const { repositoryUrl, baseSha, headSha, analyzerVersion, configHash } = run;
     const pinned = { repositoryUrl, baseSha, headSha };
+    const comparisonId = analysisIdentity(pinned, analyzerVersion, configHash).id;
     const legacy = analyzerVersion === legacyAnalysisVersion;
     const previousImpact = analyzerVersion === previousImpactAnalysisVersion;
     const factorImpact = analyzerVersion === factorImpactAnalysisVersion;
@@ -123,7 +128,7 @@ export function startAnalysisWorker({
       configHash !== analysisConfigHash
     ) {
       failure = "ANALYSIS_VERSION_UNAVAILABLE";
-    } else if (analysisIdentity(pinned, analyzerVersion, configHash).id !== id) {
+    } else if (analysisExecution(pinned, analyzerVersion, configHash, run.generation).id !== id) {
       failure = "INVALID_COMPARISON";
     } else if (run.attempts >= analysisAttempts) {
       failure = "ANALYSIS_INTERRUPTED";
@@ -160,7 +165,7 @@ export function startAnalysisWorker({
       if ("reportVersion" in analysis) {
         if (
           analysis.reportVersion !== expectedReportVersion ||
-          analysis.runId !== id ||
+          analysis.runId !== comparisonId ||
           analysis.analyzerVersion !== analyzerVersion ||
           analysis.configHash !== configHash
         )
@@ -236,8 +241,9 @@ export function startAnalysisWorker({
     console.warn(JSON.stringify({ service: "worker", event: "queue_error" }));
   });
   worker.on("stalled", (id) => {
-    if (analysisIdPattern.test(id)) {
-      console.warn(JSON.stringify({ service: "worker", event: "analysis_stalled", id }));
+    const runId = analysisRunId(id);
+    if (runId) {
+      console.warn(JSON.stringify({ service: "worker", event: "analysis_stalled", id: runId }));
     }
   });
   const stop = new AbortController();
@@ -267,7 +273,8 @@ export function startAnalysisWorker({
       const pending = await store.unsettled(cursor);
       for (const run of pending) {
         stop.signal.throwIfAborted();
-        const delivery = await queue.getJob(run.id);
+        const deliveryId = analysisDeliveryId(run);
+        const delivery = await queue.getJob(deliveryId);
         const state = await delivery?.getState();
         if (run.status === "completed" || run.status === "failed") {
           if (delivery && (state === "completed" || state === "failed") && state !== run.status) {
@@ -278,10 +285,15 @@ export function startAnalysisWorker({
             await store.settleDelivery(run);
           }
         } else if (!delivery) {
-          await queue.enqueue(run.id);
+          await queue.enqueue(deliveryId);
+        } else if (state === "completed") {
+          // Fence the completed delivery in PostgreSQL before issuing a fresh Redis job.
+          // If enqueue fails, the next reconciliation uses the saved token.
+          const deliveryToken = await store.replaceCompletedDelivery(run);
+          if (deliveryToken) await queue.enqueue(analysisDeliveryId({ id: run.id, deliveryToken }));
         } else if (state === "failed") {
           // Refresh the counters after observing the terminal queue state.
-          const failed = await queue.getJob(run.id);
+          const failed = await queue.getJob(deliveryId);
           if (failed) await store.failPending(run, deliveryFailure(failed));
         }
         cursor = run.id;
@@ -310,6 +322,10 @@ export function startAnalysisWorker({
   let closing: Promise<void> | undefined;
   return {
     done,
+    isConsuming: () => {
+      return !stop.signal.aborted && worker.isRunning() && connection.status === "ready";
+    },
+    checkQueue: queue.checkConnection,
     close() {
       closing ??= (async () => {
         stop.abort();

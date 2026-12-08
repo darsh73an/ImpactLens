@@ -6,9 +6,9 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 32 of 40, COMPLETED
-- **Current milestone** — Risk scoring and endpoint correctness (H3, H4, M1–M3), COMPLETED
-- **Next action** — Day 33 analysis rerun, worker readiness and recovery is ready for a separate session and remains NOT STARTED.
+- **Current day** — Day 33 of 40, COMPLETED
+- **Current milestone** — Analysis rerun, worker readiness and recovery (H5, M9, M10), COMPLETED
+- **Next action** — Day 34 authentication and API authorization is ready for a separate session and remains NOT STARTED.
 - **Last updated:** 2026-12-08
 
 Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
@@ -83,6 +83,9 @@ Update the status and evidence column immediately after completing each feature.
 | F51 | Labelled JS/TS parser fixtures and cold-start baseline | DONE | The mixed fixture matched 22 labelled symbols and 30 cross-file relationships. Parser startup and peak RSS were measured at 13, 100 and 500 source files. |
 | F52 | Revision-scoped PostgreSQL graph persistence | DONE | PostgreSQL tests verify exact round trips, concurrent saves, scoped constraints, rollback and integrity. Queued completion now persists available graphs with the report. |
 | F53 | Versioned impact reports by pinned run ID | DONE | Labelled reports matched exact Git changes, runtime and type-only paths, removed endpoints and uncertainty. PostgreSQL and BullMQ tests verified atomic publication, retries, stale-attempt rejection and version isolation. |
+| F54 | Explicit analysis reruns | DONE | Real-service tests verified failed, transiently partial and completed reruns, generations 1–4, concurrent idempotency, snapshot reuse and repair, and historical reads. Chromium verified Run again and reopening the original. |
+| F55 | API and worker readiness | DONE | Both compiled processes rejected missing service URLs with exit 1. Liveness remained HTTP 200 during isolated Redis and PostgreSQL stops, while readiness returned 503 and recovered to 200 after restarts. |
+| F56 | Completed-delivery reconciliation | DONE | Concurrent reconcilers rotated one delivery fence after a simulated PostgreSQL restore. A subsequent pass delivered the job after interruption, and stale writes and deliveries could not affect the recovered result. |
 
 ---
 
@@ -146,7 +149,7 @@ The audit findings below use the independent audit IDs. The original milestone I
 |---:|---|---|---|
 | 31 | Dependency graph correctness | H1, H2 | COMPLETED |
 | 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | COMPLETED |
-| 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | NOT STARTED |
+| 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | COMPLETED |
 | 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | NOT STARTED |
 | 35 | User ownership, isolated history and account controls | — | NOT STARTED |
 | 36 | Repository selection, branch/tag selection and history filters | M12 | NOT STARTED |
@@ -741,6 +744,17 @@ Warm submit-to-commit latency in milliseconds, shown as median / nearest-rank p9
 - **Verification.** On Node.js 22.23.5, `npm test -- --maxWorkers=1` passed **483 tests across 33 files** in 102.20 seconds with zero failures and zero skips. The 37 service-backed cases included 29 analysis job, seven PostgreSQL graph persistence, and one web report integration test. The reused disposable PostgreSQL 18.6 database had all five migrations applied, and the suite used an isolated Redis 8.0.5 instance. Lint, formatting, typecheck, production build, and `git diff --check` passed. The production web build prerendered `/`.
 - **Resumption and cleanup.** Recovered an earlier full run with 458 passes and two failures and a later targeted run with 53 passes. The final full run supersedes those results. Verified that the disposable services stopped, their ports were clear, and the Day 32 scratch resources were removed.
 - **Scope.** Route detection remains static and bounded. Dynamic or overlapping registrations, custom routing, and missing routing inputs can leave removals indeterminate. Test recommendations use static evidence. Compatibility checks covered persisted historical formats and snapshot reads.
+
+### Day 33 verification notes
+
+- **H5 reproduction and correction.** The original API returned HTTP 200 with the same failed execution when the same pins were submitted again. Posting to a rerun route returned 404. The dashboard's old retry action called the status read. The comparison now retains its repository, pins, analyzer version and config identity while each execution has its own generation and run ID. Ordinary submissions resolve to generation 1. A terminal source ID identifies one successor, so eight concurrent requests across two API instances and independent database connections converged on one execution. A repeat after completion returned that same successor. Targeting later terminal executions created generations 3 and 4. The dashboard polls the new ID and links to the previous execution.
+- **Snapshot and report preservation.** A real Git fixture with an injected head compiler timeout produced a partial report. Its rerun reused the complete base snapshot and compiled the missing head. The next rerun hit both snapshots with zero compiler requests. A later rerun rebuilt the revision with corrupt snapshot metadata and repaired the snapshot. Earlier report payloads, graph identities and content hashes stayed readable and stable. Saved v4, v5 and v6 reports passed compatibility checks. New comparisons still use `impact-analysis-v6` and `impact-report-v3`.
+- **M9 reproduction and correction.** The original compiled API returned 200 at `/health` with both service URLs absent. The original worker logged startup and exited 0 with both absent, and took its Redis-only path when PostgreSQL was absent. The compiled API and worker now exit 1 when either variable is missing and identify the field without exposing its value. The explicit Redis probe reports `redis_probe_succeeded` and exits without starting a consumer. Separate loopback probes reported liveness 200 and readiness 503 while the disposable Redis and PostgreSQL containers were stopped individually. Both readiness checks returned 200 after each dependency restarted. Automated checks also covered a worker started while Redis was unreachable.
+- **M10 reproduction and correction.** With the original reconciler, restoring a queued PostgreSQL row while leaving its completed BullMQ job retained left the states `queued` and `completed` through repeated reconciliation passes. PostgreSQL now rotates a delivery UUID and clears the old attempt token in a conditional update. Two workers observed the same completed marker and only one rotated it. The test interrupted that pass after the database update and before enqueue. A later pass delivered the replacement, recovered the execution on attempt 2, and rejected the old claim and a replay of the superseded BullMQ delivery. Existing worker termination, retry limits, lost acknowledgments and committed-report preservation tests passed.
+- **Migration and compatibility.** Migration `20261208010000_analysis_executions` adds a positive generation with default 1 and a nullable delivery UUID. The unique execution key extends the old comparison tuple with generation. The migration applied to a populated disposable database and as the sixth migration on a fresh one. A saved pre-migration exact-diff report retained its original ID and result. Prisma schema diff found no drift.
+- **Browser and quality.** Chromium 159.0.8154.6 exercised the compiled Next.js bridge, Express, BullMQ worker, PostgreSQL and Redis. At 390 px it displayed a request failure, disabled Run again while the retry was in flight, accepted one rerun and reopened the original failed report through Previous execution. The new pinned public comparison completed in one attempt with its own `impact-report-v3` result and an unsupported-source partial. No horizontal overflow appeared. On Node.js 22.23.5 with disposable Compose PostgreSQL 16.16 and Redis 7.4.12, `npm test -- --maxWorkers=1` passed **495 tests across 33 files** in 111.53 seconds with zero failures and skips. All **41 service-backed tests** ran, comprising 33 analysis job tests, seven graph persistence tests and one web report test. Typecheck, lint, formatting, the production build and `git diff --check` passed.
+- **Cleanup.** Removed the Day 33 Compose containers, network, volumes and scratch directory. Verified that both disposable service ports closed.
+- **Limits and next day.** Reruns preserve pinned inputs and analysis limits. Persistent omissions can keep a report partial, and automatic recovery retains the three-attempt budget. Readiness probes cover local services and worker consumption. Authentication and ownership are future work. Day 34 remains NOT STARTED.
 
 ## 7. Update rules
 

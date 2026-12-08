@@ -10,6 +10,7 @@ import {
 import {
   getAnalysis,
   getHistory,
+  rerunAnalysis,
   submitComparison,
   validateComparison,
 } from "../../lib/analysis-client";
@@ -31,6 +32,8 @@ const job: AnalysisJob = {
   headSha: "b".repeat(40),
   analyzerVersion: "impact-analysis-v4",
   configHash: "c".repeat(64),
+  generation: 1,
+  previousRunId: null,
   attempts: 0,
   error: null,
   createdAt: "2026-12-01T00:00:00.000Z",
@@ -58,7 +61,9 @@ const pinnedReport = {
 };
 
 const renderRun = (run: AnalysisJob | null, error: string | null = null, notFound = false) =>
-  renderToStaticMarkup(createElement(RunDetails, { job: run, error, notFound, retry: vi.fn() }));
+  renderToStaticMarkup(
+    createElement(RunDetails, { job: run, error, notFound, retry: vi.fn(), onRerun: vi.fn() }),
+  );
 const renderHistory = (
   data: Parameters<typeof History>[0]["data"],
   busy: boolean,
@@ -282,12 +287,51 @@ describe("dashboard state rendering", () => {
         },
       }),
     ).toContain("DIFF_LIMIT");
-    expect(renderRun(null, "Could not reach the API.")).toContain("Retry status");
-    expect(renderRun(null, "Analysis not found.", true)).not.toContain("Retry status");
+    expect(renderRun(null, "Could not reach the API.")).toContain("Retry loading");
+    expect(renderRun(null, "Analysis not found.", true)).not.toContain("Retry loading");
+  });
+
+  it("offers Run again on terminal executions and links a pending rerun to its original", () => {
+    expect(renderRun({ ...job, status: "failed" })).toContain(">Run again<");
+    expect(renderRun({ ...job, status: "completed", result: pinnedReport })).toContain(
+      ">Run again<",
+    );
+    const rerun = renderRun({
+      ...job,
+      id: `analysis-${"b".repeat(64)}`,
+      generation: 2,
+      previousRunId: job.id,
+    });
+    expect(rerun).toContain(`href="?run=${job.id}#run-details"`);
+    expect(rerun).toContain("Previous execution");
+    expect(rerun).toContain("Waiting for a local analysis worker");
+    expect(rerun).not.toContain("Run again");
+    expect(renderRun(null, "Network error")).not.toContain("Run again");
   });
 });
 
 describe("dashboard API client", () => {
+  it("posts the terminal run ID and rejects a response for another pinned comparison", async () => {
+    const source = { ...job, status: "failed" } satisfies AnalysisJob;
+    const child = {
+      ...job,
+      id: `analysis-${"b".repeat(64)}`,
+      generation: 2,
+      previousRunId: job.id,
+    };
+    const api = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json(child, { status: 202 }))
+      .mockResolvedValueOnce(Response.json({ ...child, headSha: "c".repeat(40) }));
+    const signal = AbortSignal.timeout(5_000);
+    await expect(rerunAnalysis(source, signal)).resolves.toEqual(child);
+    expect(api).toHaveBeenLastCalledWith(
+      `/api/v1/analyses/${job.id}/rerun`,
+      expect.objectContaining({ method: "POST", body: "{}", signal }),
+    );
+    await expect(rerunAnalysis(source, signal)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  });
+
   it("validates, submits, and reads the returned pins through the existing API paths", async () => {
     const fetchApi = vi
       .spyOn(globalThis, "fetch")

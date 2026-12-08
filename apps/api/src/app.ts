@@ -6,11 +6,13 @@ import type { HealthResponse } from "@impactlens/shared";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
 import type { AnalysisQueue } from "@impactlens/shared/analysis";
 import { isLocalRequest } from "@impactlens/shared/local-http";
+import { createReadinessCheck } from "@impactlens/shared/readiness";
 
 import { createComparisonRouter } from "./comparison-validation.js";
 
 export function createApp(store?: AnalysisStore, queue?: AnalysisQueue) {
   const app = express();
+  const readiness = createReadinessCheck("api", store?.checkConnection, queue?.checkConnection);
   app.disable("x-powered-by");
 
   app.use((request, response, next) => {
@@ -35,6 +37,11 @@ export function createApp(store?: AnalysisStore, queue?: AnalysisQueue) {
 
   app.get("/health", (_request, response: Response<HealthResponse>) => {
     response.json({ status: "ok" });
+  });
+
+  app.get("/ready", async (_request, response) => {
+    const state = await readiness();
+    response.status(state.status === "ready" ? 200 : 503).json(state);
   });
 
   app.use(createComparisonRouter(store, queue));

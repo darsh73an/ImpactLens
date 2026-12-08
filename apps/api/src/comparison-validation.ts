@@ -1,7 +1,7 @@
 import { json, Router } from "express";
-import type { ErrorRequestHandler, RequestHandler, Response } from "express";
+import type { ErrorRequestHandler, Request, RequestHandler, Response } from "express";
 
-import { analysisIdPattern } from "@impactlens/shared/analysis";
+import { analysisDeliveryId, analysisIdPattern } from "@impactlens/shared/analysis";
 import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
 import { analysisHistoryPageSize, publicJob } from "@impactlens/shared/analysis-store";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
@@ -64,6 +64,14 @@ function sendError(response: Response, status: number, code: string, message: st
 }
 
 const parseJson = json({ limit: "4kb", inflate: false });
+const requireJsonIfPresent: RequestHandler = (request, response, next) => {
+  const empty = request.get("content-length") === "0" && !request.get("transfer-encoding");
+  if (!empty && request.is("application/json") === false) {
+    sendError(response, 415, "UNSUPPORTED_MEDIA_TYPE", "Send an application/json request.");
+    return;
+  }
+  next();
+};
 
 const handleJsonError: ErrorRequestHandler = (error: unknown, _request, response, next) => {
   const type =
@@ -219,6 +227,23 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
   const router = Router();
   const writeLimit = limitAnalysisRequests(60, 16);
   const readLimit = limitAnalysisRequests(180, 8);
+
+  async function respondWithExecution(
+    response: Response,
+    { deliveryToken, ...job }: Awaited<ReturnType<AnalysisStore["submit"]>>,
+  ) {
+    const pending = job.status === "queued" || job.status === "processing";
+    if (pending) {
+      await queue?.enqueue(analysisDeliveryId({ id: job.id, deliveryToken })).catch(() => {
+        // The run itself is a durable delivery record. The worker will reconcile it.
+        console.warn(JSON.stringify({ service: "api", event: "enqueue_deferred", id: job.id }));
+      });
+    }
+    response
+      .location(`${analysesPath}/${job.id}`)
+      .status(pending ? 202 : 200)
+      .json(publicJob(job));
+  }
   router.post(
     `${analysesPath}/validate`,
     writeLimit,
@@ -249,21 +274,44 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
             return;
           }
 
-          const pending = job.status === "queued" || job.status === "processing";
-          if (pending) {
-            await queue.enqueue(job.id).catch(() => {
-              // The run itself is a durable delivery record. The worker will reconcile it.
-              console.warn(
-                JSON.stringify({ service: "api", event: "enqueue_deferred", id: job.id }),
-              );
-            });
-          }
-          response
-            .location(`${analysesPath}/${job.id}`)
-            .status(pending ? 202 : 200)
-            .json(publicJob(job));
+          await respondWithExecution(response, job);
         })
       : analysisUnavailable,
+  );
+
+  router.post(
+    `${analysesPath}/:id/rerun`,
+    writeLimit,
+    requireJsonIfPresent,
+    parseJson,
+    handleJsonError,
+    async (request: Request<{ id: string }>, response: Response) => {
+      const { id } = request.params;
+      if (typeof id !== "string" || !analysisIdPattern.test(id)) {
+        sendError(
+          response,
+          400,
+          "INVALID_ANALYSIS_ID",
+          "Use the analysis ID returned at submission.",
+        );
+        return;
+      }
+      const rerun = queue && (await store?.rerun(id).catch(() => undefined));
+      if (!rerun) {
+        sendAnalysisUnavailable(response);
+      } else if (rerun.status === "missing") {
+        sendError(response, 404, "ANALYSIS_NOT_FOUND", "Analysis not found.");
+      } else if (rerun.status === "pending") {
+        sendError(
+          response,
+          409,
+          "ANALYSIS_IN_PROGRESS",
+          "Wait for this analysis to finish before rerunning it.",
+        );
+      } else {
+        await respondWithExecution(response, rerun.job);
+      }
+    },
   );
 
   router.get(analysesPath, readLimit, async (request, response) => {

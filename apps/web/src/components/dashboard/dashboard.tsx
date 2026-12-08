@@ -98,7 +98,7 @@ export function Dashboard() {
             <ComparisonForm onSubmit={onSubmit} />
             <AnalysisScope />
           </div>
-          {id && <RunDetails {...run} />}
+          {id && <RunDetails {...run} onRerun={onSubmit} />}
           <History {...history} selectedId={id} selectedJob={run.job} />
         </main>
       </div>

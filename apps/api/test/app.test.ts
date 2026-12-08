@@ -17,6 +17,17 @@ describe("API routes", () => {
       });
   });
 
+  it("does not report readiness for an app without analysis dependencies", async () => {
+    await request(app)
+      .get("/ready")
+      .expect(503)
+      .expect({
+        service: "api",
+        status: "unavailable",
+        unavailable: ["postgresql", "redis"],
+      });
+  });
+
   it("returns a structured 404 for unknown routes", async () => {
     await request(app)
       .get("/missing")

@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status** — The original 30-day local-first plan and corrective Days 31–32 are complete. Day 33 is next on the independent audit roadmap. [Progress tracker](PROGRESS.md)
+**Status** — The original 30-day local-first plan and corrective Days 31–33 are complete. Day 34 is next on the independent audit roadmap. [Progress tracker](PROGRESS.md)
 
 ---
 
@@ -111,6 +111,7 @@ This is a positioning hypothesis, not a claim that competing products lack depen
 
 - Use a manually submitted request to create or reuse a comparison run.
 - Deduplicate concurrent submissions of the same repository, base and head SHAs, analyzer version, and configuration hash.
+- Allow a deliberate rerun of a terminal execution using its original pins. One terminal source ID authorizes one successor generation. An intentional later rerun targets that successor after it finishes. Keep each report accessible by its existing run ID.
 - Queue processing in BullMQ and track status, attempts, and terminal errors. Retries must preserve the submitted SHAs and avoid duplicate results.
 
 ### FR-03 — Revision handling
@@ -248,7 +249,7 @@ flowchart TD
     J --> K[Next.js report and graph]
 ```
 
-The existing apps are scaffolds. The API exposes a health endpoint and can check PostgreSQL at startup. The worker connects to Redis for its startup probe and exits. Preserve these entry points while adding the planned pipeline in later sessions.
+The local API and analysis worker require PostgreSQL and Redis configuration. Each exposes loopback liveness and bounded dependency readiness checks. The worker readiness check also covers consumer state. A Redis-only probe is available through the explicit diagnostic flag.
 
 ---
 
@@ -514,17 +515,18 @@ The existing Prisma migration defines `users`, `organizations`, and `organizatio
 | `graph_snapshots` | Optional revision snapshot metadata |
 | `ai_reports` | Optional evidence-based explanations |
 
-Use a unique key for repository, base SHA, head SHA, analyzer version, and configuration hash. Keep results associated with their run and repository revision. Index the job status, revision, symbol key, and edge endpoints. Define cleanup for obsolete snapshots and temporary source artifacts. Add these tables through later Prisma migrations.
+Use a unique execution key over the repository, base SHA, head SHA, analyzer version, configuration hash and execution generation. PostgreSQL retains the existing generation-1 IDs and per-execution results. The comparison fields and generation allow future ownership scoping. Keep reports associated with the execution and graph evidence scoped to its revision. Index the job status, revision, symbol key, and edge endpoints. Define cleanup for obsolete snapshots and temporary source artifacts.
 
 ## 16. API design
 
-The implemented `GET /health` is the scaffold's health check. Proposed analysis endpoints follow.
+`GET /health` checks process liveness. `GET /ready` checks PostgreSQL and Redis connectivity and returns 503 when a check fails. The separate graph route remains planned.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `POST` | `/api/v1/analyses` | Accept repository URL, base, and head and return the run ID and pinned SHAs |
-| `GET` | `/api/v1/analyses` | List local comparison history, optionally filtered by repository |
+| `GET` | `/api/v1/analyses` | List local execution history with cursor pagination |
 | `GET` | `/api/v1/analyses/:id` | Get status and results for a pinned comparison |
+| `POST` | `/api/v1/analyses/:id/rerun` | Create or retrieve the terminal execution's one successor with the same pinned commits |
 | `GET` | `/api/v1/analyses/:id/graph` | Get dependency graph and evidence paths |
 
 Finalize request and response schemas with Zod. Keep status and errors useful for invalid revisions, unavailable public repositories, and bounded worker failures.
@@ -896,7 +898,7 @@ The Days 1–30 schedule records the original local-first scope. The loopback ap
 |---:|---|---|---|
 | 31 | Dependency graph correctness | H1, H2 | Eager variable initializers reach their enclosing callables and endpoints. Retargeted named re-exports reach their consumers with binding-specific evidence. Historical reports stay readable and incompatible snapshots trigger full indexing. |
 | 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | Verify HTTP removal floors and independent confirmation, churn-only severity, runtime test-gap eligibility, and project-scoped Next.js routes against labelled comparisons. Verify historical report readability, snapshot isolation and compatible replay. |
-| 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | Verify rerun behavior and worker readiness, retry and recovery paths. |
+| 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | Verify failed, partial and completed reruns, stable history and concurrent deduplication. Verify separate liveness and readiness, config errors and dependency recovery. Reconcile completed Redis deliveries with pending PostgreSQL executions using a fenced replacement. |
 | 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | Verify authenticated access and authorization for public multi-user deployment. |
 | 35 | User ownership, isolated history and account controls | — | Verify per-user access and account controls across the API and dashboard. |
 | 36 | Repository selection, branch/tag selection and history filters | M12 | Verify selection and filtering with pinned revisions and isolated history. |

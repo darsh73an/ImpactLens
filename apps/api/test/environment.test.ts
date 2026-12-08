@@ -2,36 +2,54 @@ import { describe, expect, it } from "vitest";
 
 import { parseApiEnvironment } from "../src/environment.js";
 
+const services = {
+  DATABASE_URL: "postgresql://localhost:5432/impactlens",
+  REDIS_URL: "redis://localhost:6379",
+};
+
 describe("API environment", () => {
-  it("defaults to port 3001 and allows standalone startup without a database", () => {
-    expect(parseApiEnvironment({ UNRELATED: "ignored" })).toEqual({ PORT: 3001 });
+  it("defaults to port 3001 with valid service URLs", () => {
+    expect(parseApiEnvironment({ ...services, UNRELATED: "ignored" })).toEqual({
+      ...services,
+      PORT: 3001,
+    });
+  });
+
+  it.each(["DATABASE_URL", "REDIS_URL"] as const)("requires %s for startup", (field) => {
+    const env = { ...services };
+    const missing = { ...env, [field]: undefined };
+    expect(() => parseApiEnvironment(missing)).toThrow(
+      new RegExp(`^Set valid API configuration for: ${field}$`),
+    );
   });
 
   it.each([0, 3002, 65_535])("parses port %i as a number", (port) => {
-    expect(parseApiEnvironment({ PORT: String(port) }).PORT).toBe(port);
+    expect(parseApiEnvironment({ ...services, PORT: String(port) }).PORT).toBe(port);
   });
 
   it.each(["", "-1", "1.5", "1e3", "65536"])("rejects invalid port %j", (port) => {
-    expect(() => parseApiEnvironment({ PORT: port })).toThrow(/^Invalid API configuration: PORT$/);
+    expect(() => parseApiEnvironment({ ...services, PORT: port })).toThrow(
+      /^Set valid API configuration for: PORT$/,
+    );
   });
 
   it.each(["postgres", "postgresql"])("accepts the %s protocol", (protocol) => {
     const url = `${protocol}://user:encoded%40password@localhost:5432/impactlens`;
-    expect(parseApiEnvironment({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
+    expect(parseApiEnvironment({ ...services, DATABASE_URL: url }).DATABASE_URL).toBe(url);
   });
 
   it.each(["", "postgresql:///impactlens", "mysql://user:example-password@localhost/impactlens"])(
     "rejects invalid database URL %j without echoing the value",
     (url) => {
-      expect(() => parseApiEnvironment({ DATABASE_URL: url })).toThrow(
-        /^Invalid API configuration: DATABASE_URL$/,
+      expect(() => parseApiEnvironment({ ...services, DATABASE_URL: url })).toThrow(
+        /^Set valid API configuration for: DATABASE_URL$/,
       );
     },
   );
 
-  it("reports both invalid fields", () => {
-    expect(() => parseApiEnvironment({ PORT: "invalid", DATABASE_URL: "invalid" })).toThrow(
-      /^Invalid API configuration: PORT, DATABASE_URL$/,
-    );
+  it("reports all invalid fields without exposing their values", () => {
+    expect(() =>
+      parseApiEnvironment({ PORT: "invalid", DATABASE_URL: "invalid", REDIS_URL: "secret" }),
+    ).toThrow(/^Set valid API configuration for: PORT, DATABASE_URL, REDIS_URL$/);
   });
 });

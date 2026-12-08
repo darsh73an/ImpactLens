@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import {
   analysisAttempts,
+  analysisExecution,
   analysisErrors,
   analysisIdentity,
   isAnalysisErrorCode,
@@ -17,6 +18,7 @@ const jobSummary = {
   headSha: true,
   analyzerVersion: true,
   configHash: true,
+  generation: true,
   status: true,
   attempts: true,
   errorCode: true,
@@ -29,7 +31,11 @@ const jobSummary = {
 type JobSummary = Prisma.AnalysisJobGetPayload<{ select: typeof jobSummary }>;
 
 const nonterminal = { in: ["queued", "processing"] } satisfies Prisma.EnumAnalysisStatusFilter;
-const deliveryState = { ...jobSummary, attemptToken: true } satisfies Prisma.AnalysisJobSelect;
+const deliveryState = {
+  ...jobSummary,
+  attemptToken: true,
+  deliveryToken: true,
+} satisfies Prisma.AnalysisJobSelect;
 
 type JobSnapshot = Prisma.AnalysisJobGetPayload<{ select: typeof deliveryState }>;
 
@@ -39,6 +45,7 @@ function unchanged(job: JobSnapshot): Prisma.AnalysisJobWhereInput {
     status: job.status,
     attempts: job.attempts,
     attemptToken: job.attemptToken,
+    deliveryToken: job.deliveryToken,
   };
 }
 
@@ -57,6 +64,10 @@ export function publicJob({
       : stored;
   return {
     ...job,
+    previousRunId:
+      job.generation > 1
+        ? analysisExecution(job, job.analyzerVersion, job.configHash, job.generation - 1).id
+        : null,
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
     startedAt: job.startedAt?.toISOString() ?? null,
@@ -67,7 +78,22 @@ export function publicJob({
 }
 
 export function createAnalysisStore(database: PrismaClient) {
+  async function insertExecution(
+    execution: ReturnType<typeof analysisIdentity> & { generation?: number },
+  ) {
+    // INSERT ... ON CONFLICT DO NOTHING lets concurrent callers reuse one durable execution.
+    await database.analysisJob.createMany({ data: execution, skipDuplicates: true });
+    return database.analysisJob.findUniqueOrThrow({
+      where: { id: execution.id },
+      select: { ...jobSummary, deliveryToken: true },
+    });
+  }
+
   return {
+    checkConnection: async () => {
+      // Check that the operational schema is accessible, including the execution migration.
+      await database.$queryRaw`SELECT generation, delivery_token FROM analysis_jobs LIMIT 1`;
+    },
     list(cursor?: string) {
       return database.analysisJob.findMany({
         ...(cursor === undefined ? {} : { cursor: { id: cursor }, skip: 1 }),
@@ -77,14 +103,28 @@ export function createAnalysisStore(database: PrismaClient) {
       });
     },
 
-    async submit(comparison: PinnedComparison) {
-      const identity = analysisIdentity(comparison);
-      // INSERT ... ON CONFLICT DO NOTHING lets concurrent API processes reuse one durable run.
-      await database.analysisJob.createMany({ data: identity, skipDuplicates: true });
-      return database.analysisJob.findUniqueOrThrow({
-        where: { id: identity.id },
+    submit(comparison: PinnedComparison) {
+      return insertExecution(analysisIdentity(comparison));
+    },
+
+    async rerun(id: string) {
+      const source = await database.analysisJob.findUnique({
+        where: { id },
         select: jobSummary,
       });
+      if (!source) return { status: "missing" } as const;
+      if (source.status !== "completed" && source.status !== "failed")
+        return { status: "pending" } as const;
+
+      // A terminal execution is immutable. Its ID identifies one successor, even after
+      // that successor completes. An intentional next rerun targets the successor itself.
+      const execution = analysisExecution(
+        source,
+        source.analyzerVersion,
+        source.configHash,
+        source.generation + 1,
+      );
+      return { status: "accepted", job: await insertExecution(execution) } as const;
     },
 
     get(id: string) {
@@ -174,6 +214,15 @@ export function createAnalysisStore(database: PrismaClient) {
         },
         data: { deliverySettled: true, updatedAt: job.updatedAt },
       });
+    },
+
+    async replaceCompletedDelivery(job: JobSnapshot) {
+      const deliveryToken = randomUUID();
+      const changed = await database.analysisJob.updateMany({
+        where: { AND: [unchanged(job), { status: nonterminal }] },
+        data: { deliveryToken, status: "queued", attemptToken: null },
+      });
+      return changed.count === 1 ? deliveryToken : undefined;
     },
 
     async failPending(job: JobSnapshot, code: AnalysisErrorCode) {

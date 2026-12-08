@@ -34,7 +34,7 @@ function invalidResponse(): never {
 async function request(
   path: string,
   signal: AbortSignal,
-  input?: ComparisonInput,
+  input?: ComparisonInput | Record<string, never>,
 ): Promise<unknown> {
   const response = await fetch(`${endpoint}${path}`, {
     signal,
@@ -74,6 +74,11 @@ function readJob(data: unknown): AnalysisJob {
     typeof data.attempts !== "number" ||
     typeof data.configHash !== "string" ||
     typeof data.analyzerVersion !== "string" ||
+    typeof data.generation !== "number" ||
+    !Number.isSafeInteger(data.generation) ||
+    data.generation < 1 ||
+    (data.previousRunId !== null &&
+      (typeof data.previousRunId !== "string" || !runIdPattern.test(data.previousRunId))) ||
     typeof data.createdAt !== "string" ||
     !Number.isFinite(Date.parse(data.createdAt)) ||
     typeof data.updatedAt !== "string" ||
@@ -96,6 +101,20 @@ export async function validateComparison(input: ComparisonInput, signal: AbortSi
 
 export async function submitComparison(input: ComparisonInput, signal: AbortSignal) {
   return readJob(await request("", signal, input));
+}
+
+export async function rerunAnalysis(source: AnalysisJob, signal: AbortSignal) {
+  const job = readJob(await request(`/${encodeURIComponent(source.id)}/rerun`, signal, {}));
+  if (
+    job.previousRunId !== source.id ||
+    job.generation !== source.generation + 1 ||
+    job.repositoryUrl !== source.repositoryUrl ||
+    job.baseSha !== source.baseSha ||
+    job.headSha !== source.headSha
+  ) {
+    invalidResponse();
+  }
+  return job;
 }
 
 export async function getAnalysis(id: string, signal: AbortSignal) {

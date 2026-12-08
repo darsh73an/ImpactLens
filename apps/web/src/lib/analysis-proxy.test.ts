@@ -70,6 +70,27 @@ describe("local analysis bridge", () => {
     ]);
   });
 
+  it("forwards a same-origin rerun with a sanitized execution location", async () => {
+    vi.stubEnv("IMPACTLENS_API_PORT", "3301");
+    const next = `analysis-${"b".repeat(64)}`;
+    const upstream = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json({}, { status: 202, headers: { Location: `${path}/${next}` } }),
+      );
+    const response = await proxyAnalysis(
+      localRequest({ method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
+      [id, "rerun"],
+    );
+    expect(upstream).toHaveBeenCalledExactlyOnceWith(
+      `http://127.0.0.1:3301${path}/${id}/rerun`,
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(response.status).toBe(202);
+    expect(response.headers.get("location")).toBe(`${path}/${next}`);
+    expect((await proxyAnalysis(localRequest(), [id, "rerun"])).status).toBe(404);
+  });
+
   it("blocks foreign hosts, cross-site requests, and non-dashboard routes", async () => {
     const fetchUpstream = vi.spyOn(globalThis, "fetch");
     for (const headers of [

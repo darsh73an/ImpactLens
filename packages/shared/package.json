@@ -25,6 +25,11 @@
       "types": "./src/local-http.ts",
       "impactlens-source": "./src/local-http.ts",
       "default": "./dist/local-http.js"
+    },
+    "./readiness": {
+      "types": "./src/readiness.ts",
+      "impactlens-source": "./src/readiness.ts",
+      "default": "./dist/readiness.js"
     }
   },
   "scripts": {

@@ -59,9 +59,11 @@ model AnalysisJob {
   headSha         String         @map("head_sha") @db.Char(40)
   analyzerVersion String         @map("analyzer_version")
   configHash      String         @map("config_hash") @db.Char(64)
+  generation      Int            @default(1)
   status          AnalysisStatus @default(queued)
   attempts        Int            @default(0)
   attemptToken    String?        @map("attempt_token") @db.Uuid
+  deliveryToken   String?        @map("delivery_token") @db.Uuid
   deliverySettled Boolean        @default(false) @map("delivery_settled")
   result          Json?
   errorCode       String?        @map("error_code")
@@ -70,7 +72,7 @@ model AnalysisJob {
   startedAt       DateTime?      @map("started_at") @db.Timestamptz(3)
   finishedAt      DateTime?      @map("finished_at") @db.Timestamptz(3)
 
-  @@unique([repositoryUrl, baseSha, headSha, analyzerVersion, configHash], map: "analysis_jobs_identity_key")
+  @@unique([repositoryUrl, baseSha, headSha, analyzerVersion, configHash, generation], map: "analysis_jobs_execution_key")
   @@index([status, id])
   @@index([deliverySettled, id])
   @@map("analysis_jobs")

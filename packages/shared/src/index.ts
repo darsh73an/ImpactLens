@@ -11,6 +11,8 @@ export type AnalysisJobResponse = {
   headSha: CommitSha;
   analyzerVersion: string;
   configHash: string;
+  generation: number;
+  previousRunId: string | null;
   status: "queued" | "processing" | "completed" | "failed";
   attempts: number;
   createdAt: string;

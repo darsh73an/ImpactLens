@@ -39,6 +39,35 @@ export function analysisIdentity(
   return { id, repositoryUrl, baseSha, headSha, analyzerVersion, configHash };
 }
 
+export function analysisExecution(
+  comparison: PinnedComparison,
+  analyzerVersion: string,
+  configHash: string,
+  generation: number,
+) {
+  const identity = analysisIdentity(comparison, analyzerVersion, configHash);
+  const id =
+    generation === 1
+      ? identity.id
+      : `analysis-${sha256(JSON.stringify([identity.id, generation]))}`;
+  return { ...identity, id, generation };
+}
+
+export function analysisDeliveryId({
+  id,
+  deliveryToken,
+}: {
+  id: string;
+  deliveryToken: string | null;
+}) {
+  return deliveryToken ? `${id}-${deliveryToken}` : id;
+}
+
+export function analysisRunId(deliveryId: string) {
+  const id = deliveryId.slice(0, "analysis-".length + 64);
+  return analysisIdPattern.test(id) ? id : undefined;
+}
+
 export const analysisErrors = {
   INVALID_COMPARISON: "The stored repository URL or commit SHAs are invalid.",
   REPOSITORY_LIMIT: "The selected revisions exceed the repository resource limits.",
@@ -100,6 +129,10 @@ export function createAnalysisQueue(
     async getJob(id: string) {
       checkConnection();
       return queue.getJob(id);
+    },
+    checkConnection: async () => {
+      checkConnection();
+      await queue.getJobCounts("waiting");
     },
     async close() {
       try {

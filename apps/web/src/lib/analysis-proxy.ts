@@ -66,7 +66,12 @@ export async function proxyAnalysis(request: Request, segments: string[] = []) {
   const detail = method === "GET" && segments.length === 1 && runIdPattern.test(segment);
   const submission = method === "POST" && !segments.length;
   const validation = method === "POST" && segments.length === 1 && segment === "validate";
-  if (!history && !detail && !submission && !validation) {
+  const rerun =
+    method === "POST" &&
+    segments.length === 2 &&
+    runIdPattern.test(segment) &&
+    segments[1] === "rerun";
+  if (!history && !detail && !submission && !validation && !rerun) {
     return errorResponse(404, "NOT_FOUND", "Analysis route not found.");
   }
 
@@ -112,7 +117,11 @@ export async function proxyAnalysis(request: Request, segments: string[] = []) {
     body = input;
   }
 
-  const path = segment ? `${endpoint}/${segment}` : endpoint;
+  const path = rerun
+    ? `${endpoint}/${segment}/rerun`
+    : segment
+      ? `${endpoint}/${segment}`
+      : endpoint;
   const query = history ? new URL(request.url).search : "";
   try {
     const upstream = await fetch(`http://127.0.0.1:${port}${path}${query}`, {
@@ -137,7 +146,7 @@ export async function proxyAnalysis(request: Request, segments: string[] = []) {
     });
     const location = upstream.headers.get("location");
     if (
-      submission &&
+      (submission || rerun) &&
       upstream.ok &&
       location?.startsWith(`${endpoint}/`) &&
       runIdPattern.test(location.slice(endpoint.length + 1))

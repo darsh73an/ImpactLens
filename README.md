@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status** — The original local-first plan and corrective Days 31–32 are complete. Day 32 passed 483 automated tests, including 37 service-backed integration tests, with zero failures or skips. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
+> **Project status** — The original local-first plan and corrective Days 31–33 are complete. Day 33 passed 495 automated tests across 33 files, including 41 service-backed integration tests, with zero failures or skips. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
 
 ---
 
@@ -55,14 +55,22 @@ flowchart TD
 
 ### Technical design overview
 
-- **Express API (`apps/api`):** Validates canonical GitHub URLs and revision inputs with Zod, resolves refs to immutable SHAs via `api.github.com`, deduplicates concurrent submissions by `(repositoryUrl, baseSha, headSha, analyzerVersion, configHash)`, enforces loopback-only access (`Host`, `Origin`, `Sec-Fetch-Site`), rate limits, and request/header timeouts, and persists durable run state in PostgreSQL.
-- **Redis & BullMQ (`apps/worker`):** Delivers analysis jobs with deterministic job IDs, bounded retries, stall recovery, and startup reconciliation so runs submitted during a Redis outage are picked up automatically when Redis returns.
-- **PostgreSQL & Prisma (`prisma/`):** Stores `analysis_runs`, `analysis_jobs`, `source_symbols`, `dependency_edges`, `revision_snapshots`, and versioned JSON impact reports. Conditional writes prevent stale worker attempts from overwriting committed results.
+- **Express API (`apps/api`)** validates GitHub inputs with Zod, resolves refs to immutable SHAs via `api.github.com`, and persists and serves executions. Loopback-only access, rate limits, and HTTP timeouts apply to submissions and reruns.
+- **Redis & BullMQ (`apps/worker`)** deliver work with bounded retries and stall recovery. Reconciliation recreates missing deliveries and assigns a fresh delivery ID when Redis has completed a delivery whose PostgreSQL execution is still pending. PostgreSQL conditionally revokes that delivery and its old attempt token before issuing the replacement.
+- **PostgreSQL & Prisma (`prisma/`)** store durable executions and reports in `analysis_jobs` and keep evidence in revision-scoped graph and snapshot tables. The attempt-token check, report and graph publication remain atomic. Redis acknowledgments can be replayed without changing committed results.
 - **TypeScript Compiler API (`packages/code-analyzer`):** Runs inside an isolated worker thread against an in-memory file map (`allowJs: true`) with a 5-second per-revision deadline, V8 heap/stack caps, and 20,000-record / 8 MiB serialized dependency guards. Using one parser for both JS and TS avoids dual-AST symbol-identity mismatches.
 - **Graph Engine & Reverse BFS (`packages/graph-engine`):** Loads confirmed incoming and outgoing adjacency maps into memory for bounded reverse breadth-first traversal (depth, node, edge, runtime, and memory budgets), separating runtime and type-only paths while preserving cycle safety.
 - **Risk Scoring & Snapshot Reuse (`apps/worker`):** Confirmed breaking HTTP contract removals or impacts that reach the public entry-point threshold enforce a minimum `High` severity. A confirmed removal can apply this floor even when an unrelated change leaves the aggregate contract factor unavailable. New comparisons use `impact-analysis-v6` and `impact-report-v3`. Saved v4/v5 analyses remain readable, and v6 fully indexes revisions whose only snapshots are from earlier analysis versions. Compatible snapshots require an exact repository, commit, analyzer version, and configuration match and must pass checksum validation.
 
 ---
+
+### Comparison identity and reruns
+
+The canonical repository URL, ordered base/head SHAs, analyzer version and configuration hash identify a comparison. Ordinary submissions deduplicate to execution 1. Each deliberate rerun adds a numbered execution under the same comparison with its own run ID, attempts, status and report. The original execution remains available through its saved link and History.
+
+Select **Run again** on a completed or failed run to open its successor and follow its progress. **Retry loading** refreshes the selected run's status. Requests to `POST /api/v1/analyses/:id/rerun` with the same terminal source ID return the same successor, including after it finishes. Target that successor once it is terminal to create the next generation. Reruns use the stored pins and existing analyzer/configuration identity. Compatible snapshots can be reused for either revision. Missing, partial or invalid snapshots fall back to indexing.
+
+Migration `20261208010000_analysis_executions` assigns existing rows generation 1 and preserves their run IDs, reports and original Redis delivery IDs. The execution key adds the generation to the comparison fields. Apply it before starting the updated API and worker.
 
 ## 4. Technology stack
 
@@ -163,6 +171,19 @@ npm run start -w @impactlens/web -- -H 127.0.0.1 -p 3000
 
 > If your API runs on a custom port (e.g., `PORT=3002`), set `IMPACTLENS_API_PORT=3002` for `@impactlens/web`.
 
+### Liveness and readiness
+
+Both the API and worker require valid `DATABASE_URL` and `REDIS_URL` values in normal mode. Missing or invalid configuration exits with an error identifying the variable. The checked-in Compose service URLs use the published loopback ports.
+
+| Process | Liveness | Readiness |
+|---|---|---|
+| API, default port 3001 | `GET /health` | `GET /ready` checks PostgreSQL and the Redis queue |
+| Worker, default port 3003 | `GET /health` | `GET /ready` also checks that the consumer is running |
+
+With valid configuration, both processes stay live during service outages. Readiness returns HTTP 503 with the unavailable component names and recovers when checks pass. The checks are bounded and omit service addresses and credentials. Set `WORKER_HEALTH_PORT` to change the worker's loopback listener. API readiness covers durable persistence and queue access. Worker readiness is checked on the worker itself. The API can still persist requests while Redis is down for later reconciliation.
+
+For a one-off Redis diagnostic, run `npm run start -w @impactlens/worker -- --probe-redis`. It reports the probe result and exits without starting a consumer or a readiness listener.
+
 ### 4. Run quality checks & tests
 
 ```bash
@@ -235,6 +256,7 @@ All performance figures below are from the audited [Day 28 benchmark review](doc
 - **Supported languages & patterns:** Analyzes JavaScript, TypeScript, JSX, and TSX only. Route detection covers supported Express and Next.js App Router and Pages API conventions. Dynamic or overlapping routes and incomplete routing inputs can leave a removal indeterminate. Metadata can establish a Next.js project boundary, while custom routing and handler behavior require runtime evidence.
 - **Static analysis uncertainty:** Dynamic `import()`, reflection, runtime DI containers, and unresolved calls are recorded explicitly as uncertain rather than guessed.
 - **No test execution:** ImpactLens never runs repository tests or build scripts; test recommendations are static links and filename suggestions.
+- **Recovery limits** include the existing analysis budgets. Persistent source or resource limits can produce another partial report. Delivery recovery keeps the three-attempt budget. An exhausted execution can be rerun from its terminal state. History and readiness remain local to the workspace.
 
 ---
 

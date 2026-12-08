@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { createConnection, createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 
 import { Redis } from "ioredis";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ import { z } from "zod";
 
 import {
   analysisConfigHash,
+  analysisDeliveryId,
   analysisIdentity,
   analysisVersion,
   createAnalysisQueue,
@@ -65,6 +67,8 @@ const reportSchema = z.looseObject({
   id: z.string(),
   status: z.enum(["queued", "processing", "completed", "failed"]),
   attempts: z.number(),
+  generation: z.number(),
+  previousRunId: z.string().nullable(),
   baseSha: z.string(),
   headSha: z.string(),
   startedAt: z.string().nullable(),
@@ -201,6 +205,10 @@ async function setup(
     });
   }
 
+  function rerun(runId = id, send = api.request) {
+    return send(`${analysesPath}/${runId}/rerun`, { method: "POST" });
+  }
+
   async function atStatus(status: z.infer<typeof reportSchema>["status"], runId = id) {
     return vi.waitFor(async () => {
       const response = await api.request(`${analysesPath}/${runId}`);
@@ -273,6 +281,7 @@ async function setup(
     prefix,
     id,
     post,
+    rerun,
     atStatus,
     atQueueState,
     startWorker,
@@ -1498,6 +1507,189 @@ app.get("/erased", erased);
     expect(await f.atStatus("completed")).toEqual(completed);
   }, 15_000);
 
+  it("reruns a failed execution with pinned commits and deduplicates requests from separate APIs", async () => {
+    const f = await setup(cleanup);
+    const secondDatabase = createDatabase(f.databaseUrl);
+    cleanup.push(() => secondDatabase.$disconnect());
+    const secondApi = await f.startApi(f.queue, createAnalysisStore(secondDatabase));
+    const entered = deferred();
+    const gate = deferred();
+    const compare = vi.fn(async () => {
+      entered.resolve();
+      await gate.promise;
+      throw new DiffError("GIT_FAILED");
+    });
+    expect((await f.post()).status).toBe(202);
+    const worker = f.startWorker(compare);
+    let oldToken: string | null | undefined;
+    try {
+      await entered.promise;
+      oldToken = (await f.store.readDelivery(f.id))?.attemptToken;
+      expect(oldToken).toBeTruthy();
+      expect((await f.rerun()).status).toBe(409);
+    } finally {
+      gate.resolve();
+    }
+    const failed = await f.atStatus("failed");
+    await worker.close();
+    const duplicate = await f.post();
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({ id: f.id, status: "failed", generation: 1 });
+    vi.mocked(globalThis.fetch).mockImplementation(realFetch);
+
+    const responses = await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        f.rerun(f.id, (index % 2 ? secondApi : f.api).request),
+      ),
+    );
+    const runs = await Promise.all(
+      responses.map(async (response) => {
+        expect(response.status).toBe(202);
+        const job = reportSchema.parse(await response.json());
+        expect(response.headers.get("location")).toBe(`${analysesPath}/${job.id}`);
+        expect(job).toMatchObject({
+          generation: 2,
+          previousRunId: f.id,
+          baseSha,
+          headSha,
+          attempts: 0,
+        });
+        return job.id;
+      }),
+    );
+    const [rerunId] = runs;
+    expect(new Set(runs)).toEqual(new Set([rerunId]));
+    expect(rerunId).not.toBe(f.id);
+    expect(await f.database.analysisJob.count({ where: { repositoryUrl: f.repositoryUrl } })).toBe(
+      2,
+    );
+
+    const resumed = deferred();
+    const finish = deferred();
+    const recovered = vi.fn(async (pins: PinnedComparison) => {
+      resumed.resolve();
+      await finish.promise;
+      return result(pins);
+    });
+    f.startWorker(recovered);
+    try {
+      await resumed.promise;
+      if (!oldToken) throw new Error("Missing stale token");
+      expect(await f.store.complete(rerunId, oldToken, { stale: true })).toBe(false);
+      expect(await f.store.complete(f.id, oldToken, { stale: true })).toBe(false);
+      expect(await f.atStatus("processing", rerunId)).toMatchObject({ attempts: 1, result: null });
+    } finally {
+      finish.resolve();
+    }
+    const completed = await f.atStatus("completed", rerunId);
+    expect(completed.result).toMatchObject({ runId: rerunId, baseSha, headSha });
+    expect(recovered).toHaveBeenCalledExactlyOnceWith(
+      { repositoryUrl: f.repositoryUrl, baseSha, headSha },
+      analysisVersion,
+    );
+    expect(await f.atStatus("failed")).toEqual(failed);
+    const retry = await f.rerun();
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({ id: rerunId, status: "completed" });
+  }, 15_000);
+
+  it("reruns partial and complete Git reports, reuses valid snapshots and repairs invalid snapshots", async () => {
+    const fixture = await prepareGitFixture(cleanup, {
+      base: [{ path: "src/value.ts", text: "export const value = 1;\n" }],
+      head: [{ path: "src/value.ts", text: "export const value = 2;\n" }],
+    });
+    const pins = { baseSha: fixture.baseSha, headSha: fixture.headSha };
+    const f = await setup(cleanup, 80, pins);
+    const snapshots = createRevisionSnapshotStore(f.database);
+    const key = {
+      repositoryId: f.repositoryUrl,
+      commitSha: pins.baseSha,
+      analyzerVersion: analysisVersion,
+      configHash: analysisConfigHash,
+    };
+    const headKey = { ...key, commitSha: pins.headSha };
+    const identifyRoutes = vi.fn<typeof typeScriptAnalyzer.identifyRoutes>((...args) => {
+      if (args[1].commitSha === pins.headSha && partial) {
+        return Promise.reject(new SourceParseError("PARSER_TIMEOUT"));
+      }
+      return typeScriptAnalyzer.identifyRoutes(...args);
+    });
+    let partial = true;
+    const executions: AnalysisTimings[] = [];
+    f.startWorker((pinned, version) => {
+      const timings: AnalysisTimings = {};
+      executions.push(timings);
+      return preparePinnedImpact(pinned, { ...typeScriptAnalyzer, identifyRoutes }, version, {
+        snapshots,
+        timings,
+      });
+    });
+    expect((await f.post()).status).toBe(202);
+    const original = await f.atStatus("completed");
+    expect(original.result).toMatchObject({
+      complete: false,
+      exactDiffComplete: true,
+      revisions: { head: { unavailable: "PARSER_TIMEOUT" } },
+    });
+    const repeated = await f.post();
+    expect(repeated.status).toBe(200);
+    expect(await repeated.json()).toMatchObject({ id: f.id, status: "completed" });
+    expect((await snapshots.load(key)).status).toBe("hit");
+    expect(await snapshots.load(headKey)).toEqual({ status: "miss" });
+
+    partial = false;
+    async function rerun(source: string, generation: number) {
+      const response = await f.rerun(source);
+      expect(response.status).toBe(202);
+      const { id } = reportSchema.parse(await response.json());
+      const completed = await f.atStatus("completed", id);
+      expect(completed).toMatchObject({
+        ...pins,
+        generation,
+        previousRunId: source,
+        attempts: 1,
+        result: { runId: id, complete: true, reportVersion: impactReportVersion },
+      });
+      return completed;
+    }
+    const recovered = await rerun(f.id, 2);
+    expect(executions[1]).toMatchObject({
+      snapshotHits: 1,
+      snapshotMisses: 1,
+      compilerRequests: 1,
+    });
+    const graphs = await f.database.dependencyGraphRevision.findMany({
+      where: { repositoryId: f.repositoryUrl },
+      orderBy: { id: "asc" },
+    });
+    const again = await rerun(recovered.id, 3);
+    expect(executions[2]).toMatchObject({ snapshotHits: 2 });
+    expect(executions[2]?.compilerRequests).toBeUndefined();
+    await f.database.revisionSnapshot.updateMany({ where: headKey, data: { metadata: "{}" } });
+    const repaired = await rerun(again.id, 4);
+    expect(executions[3]).toMatchObject({
+      snapshotHits: 1,
+      snapshotInvalid: 1,
+      compilerRequests: 1,
+    });
+    expect((await snapshots.load(headKey)).status).toBe("hit");
+    expect(identifyRoutes).toHaveBeenCalledTimes(4);
+    expect(await f.atStatus("completed")).toEqual(original);
+    expect(await f.atStatus("completed", recovered.id)).toEqual(recovered);
+    expect(await f.atStatus("completed", again.id)).toEqual(again);
+    expect(repaired.result).toEqual({ ...(recovered.result as ImpactReport), runId: repaired.id });
+    expect(
+      await f.database.dependencyGraphRevision.findMany({
+        where: { repositoryId: f.repositoryUrl },
+        orderBy: { id: "asc" },
+      }),
+    ).toEqual(graphs);
+    const retry = await f.rerun(f.id);
+    expect(await retry.json()).toMatchObject({ id: recovered.id, status: "completed" });
+    const repeat = await f.post();
+    expect(await repeat.json()).toMatchObject({ id: f.id, generation: 1 });
+  }, 30_000);
+
   it("retries transient Git failures with exponential backoff and the same pins", async () => {
     const f = await setup(cleanup, 250);
     const compare = vi
@@ -1654,6 +1846,114 @@ app.get("/erased", erased);
     expect(await f.atStatus("completed")).toMatchObject({ attempts: 2, error: null });
   });
 
+  it("fences one replacement when concurrent reconcilers see a completed Redis delivery after database rollback", async () => {
+    const f = await setup(cleanup);
+    const entered = deferred();
+    const firstGate = deferred();
+    expect((await f.post()).status).toBe(202);
+    const firstWorker = f.startWorker(async (pins) => {
+      entered.resolve();
+      await firstGate.promise;
+      return result(pins);
+    });
+    let oldToken: string | null | undefined;
+    try {
+      await entered.promise;
+      oldToken = (await f.store.readDelivery(f.id))?.attemptToken;
+      expect(oldToken).toBeTruthy();
+    } finally {
+      firstGate.resolve();
+    }
+    const beforeRestore = await f.atStatus("completed");
+    const oldDelivery = await f.atQueueState("completed");
+    await firstWorker.close();
+    // Restore the pre-publication durable state while Redis retains the acknowledged delivery.
+    await f.database.$executeRaw`
+      UPDATE analysis_jobs
+      SET status = 'processing', attempt_token = ${oldToken}::uuid, result = NULL,
+          finished_at = NULL, delivery_settled = FALSE
+      WHERE id = ${f.id}
+    `;
+    expect(await oldDelivery.getState()).toBe("completed");
+    expect(await f.atStatus("processing")).toMatchObject({ attempts: 1, result: null });
+
+    const secondDatabase = createDatabase(f.databaseUrl);
+    cleanup.push(() => secondDatabase.$disconnect());
+    const secondStore = createAnalysisStore(secondDatabase);
+    const bothObserved = deferred();
+    const replacements: string[] = [];
+    const resumed = deferred();
+    const finish = deferred();
+    let inspections = 0;
+    function interruptAfterRotation(store: typeof f.store): typeof f.store {
+      return {
+        ...store,
+        async replaceCompletedDelivery(row) {
+          if (++inspections === 2) bothObserved.resolve();
+          await bothObserved.promise;
+          const replacement = await store.replaceCompletedDelivery(row);
+          if (!replacement) return;
+          replacements.push(replacement);
+          throw new Error("Worker interrupted after rotation and before enqueue");
+        },
+      };
+    }
+    const compare = vi.fn(async (pins: PinnedComparison) => {
+      resumed.resolve();
+      await finish.promise;
+      return result(pins);
+    });
+    f.startWorker(compare, { store: interruptAfterRotation(f.store) });
+    f.startWorker(compare, { store: interruptAfterRotation(secondStore) });
+    try {
+      await Promise.race([
+        resumed.promise,
+        new Promise<never>((_, reject) => {
+          const timeout = setTimeout(() => {
+            reject(new Error("Replacement did not start"));
+          }, 5_000);
+          timeout.unref();
+        }),
+      ]);
+      expect(inspections).toBe(2);
+      expect(replacements).toHaveLength(1);
+      const processing = await f.store.readDelivery(f.id);
+      expect(processing).toMatchObject({ deliveryToken: replacements[0], attempts: 2 });
+      expect(oldToken && (await f.store.complete(f.id, oldToken, { stale: true }))).toBe(false);
+      expect(oldToken && (await f.store.recordAttemptFailure(f.id, oldToken, "GIT_FAILED"))).toBe(
+        false,
+      );
+      expect(await f.atStatus("processing")).toMatchObject({ attempts: 2, result: null });
+
+      // Redis can replay a superseded delivery. It is acknowledged without claiming the row.
+      await oldDelivery.retry("completed");
+      await f.atQueueState("completed");
+      expect(compare).toHaveBeenCalledTimes(1);
+    } finally {
+      bothObserved.resolve();
+      finish.resolve();
+    }
+    const recovered = await f.atStatus("completed");
+    expect(recovered).toMatchObject({
+      id: f.id,
+      generation: 1,
+      attempts: 2,
+      result: beforeRestore.result,
+    });
+    const row = await f.store.readDelivery(f.id);
+    if (!row) throw new Error("Missing recovered execution");
+    await vi.waitFor(async () => {
+      expect(await (await f.queue.getJob(analysisDeliveryId(row)))?.getState()).toBe("completed");
+      expect(
+        (await f.database.analysisJob.findUniqueOrThrow({ where: { id: f.id } })).deliverySettled,
+      ).toBe(true);
+    }, waitOptions);
+    expect(await f.database.analysisJob.count({ where: { repositoryUrl: f.repositoryUrl } })).toBe(
+      1,
+    );
+    expect(await f.atStatus("completed")).toEqual(recovered);
+  }, 15_000);
+
   it("replays a committed result without comparing again when the commit response is lost", async () => {
     const f = await setup(cleanup);
     const compare = vi.fn((input: PinnedComparison) => Promise.resolve(result(input)));
@@ -1759,4 +2059,135 @@ app.get("/erased", erased);
     expect((await f.atQueueState("failed")).failedReason).toBe("ANALYSIS_UNAVAILABLE");
     expect(readDelivery).toHaveBeenCalledTimes(3);
   });
+
+  it("reports separate API and worker readiness across real dependency outages and recovery", async () => {
+    if (!databaseUrl || !redisUrl) throw new Error("Missing integration service URLs");
+    async function interruptibleConnection(href: string) {
+      const url = new URL(href);
+      const target = { port: Number(url.port), host: url.hostname };
+      const sockets = new Set<ReturnType<typeof createConnection>>();
+      let available = true;
+      const proxy = createTcpServer((incoming) => {
+        if (!available) {
+          incoming.destroy();
+          return;
+        }
+        const upstream = createConnection(target);
+        sockets.add(incoming);
+        sockets.add(upstream);
+        incoming.on("error", () => upstream.destroy());
+        upstream.on("error", () => incoming.destroy());
+        incoming.once("close", () => {
+          sockets.delete(incoming);
+          upstream.destroy();
+        });
+        upstream.once("close", () => {
+          sockets.delete(upstream);
+          incoming.destroy();
+        });
+        incoming.pipe(upstream).pipe(incoming);
+      });
+      proxy.listen(0, "127.0.0.1");
+      await once(proxy, "listening");
+      cleanup.push(async () => {
+        for (const socket of sockets) socket.destroy();
+        proxy.close();
+        await once(proxy, "close");
+      });
+      const address = proxy.address();
+      if (!address || typeof address === "string") throw new Error("Missing proxy address");
+      url.hostname = "127.0.0.1";
+      url.port = String(address.port);
+      return {
+        url: url.href,
+        disconnect() {
+          available = false;
+          for (const socket of sockets) socket.destroy();
+        },
+        connect() {
+          available = true;
+        },
+      };
+    }
+    const postgres = await interruptibleConnection(databaseUrl);
+    const redis = await interruptibleConnection(redisUrl);
+    const database = createDatabase(postgres.url);
+    const queue = createAnalysisQueue(redis.url);
+    cleanup.push(async () => {
+      await queue.close();
+      await database.$disconnect();
+    });
+    const api = await listen(createApp(createAnalysisStore(database), queue));
+    cleanup.push(() => api.close());
+
+    redis.disconnect();
+    const worker = fork(new URL("../src/index.ts", import.meta.url), [], {
+      execArgv: ["--conditions=impactlens-source", "--import", "tsx"],
+      env: {
+        ...process.env,
+        DATABASE_URL: postgres.url,
+        REDIS_URL: redis.url,
+        WORKER_HEALTH_PORT: "0",
+      },
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+    });
+    const exited = once(worker, "exit");
+    cleanup.push(async () => {
+      worker.kill("SIGTERM");
+      expect(await exited).toEqual([0, null]);
+    });
+    if (!worker.stdout || !worker.stderr) throw new Error("Missing worker output");
+    worker.stderr.resume();
+    const lines = createInterface({ input: worker.stdout });
+    const listener = z.object({ event: z.literal("listening"), port: z.number() });
+    let port: number | undefined;
+    lines.on("line", (line) => {
+      const parsed = listener.safeParse(JSON.parse(line));
+      if (parsed.success) port = parsed.data.port;
+    });
+    await vi.waitFor(() => {
+      expect(port).toBeTypeOf("number");
+    }, waitOptions);
+    const workerRequest = (path: string) => realFetch(`http://127.0.0.1:${String(port)}${path}`);
+
+    async function waitForReadiness(
+      service: "api" | "worker",
+      request: typeof workerRequest,
+      unavailable: string[],
+    ) {
+      await vi.waitFor(async () => {
+        expect((await request("/health")).status).toBe(200);
+        const readiness = await request("/ready");
+        const state = z
+          .object({ service: z.string(), unavailable: z.array(z.string()) })
+          .parse(await readiness.json());
+        expect(state.unavailable, service).toEqual(
+          unavailable.length ? expect.arrayContaining(unavailable) : [],
+        );
+        expect({ httpStatus: readiness.status, service: state.service }).toEqual({
+          httpStatus: unavailable.length ? 503 : 200,
+          service,
+        });
+      }, statusWaitOptions);
+    }
+    await Promise.all([
+      waitForReadiness("api", api.request, ["redis"]),
+      waitForReadiness("worker", workerRequest, ["redis", "consumer"]),
+    ]);
+    redis.connect();
+    await Promise.all([
+      waitForReadiness("api", api.request, []),
+      waitForReadiness("worker", workerRequest, []),
+    ]);
+    postgres.disconnect();
+    await Promise.all([
+      waitForReadiness("api", api.request, ["postgresql"]),
+      waitForReadiness("worker", workerRequest, ["postgresql"]),
+    ]);
+    postgres.connect();
+    await Promise.all([
+      waitForReadiness("api", api.request, []),
+      waitForReadiness("worker", workerRequest, []),
+    ]);
+  }, 30_000);
 });

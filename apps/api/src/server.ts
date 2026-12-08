@@ -12,16 +12,12 @@ import { parseApiEnvironment } from "./environment.js";
 
 function reportStartupError(error: unknown, configurationMessage?: string) {
   const isListenError = error instanceof Error && "syscall" in error && error.syscall === "listen";
-  const databaseUnavailable =
-    error instanceof Error && error.message === "PostgreSQL connection check failed";
   console.error(
     JSON.stringify({
       level: "error",
       service: "api",
       event: isListenError ? "listen_failed" : "startup_failed",
-      message:
-        configurationMessage ??
-        (databaseUnavailable ? "PostgreSQL connection check failed" : "Could not start the API"),
+      message: configurationMessage ?? "Could not start the API",
     }),
   );
   process.exitCode = 1;
@@ -43,24 +39,15 @@ async function start() {
     return;
   }
   const { PORT: port, DATABASE_URL: databaseUrl, REDIS_URL: redisUrl } = configuration;
-  const database = databaseUrl ? createDatabase(databaseUrl) : undefined;
-  const queue = database && redisUrl ? createAnalysisQueue(redisUrl) : undefined;
+  const database = createDatabase(databaseUrl);
+  const queue = createAnalysisQueue(redisUrl);
   const server = createServer(
     { headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1_000 },
-    createApp(database && createAnalysisStore(database), queue),
+    createApp(createAnalysisStore(database), queue),
   );
-  const closeServices = () => Promise.all([database?.$disconnect(), queue?.close()]);
+  const closeServices = () => Promise.all([database.$disconnect(), queue.close()]);
 
   try {
-    if (database) {
-      try {
-        await database.$queryRaw`SELECT 1`;
-      } catch {
-        throw new Error("PostgreSQL connection check failed");
-      }
-      console.log(JSON.stringify({ level: "info", service: "api", event: "database_connected" }));
-    }
-
     const listening = once(server, "listening");
     server.listen(port, "127.0.0.1");
     await listening;

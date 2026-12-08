@@ -1,4 +1,6 @@
-import { isPending } from "../../lib/analysis-client";
+import { useEffect, useRef, useState } from "react";
+
+import { isPending, rerunAnalysis } from "../../lib/analysis-client";
 import type { AnalysisJob } from "../../lib/analysis-client";
 import { comparisonSummary } from "../../lib/comparison-summary";
 import { readSavedReport } from "../../lib/impact-report";
@@ -6,15 +8,17 @@ import { Icon } from "./icons";
 import { Tag } from "./report/evidence";
 import { Report } from "./report/report";
 import { RunStatus } from "./run-status";
+import { requestMessage, runHref, selectRun } from "./use-dashboard";
 
 type Props = {
   job: AnalysisJob | null;
   error: string | null;
   notFound: boolean;
   retry: () => void;
+  onRerun: (job: AnalysisJob) => void;
 };
 
-export function RunDetails({ job, error, notFound, retry }: Props) {
+export function RunDetails({ job, error, notFound, retry, onRerun }: Props) {
   const status = job?.status;
   const summary = job && comparisonSummary(job);
   const saved = job && readSavedReport(job);
@@ -47,7 +51,7 @@ export function RunDetails({ job, error, notFound, retry }: Props) {
             </div>
             {!notFound && (
               <button type="button" className="button button-secondary" onClick={retry}>
-                Retry status
+                Retry loading
               </button>
             )}
           </div>
@@ -70,10 +74,36 @@ export function RunDetails({ job, error, notFound, retry }: Props) {
               <span>
                 Attempts <strong>{job.attempts}</strong>
               </span>
+              {job.previousRunId && (
+                <>
+                  <span>
+                    Execution <strong>{job.generation}</strong>
+                  </span>
+                  <a
+                    className="subtle-link"
+                    href={runHref(job.previousRunId)}
+                    onClick={(event) => {
+                      if (
+                        event.button ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      )
+                        return;
+                      event.preventDefault();
+                      if (job.previousRunId) selectRun(job.previousRunId);
+                    }}
+                  >
+                    Previous execution
+                  </a>
+                </>
+              )}
               {saved?.kind === "impact" && !saved.data.complete && (
                 <Tag tone="warning">Partial static analysis</Tag>
               )}
             </div>
+            {!isPending(job) && <RunAgain key={job.id} job={job} onRerun={onRerun} />}
             {status !== "completed" && (
               <ol className="run-steps" aria-label="Analysis progress">
                 <Step label="Queued" state={status === "queued" ? "current" : "done"} />
@@ -139,6 +169,58 @@ export function RunDetails({ job, error, notFound, retry }: Props) {
         )}
       </div>
     </section>
+  );
+}
+
+function RunAgain({ job, onRerun }: { job: AnalysisJob; onRerun: Props["onRerun"] }) {
+  const active = useRef<AbortController | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function runAgain() {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await rerunAnalysis(
+        job,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
+      );
+      if (!controller.signal.aborted) onRerun(next);
+    } catch (error) {
+      if (!controller.signal.aborted) setError(requestMessage(error));
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rerun-actions">
+      <button
+        type="button"
+        className="button button-secondary"
+        disabled={busy}
+        onClick={() => void runAgain()}
+      >
+        {busy ? "Starting rerun…" : "Run again"}
+      </button>
+      {busy && (
+        <span className="sr-only" role="status">
+          Starting a new execution.
+        </span>
+      )}
+      {error && (
+        <p className="notice notice-danger" role="alert">
+          <Icon name="warning" />
+          <span>Could not start the rerun. {error}</span>
+        </p>
+      )}
+    </div>
   );
 }
 
