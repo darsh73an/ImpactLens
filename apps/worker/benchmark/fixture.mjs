@@ -43,6 +43,7 @@ export function createFixture(name, workspace, additionalHeads = 0) {
   let sourceBytes = 0;
   const groups = fixtureSizes[name];
   git("init", "--quiet", "--template=", "--object-format=sha1", "--initial-branch=main");
+  writeFileSync(join(directory, "package.json"), '{"dependencies":{"next":"16.0.0"}}\n');
   for (let index = 0; index < groups; index++) {
     const paths = groupPaths(index);
     for (const [path, text] of [

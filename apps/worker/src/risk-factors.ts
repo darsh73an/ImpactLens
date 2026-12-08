@@ -127,9 +127,27 @@ export function calculateRiskFactors(
   );
 
   // Surface comparison is independent of reverse BFS and its traversal limits.
-  const surface = !files.length
+  const delta = !files.length
     ? { added: [], removed: [] }
     : routes && routeSurfaceChanges(files, routes.base, routes.head);
+  const confirmedRemovals = new Set(
+    revisions.base.affectedEndpoints
+      .filter(({ status }) => status === "removed")
+      .map(({ route }) => publicRouteKey(route)),
+  );
+  const surface = delta && {
+    added: delta.added,
+    removed: delta.removed.map((removal) => ({
+      ...removal,
+      confirmed: !!removal.edit && confirmedRemovals.has(publicRouteKey(removal)),
+    })),
+  };
+  if (
+    surface?.removed.some((entry) => entry.edit && !entry.confirmed) &&
+    !contractReasons.length &&
+    !uncertainRouteSurface
+  )
+    contractReasons.push("removal-indeterminate");
   if (files.length && uncertainRouteSurface) contractReasons.push("route-surface-uncertain");
   const deltas = surface ? [...surface.added, ...surface.removed] : [];
   const anchoredChanges = deltas.filter(({ edit }) => edit !== null).length;
@@ -138,7 +156,7 @@ export function calculateRiskFactors(
   const A = factor(
     20 * anchoredChanges,
     contractReasons,
-    "Twenty points per added or removed statically recognized Express or Next.js public method/path shape with a Git-backed registration or mount edit, capped at 100. A method or path replacement counts as one removal and one addition. When the score is unavailable, catalogue deltas are candidates.",
+    "Twenty points per added or removed statically recognized Express or Next.js public method/path shape with a Git-backed registration or mount edit, capped at 100. A method or path replacement counts as one removal and one addition. Explicit handlers covered by another supported registration or implicit method do not count as removals. Each removal records its own confirmation evidence.",
     {
       routeSurface: surface ?? null,
       anchoredChanges: surface ? anchoredChanges : null,

@@ -121,7 +121,8 @@ function RawEvidence({ id, factors, pins }: { id: FactorId; factors: Factors; pi
                 <li className="report-row report-evidence-row" key={index}>
                   <div className="report-meta">
                     <Tag tone={kind === "removed" ? "danger" : "success"}>
-                      {factors.A.score === null && "Candidate "}
+                      {("confirmed" in entry ? !entry.confirmed : factors.A.score === null) &&
+                        "Candidate "}
                       {humanize(kind)}
                     </Tag>{" "}
                     <code>

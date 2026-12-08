@@ -98,7 +98,8 @@ it("matches all labelled impacts and retains exact evidence for shared handlers,
       " ",
     );
   expect(result.routes.base.findings.map(label).sort()).toEqual([
-    "express GET /gone removed -",
+    // The unchanged dynamic GET in server.js can still match /gone.
+    "express GET /gone indeterminate -",
     "next-app DELETE /api/legacy removed 0",
     "next-pages unspecified /api/files/[[...parts]] removed 0",
   ]);

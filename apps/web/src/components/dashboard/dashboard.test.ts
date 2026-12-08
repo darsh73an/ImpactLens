@@ -1,7 +1,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { analysisVersion, testImpactAnalysisVersion } from "@impactlens/shared/analysis";
+import {
+  dependencyImpactAnalysisVersion,
+  analysisVersion,
+  testImpactAnalysisVersion,
+} from "@impactlens/shared/analysis";
 
 import {
   getAnalysis,
@@ -13,7 +17,10 @@ import type { AnalysisJob } from "../../lib/analysis-client";
 import { buildImpactReport } from "../../../../worker/src/impact-report";
 import { emptyReportRevision } from "../../../../worker/test/impact-report-fixture";
 import { readSavedReport } from "../../lib/impact-report";
+import type { SavedImpactReport } from "../../lib/impact-report";
 import { History } from "./history";
+import { Endpoints } from "./report/endpoints";
+import { Risk } from "./report/risk";
 import { RunDetails } from "./run-details";
 
 const job: AnalysisJob = {
@@ -77,7 +84,7 @@ describe("dashboard state rendering", () => {
     expect(html).not.toContain(text);
   });
 
-  it.each([testImpactAnalysisVersion, analysisVersion])(
+  it.each([testImpactAnalysisVersion, dependencyImpactAnalysisVersion, analysisVersion])(
     "renders a backend-generated %s report and keeps exact-diff history browsable",
     (analyzerVersion) => {
       const { baseSha, headSha, repositoryUrl } = job;
@@ -116,6 +123,93 @@ describe("dashboard state rendering", () => {
       expect(oldHtml).not.toContain("Recommended tests");
     },
   );
+
+  it("renders head availability notes and separates confirmed removals from candidate deltas", () => {
+    const { baseSha, headSha, repositoryUrl } = job;
+    const baseReport = buildImpactReport(
+      { baseSha, headSha, repositoryUrl, complete: true, files: [] },
+      {
+        base: emptyReportRevision(repositoryUrl, baseSha),
+        head: emptyReportRevision(repositoryUrl, headSha),
+      },
+    ) as unknown as SavedImpactReport;
+    const registration = {
+      path: "server.ts",
+      range: { start: { offset: 0, line: 3, column: 1 }, end: { offset: 20, line: 3, column: 21 } },
+    };
+    if (!baseReport.riskFactors) throw new Error("Missing base risk factors");
+    const report: SavedImpactReport = {
+      ...baseReport,
+      revisions: {
+        ...baseReport.revisions,
+        base: {
+          ...baseReport.revisions.base,
+          affectedEndpoints: [
+            {
+              status: "observed",
+              route: {
+                category: "PUBLIC_ENTRYPOINT",
+                framework: "express",
+                method: "GET",
+                path: "/x",
+                pathKind: "literal",
+                registration,
+                mounts: [],
+                handlers: [],
+              },
+              registrationChanges: [{ side: "base", source: registration }],
+              headAvailability: { via: "all-methods", registration },
+            },
+          ],
+        },
+      },
+      riskFactors: {
+        ...baseReport.riskFactors,
+        A: {
+          ...baseReport.riskFactors.A,
+          score: null,
+          reasons: ["changed-files-outside-analysis"],
+          evidence: {
+            anchoredChanges: 1,
+            uncertainRouteSurface: 0,
+            routeSurface: {
+              added: [],
+              removed: [
+                {
+                  framework: "express",
+                  method: "GET",
+                  path: "/gone",
+                  registration,
+                  edit: { side: "base", source: registration },
+                  confirmed: true,
+                },
+                {
+                  framework: "express",
+                  method: "POST",
+                  path: "/maybe",
+                  registration,
+                  edit: { side: "base", source: registration },
+                  confirmed: false,
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const pins = { repositoryUrl, baseSha, headSha };
+    const indexes = {
+      base: { nodes: new Map(), edges: new Map() },
+      head: { nodes: new Map(), edges: new Map() },
+    };
+    const endpointsHtml = renderToStaticMarkup(
+      createElement(Endpoints, { report, indexes, pins, openGraph: vi.fn() }),
+    );
+    expect(endpointsHtml).toContain("Head availability is supported by all methods evidence.");
+    const riskHtml = renderToStaticMarkup(createElement(Risk, { report, pins, inspect: vi.fn() }));
+    expect(riskHtml).toContain(">Removed<");
+    expect(riskHtml).toContain(">Candidate Removed<");
+  });
 
   it("shows loading separately from empty history and API failure", () => {
     expect(renderHistory(null, true)).toContain("Loading comparison history");

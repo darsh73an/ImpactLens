@@ -9,7 +9,10 @@ const common: RepositoryFile[] = [
     path: "tsconfig.json",
     text: '{"files":["src/core.test.d.ts"],"include":["src/**/*","app/**/*"],"exclude":["**/*.test.*","**/*.spec.*"]}\n',
   },
-  { path: "package.json", text: '{"scripts":{"test":"exit 77","prepare":"exit 78"}}\n' },
+  {
+    path: "package.json",
+    text: '{"dependencies":{"next":"16.0.0"},"scripts":{"test":"exit 77","prepare":"exit 78"}}\n',
+  },
   {
     path: "src/wrapper.ts",
     text: 'import { value } from "./core";\nexport function wrap() { return value(); }\n',

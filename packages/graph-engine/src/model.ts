@@ -63,6 +63,7 @@ const symbolName = z.string().max(maxSymbolNameLength);
 const symbolData = z
   .object({
     name: symbolName,
+    declarationSpace: z.enum(["type", "runtime", "both", "unknown"]).optional(),
     kind: z.enum([
       "function",
       "class",
@@ -91,9 +92,10 @@ const symbolData = z
       .array(z.object({ name: symbolName, typeOnly: z.boolean() }))
       .max(graphLimits.maxSymbols),
   })
-  .transform(({ name, kind, scope, range, nameRange, exports }) => ({
+  .transform(({ name, kind, declarationSpace, scope, range, nameRange, exports }) => ({
     name,
     kind,
+    ...(declarationSpace && { declarationSpace }),
     scope,
     range,
     ...(nameRange ? { nameRange } : {}),

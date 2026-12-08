@@ -20,7 +20,7 @@ type FloorReason = keyof typeof floorRules;
 /** References point to confirmed evidence in the report using JSON Pointer. */
 export type ConfirmedRiskEvidence = Partial<Record<FloorReason, readonly string[]>>;
 
-const riskModel = { version: "risk-score-v1", affectedEntryPointThreshold: 5 } as const;
+const riskModel = { version: "risk-score-v2", affectedEntryPointThreshold: 5 } as const;
 type RiskModel = Readonly<{ version: string; affectedEntryPointThreshold: number }>;
 type RiskSeverity = "Low" | "Moderate" | "High" | "Critical" | "Insufficient evidence";
 
@@ -74,15 +74,23 @@ export function scoreRisk(
 
   let severity: RiskSeverity;
   let severityExplanation: string;
-  if (score !== null && score >= 75) {
+  const semanticEvidence =
+    factors.D.score !== null || factors.A.score !== null || factors.T.score !== null;
+  const criticalEvidence = !coreEvidenceIncomplete;
+  if (score !== null && score >= 75 && criticalEvidence) {
     severity = "Critical";
     severityExplanation = "The weighted score is in the Critical range.";
-  } else if (severityFloors.length && (score === null || score < 50)) {
+  } else if (severityFloors.length) {
     severity = "High";
     severityExplanation = "Confirmed evidence requires at least High severity.";
   } else if (score === null) {
     severity = "Insufficient evidence";
     severityExplanation = "No risk factors are available.";
+  } else if (!semanticEvidence || (score >= 75 && !criticalEvidence)) {
+    severity = "Insufficient evidence";
+    severityExplanation = !semanticEvidence
+      ? "Behavioral severity requires dependency, contract or runtime test evidence. The numerical score reflects the available factors."
+      : "Critical severity requires complete core analysis with verified churn, dependency and contract factors.";
   } else if (score >= 50) {
     severity = "High";
     severityExplanation = "The weighted score is in the High range.";

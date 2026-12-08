@@ -11,8 +11,10 @@ import {
   analysisQueueName,
   analysisVersion,
   createAnalysisQueue,
+  dependencyImpactAnalysisVersion,
   factorImpactAnalysisVersion,
   impactReportVersion,
+  testImpactReportVersion,
   isAnalysisErrorCode,
   legacyAnalysisVersion,
   previousImpactAnalysisVersion,
@@ -106,8 +108,15 @@ export function startAnalysisWorker({
     const factorImpact = analyzerVersion === factorImpactAnalysisVersion;
     const scoringImpact = analyzerVersion === scoringImpactAnalysisVersion;
     const testImpact =
-      analyzerVersion === analysisVersion || analyzerVersion === testImpactAnalysisVersion;
-    const expectedReportVersion = testImpact ? impactReportVersion : previousImpactReportVersion;
+      analyzerVersion === analysisVersion ||
+      analyzerVersion === dependencyImpactAnalysisVersion ||
+      analyzerVersion === testImpactAnalysisVersion;
+    const expectedReportVersion =
+      analyzerVersion === analysisVersion
+        ? impactReportVersion
+        : testImpact
+          ? testImpactReportVersion
+          : previousImpactReportVersion;
     let failure: AnalysisErrorCode | undefined;
     if (
       (!legacy && !previousImpact && !factorImpact && !scoringImpact && !testImpact) ||

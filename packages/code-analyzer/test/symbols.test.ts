@@ -440,3 +440,50 @@ export const inMain = true;`),
     });
   });
 });
+
+it("preserves declaration-level evidence for erased signatures, ambient members and dual-space values", async () => {
+  const { symbols } = await analyzer.indexSymbols(
+    [
+      file(`
+interface Contract { onlyProp: number; onlyMethod(): void }
+type Alias = { optional?: string };
+declare class Ambient { declared(): void; }
+abstract class Concrete {
+  abstract erased: string;
+  declare external: number;
+  active = 1;
+  implemented() { return this.active; }
+}
+function overload(x: string): string;
+function overload(x: string) { return x; }
+enum Mode { Ready }
+const enum Inline { Erased }
+export type { Concrete as TypeExport };
+export { Concrete as ValueExport };
+`),
+    ],
+    revision,
+  );
+  const spaces = Object.fromEntries(symbols.map((s) => [s.name, s.declarationSpace]));
+  expect(spaces).toMatchObject({
+    onlyProp: "type",
+    onlyMethod: "type",
+    optional: "type",
+    declared: "type",
+    erased: "type",
+    external: "type",
+    active: "runtime",
+    implemented: "runtime",
+    Concrete: "both",
+    Mode: "both",
+    Ready: "both",
+    Inline: "type",
+    Erased: "type",
+    TypeExport: "type",
+    ValueExport: "both",
+  });
+  expect(symbols.filter((s) => s.name === "overload").map((s) => s.declarationSpace)).toEqual([
+    "type",
+    "runtime",
+  ]);
+});

@@ -6,9 +6,9 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day:** Day 31 of 40 — COMPLETED
-- **Current milestone:** Dependency graph correctness (H1, H2) — COMPLETED
-- **Next action:** Day 32 risk scoring and endpoint correctness is ready for a separate session and remains NOT STARTED.
+- **Current day** — Day 32 of 40, COMPLETED
+- **Current milestone** — Risk scoring and endpoint correctness (H3, H4, M1–M3), COMPLETED
+- **Next action** — Day 33 analysis rerun, worker readiness and recovery is ready for a separate session and remains NOT STARTED.
 - **Last updated:** 2026-12-08
 
 Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
@@ -56,14 +56,14 @@ Update the status and evidence column immediately after completing each feature.
 | F24 | Bounded reverse-BFS impact analysis | DONE | Multi-source traversal supports edge-kind filters and reports depth, node, edge, runtime and memory truncation. Tests cover cycles, self-references, duplicate paths, disconnected nodes and deterministic replay. |
 | F25 | Direct/transitive impact paths and uncertainty reporting | DONE | Exact diff ranges select revision-scoped roots. Labelled fixtures verify shortest symbol and file paths, separate runtime evidence, preserved uncertainty and base evidence for deleted code. Production graph reload reproduced the results. |
 | F26 | Express route and entry-point detection | DONE | Static application and router bindings resolve ordered middleware, nested mount prefixes and route handlers. Positive and negative fixtures verify route and source evidence. |
-| F27 | Next.js route and entry-point detection | DONE | App Router method exports and Pages API default handlers are linked to the graph under supported file conventions. Fixtures verify route templates, duplicates and unresolved exports. |
+| F27 | Next.js route and entry-point detection | DONE | App Router method exports and Pages API default handlers are linked to the graph within metadata-backed projects. Fixtures verify workspace boundaries, route templates, duplicates and unresolved exports. |
 | F28 | GitHub Check Run publishing | DESCOPED | The planned report is displayed locally. |
 | F29 | Idempotent pull-request summary comment | DESCOPED | The planned report is displayed locally. |
 | F30 | Change complexity risk factor | DONE | Verified Git line churn yields a 0–100 factor. Omitted line evidence yields `null` and retains the known counts. |
 | F31 | Dependency impact risk factor | DONE | Pinned symbol, file, depth, and endpoint evidence yields a 0–100 factor. Runtime, type-only, runtime-unconfirmed, and incomplete evidence remain explicit. |
-| F32 | Test evidence gap and contract impact factors | DONE | The HTTP contract factor uses pinned registration edits. The test factor uses the proportion of eligible head symbols without direct runtime static test links and is unavailable when evidence is insufficient. |
-| F33 | Missing-factor weight normalization and evidence coverage | DONE | `risk-score-v1` renormalizes available weights, explains each contribution, reports coverage independently, and withholds Low severity when core evidence is incomplete. |
-| F34 | Confirmed severity-floor rules | DONE | Pinned HTTP removal and five-entry-point fixtures enforced High severity with traceable evidence. Uncertain relationships supplied no override. The scorer's destructive schema rule passed with supplied fixture evidence. |
+| F32 | Test evidence gap and contract impact factors | DONE | The HTTP contract factor uses pinned registration edits. The test factor measures the proportion of eligible runtime head declarations without direct runtime static test links and is unavailable when evidence is insufficient. |
+| F33 | Missing-factor weight normalization and evidence coverage | DONE | `risk-score-v2` renormalizes available weights and reports coverage independently. Churn-only scores have insufficient behavioral evidence. Low and Critical require complete core evidence. |
+| F34 | Confirmed severity-floor rules | DONE | Confirmed HTTP removals and impacts that reach the entry-point threshold enforce High severity. Each HTTP removal is assessed independently of aggregate contract-factor availability. The destructive schema rule was verified with supplied fixture evidence. |
 | F35 | Test-file discovery and test recommendations | DONE | Pinned reports rank supported JS/TS test files using resolved dependencies, cite source evidence, label filename suggestions, and report missing or unavailable links. Labelled and real-service fixtures verify selection and ranking. |
 | F36 | Public repository submission and comparison dashboard | DONE | The browser validated and submitted a public comparison, showed both full commit SHAs and the queue state, rendered persisted completion, and reopened the saved run from history. |
 | F37 | Interactive dependency graph with React Flow | DONE | Chromium verified pinned graph views, keyboard and touch selection, filtering, zoom, panning, and isolated shortest paths. Projection tests enforce node and edge limits. |
@@ -145,7 +145,7 @@ The audit findings below use the independent audit IDs. The original milestone I
 | Day | Milestone | Audit findings | Status |
 |---:|---|---|---|
 | 31 | Dependency graph correctness | H1, H2 | COMPLETED |
-| 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | NOT STARTED |
+| 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | COMPLETED |
 | 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | NOT STARTED |
 | 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | NOT STARTED |
 | 35 | User ownership, isolated history and account controls | — | NOT STARTED |
@@ -731,6 +731,16 @@ Warm submit-to-commit latency in milliseconds, shown as median / nearest-rank p9
 - **Quality checks.** On Node.js 22.23.5, `npm test -- --maxWorkers=1` passed **454 tests across 33 files** in 161.94 seconds with zero skips, including all 31 service-backed tests. All five migrations applied to a disposable PostgreSQL 18.6 database. Integration tests used that database and a separate Redis 8.0.5 instance. `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build` and `git diff --check` passed. Turbopack initially reported a port-bind failure. Moving aside the generated Turbopack cache and rerunning the original build with loopback access resolved it.
 - **Cleanup.** Both test instances stopped, their ports stopped accepting connections, and their temporary directory was removed. All database writes for verification targeted the disposable database.
 - **Scope.** Static dispatch and supported JS/TS and route patterns still govern coverage. Dynamic dispatch, deferred callback scheduling, unresolved bindings and unsupported framework conventions can limit findings. The additional records count against the existing resource limits. The local-first workflow remains on loopback. Shared deployment readiness is tracked through Days 34–40.
+
+### Day 32 verification notes
+
+- **H3 and H4.** Git comparisons verified that Express GET still supplies HEAD, supported Next.js App Router registrations still supply implicit OPTIONS, and an Express parameter-name change preserves the method/path shape. An explicit Express wildcard also preserves availability. A genuine deletion of `GET /gone` retained its confirmed removal and High severity floor with and without an unrelated Markdown edit. When an omitted routing input or a potentially overlapping replacement could hide the endpoint, the removal remained indeterminate.
+- **M1 and M2.** A docs-only comparison had a numeric score of 100, 30% evidence coverage, and **Insufficient evidence** severity. Declaration-space evidence excludes erased declarations from runtime test-gap scoring. In the mixed type/runtime fixture, four declarations were eligible and one had a confirmed static test link, producing a gap score of 75.
+- **M3.** Confirmed a Next.js endpoint inside a metadata-backed workspace application and recorded a convention-only root candidate as ambiguous. Compiler fixtures also covered per-project root precedence, separate applications with identical routes, malformed metadata, and inert configuration files.
+- **Versioning and compatibility.** New runs use `impact-analysis-v6`, `impact-report-v3`, `risk-score-v2`, `test-recommendations-v2`, `typescript-route-symbols-v2`, and `typescript-routes-v3`. Historical-format v4/v5 fixtures used separate run IDs, reloadable graphs and snapshots, and stable saved reports. The dashboard accepts all three impact report formats. V6 recorded two snapshot misses and two compiler requests for the same historical pins. A replay with two compatible v6 snapshots made zero compiler requests and produced a byte-identical report with identical graphs.
+- **Verification.** On Node.js 22.23.5, `npm test -- --maxWorkers=1` passed **483 tests across 33 files** in 102.20 seconds with zero failures and zero skips. The 37 service-backed cases included 29 analysis job, seven PostgreSQL graph persistence, and one web report integration test. The reused disposable PostgreSQL 18.6 database had all five migrations applied, and the suite used an isolated Redis 8.0.5 instance. Lint, formatting, typecheck, production build, and `git diff --check` passed. The production web build prerendered `/`.
+- **Resumption and cleanup.** Recovered an earlier full run with 458 passes and two failures and a later targeted run with 53 passes. The final full run supersedes those results. Verified that the disposable services stopped, their ports were clear, and the Day 32 scratch resources were removed.
+- **Scope.** Route detection remains static and bounded. Dynamic or overlapping registrations, custom routing, and missing routing inputs can leave removals indeterminate. Test recommendations use static evidence. Compatibility checks covered persisted historical formats and snapshot reads.
 
 ## 7. Update rules
 

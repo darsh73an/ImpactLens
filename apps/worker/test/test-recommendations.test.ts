@@ -1,9 +1,11 @@
+import type { GraphEdge, GraphNode } from "@impactlens/graph-engine";
 import { beforeAll, expect, it } from "vitest";
 
 import { typeScriptAnalyzer } from "../../../packages/code-analyzer/test/compiled-analyzer.js";
 import { analyzeComparisonSources } from "../src/analysis-pipeline.js";
 import type { ImpactReport } from "../src/impact-report.js";
 import { testSourceStem } from "../src/test-discovery.js";
+import { recommendRegressionTests } from "../src/test-recommendations.js";
 import {
   measureRecommendations,
   regressionDiff,
@@ -51,7 +53,7 @@ it("discovers literal test and spec markers across supported JS and TS extension
 it("ranks direct links ahead of indirect candidates and puts filename matches last", () => {
   const found = recommendations(report);
   expect(found).toMatchObject({
-    version: "test-recommendations-v1",
+    version: "test-recommendations-v2",
     complete: true,
     status: "linked",
     execution: "not-run",
@@ -318,4 +320,74 @@ it("produces byte-identical ranking and evidence after reversing source and chan
     typeScriptAnalyzer,
   );
   expect(JSON.stringify(replay)).toBe(JSON.stringify(report));
+});
+
+it("falls back to declaration kind when a historical graph omits declarationSpace", () => {
+  const historical = structuredClone(report);
+  const recommendations = historical.testRecommendations;
+  if (!recommendations) throw new Error("Missing test recommendations");
+  function toRevisionInput(revision: (typeof historical.revisions)["head"]) {
+    if (!revision.graph) throw new Error("Missing revision graph");
+    const nodes = new Map<string, GraphNode>(
+      revision.evidence.nodes.map((node) => {
+        if (node.kind === "symbol") {
+          const legacySymbol = { ...node.symbol };
+          delete legacySymbol.declarationSpace;
+          return [node.id, { ...node, symbol: legacySymbol }];
+        }
+        return [node.id, node];
+      }),
+    );
+    const edges = revision.evidence.edges.map(({ edge }) => edge);
+    const outgoing = new Map<string, GraphEdge[]>();
+    const incoming = new Map<string, GraphEdge[]>();
+    for (const edge of edges) {
+      const outList = outgoing.get(edge.sourceId) ?? [];
+      outList.push(edge);
+      outgoing.set(edge.sourceId, outList);
+      const inList = incoming.get(edge.targetId) ?? [];
+      inList.push(edge);
+      incoming.set(edge.targetId, inList);
+    }
+    return {
+      inputs: revision.inputs,
+      testFiles: [] as string[],
+      skipped: revision.skipped,
+      diagnostics: revision.diagnostics,
+      diagnosticsTruncated: revision.diagnosticsTruncated,
+      graph: {
+        id: revision.graph.id,
+        contentHash: revision.graph.contentHash,
+        scope: revision.graph.scope,
+        nodes,
+        edges,
+        outgoing,
+        incoming,
+        uncertain: [],
+      },
+      routes: {
+        revision: { repositoryId: report.repositoryUrl, commitSha: revision.commitSha },
+        analyzerVersion: "typescript-route-symbols-v1",
+        dependencyAnalyzerVersion: "typescript-dependencies-v4",
+        routeAnalyzerVersion: "typescript-routes-v2",
+        routes: [],
+        routeObservations: [],
+      },
+    };
+  }
+  const recomputed = recommendRegressionTests(report.revisions, {
+    base: {
+      ...toRevisionInput(historical.revisions.base),
+      testFiles: recommendations.revisions.base.files.map(({ path }) => path),
+    },
+    head: {
+      ...toRevisionInput(historical.revisions.head),
+      testFiles: recommendations.revisions.head.files.map(({ path }) => path),
+    },
+  });
+  expect(recomputed.gap.targets.map(({ symbolId }) => symbolId)).toEqual(
+    report.testRecommendations?.gap.targets.map(({ symbolId }) => symbolId),
+  );
+  expect(recomputed.gap.linked).toBe(3);
+  expect(recomputed.gap.withoutConfirmedLink).toBe(1);
 });

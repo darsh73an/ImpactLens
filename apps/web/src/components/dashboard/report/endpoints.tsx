@@ -161,6 +161,19 @@ export function Endpoints({
                         />
                       );
                     })}
+                    {finding.headAvailability && (
+                      <p className="report-muted">
+                        Head availability is supported by{" "}
+                        {humanize(finding.headAvailability.via).toLowerCase()} evidence. Handler
+                        behavior may differ.{" "}
+                        <Source
+                          pins={pins}
+                          side="head"
+                          path={finding.headAvailability.registration.path}
+                          first={finding.headAvailability.registration.range.start.line}
+                        />
+                      </p>
+                    )}
                     {finding.status === "indeterminate" && (
                       <p className="report-muted">
                         Available route evidence cannot confirm whether this endpoint was removed.

@@ -12,7 +12,7 @@ function factors(C: number | null, D = C, T = C, A = C, H = C) {
 it("normalizes weights for missing historical evidence and reconciles each contribution", () => {
   const result = scoreRisk(factors(10, 20, 30, 40, null), complete);
   expect(result).toMatchObject({
-    modelVersion: "risk-score-v1",
+    modelVersion: "risk-score-v2",
     score: 2000 / 90,
     evidenceCoverage: { ratio: 0.9, level: "high", status: "partial" },
   });
@@ -156,5 +156,37 @@ it("records the model version and uses its configured entry point threshold on r
     severity: "High",
     severityFloors: [{ reason: "affected-public-entry-points" }],
     affectedEntryPointThreshold: 1,
+  });
+});
+
+it("requires semantic evidence through every churn-only severity boundary", () => {
+  for (const score of [0, 30, 50, 75, 100]) {
+    const input = factors(score, null, null, null, null);
+    const result = scoreRisk(input, complete);
+    expect(result).toMatchObject({
+      score,
+      severity: "Insufficient evidence",
+      evidenceCoverage: { ratio: 0.3 },
+    });
+    expect(result.contributions[0].normalizedWeight).toBe(1);
+    expect(scoreRisk(input, complete)).toEqual(result);
+  }
+});
+
+it("reserves Critical for covered core analysis and independently honors a verified floor", () => {
+  const input = factors(100, 100, null, null, null);
+  expect(scoreRisk(input, complete)).toMatchObject({
+    score: 100,
+    severity: "Insufficient evidence",
+  });
+  expect(scoreRisk(factors(90), { ...complete, analysisComplete: false }).severity).toBe(
+    "Insufficient evidence",
+  );
+  expect(
+    scoreRisk(input, { ...complete, confirmed: { "breaking-public-api": ["/verified"] } }),
+  ).toMatchObject({ score: 100, severity: "High" });
+  expect(scoreRisk(factors(90, 90, null, 90, null), complete)).toMatchObject({
+    score: 90,
+    severity: "Critical",
   });
 });

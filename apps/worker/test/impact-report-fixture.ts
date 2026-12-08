@@ -29,7 +29,10 @@ const shared: RepositoryFile[] = [
     text: 'import "./missing";\nimport "external-fixture";\nimport * as names from "./barrel";\nexport function load(path: string) { names.competing(); return import(path); }\n',
   },
   // The pipeline reads this inert metadata without running package scripts.
-  { path: "package.json", text: '{"scripts":{"prepare":"exit 77"}}\n' },
+  {
+    path: "package.json",
+    text: '{"dependencies":{"next":"16.0.0"},"scripts":{"prepare":"exit 77"}}\n',
+  },
 ];
 
 const baseLogic =

@@ -210,12 +210,7 @@ export function describeTypeScriptProject(
   const indexedSources = new Map(indexedFiles.map(([source, { path }]) => [source, path]));
   const routes =
     operation === "routes"
-      ? prepareTypeScriptRoutes(
-          program,
-          project.host,
-          indexedSources,
-          project.files.map(({ path }) => path),
-        )
+      ? prepareTypeScriptRoutes(program, project.host, indexedSources, project.files)
       : undefined;
   const index = createSymbolIndex(program, revision, !!operation, routes?.callbacks);
   for (const path of skipped) index.skipFile(path);

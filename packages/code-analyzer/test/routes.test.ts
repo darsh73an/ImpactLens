@@ -137,6 +137,7 @@ it("marks dynamic mounts and cycles and respects middleware order and prefix bou
 it("supports Next root precedence, top-level handlers and optional catchalls with ambiguity evidence", async () => {
   const result = await analyzer.identifyRoutes(
     files({
+      "package.json": '{"dependencies":{"next":"16.0.0"}}',
       "app/route.js": "export async function HEAD() {}",
       "app/[...parts]/route.ts": "export const OPTIONS = () => 1;",
       "app/(x)/conflict/route.ts": "export const GET = () => 1;",
@@ -180,4 +181,32 @@ it("caps expansion of repeated mounts and releases the compiler slot after failu
     ),
   ).rejects.toMatchObject({ code: "PARSER_LIMIT" });
   await expect(analyzer.identifyRoutes([], revision)).resolves.toMatchObject({ routes: [] });
+});
+
+it("keeps Next applications separate and records missing or conflicting project evidence", async () => {
+  const get = "export function GET() {}";
+  const result = await analyzer.identifyRoutes(
+    files({
+      "package.json": '{"workspaces":["apps/*","packages/*"]}',
+      "apps/site/package.json": '{"dependencies":{"next":"16"}}',
+      "apps/site/src/app/shop/[sku]/route.ts": get,
+      "apps/admin/package.json": '{"private":true}',
+      "apps/admin/next.config.mjs": 'throw new Error("must never execute");',
+      "apps/admin/src/app/shop/[id]/route.ts": get,
+      "packages/library/package.json": '{"peerDependencies":{"next":"*"}}',
+      "packages/library/app/status/route.ts": get,
+      "apps/broken/package.json": "{invalid",
+      "apps/broken/next.config.ts": 'throw new Error("must never execute")',
+      "apps/broken/pages/api/status.ts": "export default function status() {}",
+    }),
+    revision,
+  );
+  expect(result.routes.map((r) => [r.path, r.nextProject?.evidence]).sort()).toEqual([
+    ["/shop/[id]", "apps/admin/next.config.mjs"],
+    ["/shop/[sku]", "apps/site/package.json"],
+  ]);
+  expect(result.routeObservations.map((o) => [o.projectRoot, o.reason]).sort()).toEqual([
+    ["apps/broken", "framework-evidence"],
+    ["packages/library", "framework-evidence"],
+  ]);
 });

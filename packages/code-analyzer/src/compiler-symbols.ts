@@ -194,13 +194,51 @@ function discriminator(node: ts.Node, source: ts.SourceFile, isStatic: boolean):
   ]);
 }
 
+function declarationSpace(
+  node: ts.Node,
+  checker: ts.TypeChecker,
+  erased: boolean,
+): SourceSymbol["declarationSpace"] {
+  if (
+    erased ||
+    ts.isMethodSignature(node) ||
+    ts.isPropertySignature(node) ||
+    ts.isInterfaceDeclaration(node) ||
+    ts.isTypeAliasDeclaration(node) ||
+    (ts.isFunctionLike(node) && !("body" in node && node.body))
+  )
+    return "type";
+
+  if (ts.isExportSpecifier(node)) {
+    if (ts.isTypeOnlyImportOrExportDeclaration(node)) return "type";
+    const alias = checker.getSymbolAtLocation(node.name);
+    if (!alias || !(alias.flags & ts.SymbolFlags.Alias)) return "unknown";
+    const target = checker.getAliasedSymbol(alias);
+    if (!target.declarations?.length) return "unknown";
+    // The pinned compiler tracks type-only aliases through intermediate re-exports.
+    const compiler = checker as ts.TypeChecker & {
+      getTypeOnlyAliasDeclaration(symbol: ts.Symbol): ts.Declaration | undefined;
+    };
+    if (compiler.getTypeOnlyAliasDeclaration(alias) || !(target.flags & ts.SymbolFlags.Value))
+      return "type";
+    return target.flags & ts.SymbolFlags.Type ? "both" : "runtime";
+  }
+  if (ts.isModuleDeclaration(node)) {
+    const symbol = checker.getSymbolAtLocation(node.name);
+    return symbol && symbol.flags & ts.SymbolFlags.ValueModule ? "both" : "type";
+  }
+  return ts.isClassLike(node) || ts.isEnumDeclaration(node) || ts.isEnumMember(node)
+    ? "both"
+    : "runtime";
+}
+
 export function createSymbolIndex(
   program: ts.Program,
   revision: SourceRevision,
   trackNodes = false,
   routeCallbacks?: ReadonlySet<ts.Node>,
 ) {
-  const analyzerVersion = routeCallbacks ? "typescript-route-symbols-v1" : "typescript-symbols-v1";
+  const analyzerVersion = routeCallbacks ? "typescript-route-symbols-v2" : "typescript-symbols-v2";
   const symbols: SourceSymbol[] = [];
   const declarations = new Map<ts.Node, SourceSymbol>();
   const symbolFilesSkipped: string[] = [];
@@ -219,7 +257,7 @@ export function createSymbolIndex(
       return previous === 0 ? group : hash([group, previous]);
     }
 
-    function visit(node: ts.Node, scope: Scope): Scope {
+    function visit(node: ts.Node, scope: Scope, erased: boolean): Scope {
       const modifiers = modifiersOf(node);
       const candidate =
         describeDeclaration(node, modifiers) ??
@@ -278,6 +316,13 @@ export function createSymbolIndex(
         name,
         kind,
         scope,
+        declarationSpace: declarationSpace(
+          node,
+          checker,
+          erased ||
+            (ts.isPropertyDeclaration(node) &&
+              modifiers.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword)),
+        ),
         range: sourceRange(source, candidate.span ?? node),
         nameRange: nameNode ? sourceRange(source, nameNode) : undefined,
         exports: [...exports.values()],
@@ -291,17 +336,31 @@ export function createSymbolIndex(
       return { key, kind, symbolKey: key };
     }
 
-    const pending: { node: ts.Node; scope: Scope }[] = [{ node: source, scope: null }];
+    const options = program.getCompilerOptions();
+    const preserveConstEnums =
+      options.preserveConstEnums ?? (options.isolatedModules || options.verbatimModuleSyntax);
+    const pending = [
+      { node: source as ts.Node, scope: null as Scope, erased: source.isDeclarationFile },
+    ];
     while (pending.length) {
       const current = pending.pop();
       if (!current) break;
-      const scope = visit(current.node, current.scope);
+      const erased =
+        current.erased ||
+        modifiersOf(current.node).some(
+          (m) =>
+            m.kind === ts.SyntaxKind.DeclareKeyword ||
+            (m.kind === ts.SyntaxKind.ConstKeyword &&
+              ts.isEnumDeclaration(current.node) &&
+              !preserveConstEnums),
+        );
+      const scope = visit(current.node, current.scope, erased);
       const children: ts.Node[] = [];
       current.node.forEachChild((child) => {
         children.push(child);
       });
       for (let i = children.length - 1; i >= 0; i -= 1) {
-        pending.push({ node: children[i], scope });
+        pending.push({ node: children[i], scope, erased });
       }
     }
   }

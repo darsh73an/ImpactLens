@@ -16,6 +16,7 @@ import {
   analysisIdentity,
   analysisVersion,
   createAnalysisQueue,
+  dependencyImpactAnalysisVersion,
   factorImpactAnalysisVersion,
   impactReportVersion,
   legacyAnalysisVersion,
@@ -23,6 +24,7 @@ import {
   previousImpactReportVersion,
   scoringImpactAnalysisVersion,
   testImpactAnalysisVersion,
+  testImpactReportVersion,
 } from "@impactlens/shared/analysis";
 import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
 import { createAnalysisStore } from "@impactlens/shared/analysis-store";
@@ -348,6 +350,117 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     if (failures.length) throw new AggregateError(failures, "Integration cleanup failed");
   }, 12_000);
 
+  async function compareTrees(base: Record<string, string>, head: Record<string, string>) {
+    const files = (tree: Record<string, string>) =>
+      Object.entries(tree).map(([path, text]) => ({ path, text }));
+    const pins = await prepareGitFixture(cleanup, { base: files(base), head: files(head) });
+    const f = await setup(cleanup, 80, pins);
+    f.startWorker((comparison, version) =>
+      preparePinnedImpact(comparison, typeScriptAnalyzer, version),
+    );
+    expect((await f.post()).status).toBe(202);
+    return (await f.atStatus("completed")).result as ImpactReport;
+  }
+
+  const nextPackage = '{"dependencies":{"next":"16.0.0"}}';
+  const get = "export function GET() { return 1; }\n";
+  const server = 'import express from "express";\nconst app = express();\n';
+
+  it("Day 32 preserves available method/path shapes after explicit handlers change", async () => {
+    const path = "app/status/route.ts";
+    const base = {
+      "package.json": nextPackage,
+      [path]: get + "export function OPTIONS() {}\n",
+      "server.ts":
+        server +
+        'app.head("/x", () => 1);\napp.get("/x", () => 2);\napp.get("/users/:id", () => 3);\n',
+    };
+    const head = {
+      ...base,
+      [path]: get,
+      "server.ts": server + 'app.get("/x", () => 2);\napp.get("/users/:userId", () => 4);\n',
+    };
+    const report = await compareTrees(base, head);
+    expect(report.riskFactors.A.evidence.routeSurface).toEqual({ added: [], removed: [] });
+    expect(report.riskAssessment.severityFloors).toEqual([]);
+    expect(
+      report.revisions.base.affectedEndpoints.every(({ status }) => status !== "removed"),
+    ).toBe(true);
+    expect(
+      report.revisions.base.affectedEndpoints.flatMap((e) => e.headAvailability?.via ?? []).sort(),
+    ).toEqual(["equivalent-path", "implicit-method", "implicit-method"]);
+  });
+
+  it.each([false, true])(
+    "Day 32 retains confirmed deletion with documentation edit %s",
+    async (docs) => {
+      const head = { "server.ts": server, "README.md": docs ? "changed\n" : "initial\n" };
+      const report = await compareTrees(
+        { ...head, "server.ts": server + 'app.get("/gone", () => 1);\n', "README.md": "initial\n" },
+        head,
+      );
+      expect(report.riskFactors.A.score).toBe(docs ? null : 20);
+      expect(report.riskFactors.A.evidence.routeSurface?.removed).toMatchObject([
+        { path: "/gone", confirmed: true },
+      ]);
+      if (docs)
+        expect(report.revisions.head.mappingOmissions).toMatchObject([{ path: "README.md" }]);
+      expect(report.riskAssessment.severityFloors.map((f) => f.reason)).toEqual([
+        "breaking-public-api",
+      ]);
+      expect(report.riskAssessment.severity).toBe("High");
+    },
+  );
+
+  it("Day 32 withholds behavioral severity for churn alone", async () => {
+    const report = await compareTrees(
+      { "README.md": "old\n" },
+      { "README.md": "new\n".repeat(100) },
+    );
+    expect(report.riskAssessment).toMatchObject({
+      score: 100,
+      severity: "Insufficient evidence",
+      evidenceCoverage: { ratio: 0.3 },
+    });
+  });
+
+  it("Day 32 separates erased members from implemented declarations", async () => {
+    const report = await compareTrees(
+      { "model.ts": "export {};\n" },
+      {
+        "model.ts": `export interface Shape { size: number; read(): number }
+export class Box { size = 1; read() { return this.size; } }
+export function measured() { return 1; }
+`,
+        "model.test.ts": 'import { measured } from "./model"; measured();\n',
+      },
+    );
+    expect(report.riskFactors.T.evidence).toMatchObject({ eligibleSymbols: 4, linkedSymbols: 1 });
+    expect(report.riskFactors.T.score).toBe(75);
+  });
+
+  it("Day 32 distinguishes workspace applications from convention-only library candidates", async () => {
+    const metadata = {
+      "package.json": '{"workspaces":["apps/*"]}',
+      "apps/web/package.json": nextPackage,
+    };
+    const report = await compareTrees(metadata, {
+      ...metadata,
+      "app/status/route.ts": get,
+      "apps/web/src/app/health/route.ts": get,
+    });
+    expect(report.revisions.head.affectedEndpoints.map(({ route }) => route.path)).toEqual([
+      "/health",
+    ]);
+    expect(report.revisions.head.observations.ambiguous).toMatchObject([
+      {
+        kind: "route",
+        observation: { reason: "framework-evidence", source: { path: "app/status/route.ts" } },
+      },
+    ]);
+    expect(report.riskAssessment.severityFloors).toEqual([]);
+  });
+
   it("traces changed eager local initializers through their callable to HTTP endpoints", async () => {
     const server = {
       path: "server.ts",
@@ -432,6 +545,7 @@ function logVisit() { if (count < 0) recordVisit(); }
 
   it("traces retargeted named re-exports through barrels without affecting unrelated HTTP endpoints", async () => {
     const sources = (value: string, shape: string) => [
+      { path: "package.json", text: nextPackage },
       {
         path: "service.ts",
         text: `export function first() {}
@@ -543,7 +657,7 @@ app.get("/erased", erased);
     expect(reused.report).toEqual(result);
   }, 20_000);
 
-  it("keeps historical v4 graphs and reports readable while v5 fully indexes the same pins", async () => {
+  it("keeps historical v4 and v5 graphs and reports readable while v6 fully indexes the same pins", async () => {
     const initial = (value: number) => [
       {
         path: "entry.ts",
@@ -557,28 +671,39 @@ app.get("/erased", erased);
     const snapshots = createRevisionSnapshotStore(f.database);
     const graphs = createDependencyGraphStore(f.database);
     const timings: AnalysisTimings = {};
-    const oldIndexes = new Map<
-      string,
-      Awaited<ReturnType<typeof typeScriptAnalyzer.identifyRoutes>>
-    >();
-    const legacyAnalyzer = {
-      ...typeScriptAnalyzer,
-      async identifyRoutes(...args: Parameters<typeof typeScriptAnalyzer.identifyRoutes>) {
-        // The simple fixture has the same declarations and edges under both analyzers.
-        const index = {
-          ...(await typeScriptAnalyzer.identifyRoutes(...args)),
-          dependencyAnalyzerVersion: "typescript-dependencies-v3",
-          routeAnalyzerVersion: "typescript-routes-v1",
-        };
-        oldIndexes.set(index.revision.commitSha, index);
-        return index;
-      },
-    };
     const oldIdentity = analysisIdentity(comparison, testImpactAnalysisVersion);
-    await f.database.analysisJob.create({ data: oldIdentity });
+    const v5Identity = analysisIdentity(comparison, dependencyImpactAnalysisVersion);
+    await f.database.analysisJob.createMany({ data: [oldIdentity, v5Identity] });
     f.startWorker(async (pinned, version) => {
-      if (version !== testImpactAnalysisVersion)
+      if (version !== testImpactAnalysisVersion && version !== dependencyImpactAnalysisVersion)
         return preparePinnedImpact(pinned, typeScriptAnalyzer, version, { snapshots, timings });
+      const v4 = version === testImpactAnalysisVersion;
+      const oldIndexes = new Map<
+        string,
+        Awaited<ReturnType<typeof typeScriptAnalyzer.identifyRoutes>>
+      >();
+      const legacyAnalyzer = {
+        ...typeScriptAnalyzer,
+        async identifyRoutes(...args: Parameters<typeof typeScriptAnalyzer.identifyRoutes>) {
+          // The simple fixture has the same declarations and edges under historical analyzers.
+          const resolved = await typeScriptAnalyzer.identifyRoutes(...args);
+          const index = {
+            ...resolved,
+            analyzerVersion: "typescript-route-symbols-v1",
+            symbols: resolved.symbols.map((symbol) => {
+              const legacy = { ...symbol, analyzerVersion: "typescript-route-symbols-v1" };
+              delete legacy.declarationSpace;
+              return legacy;
+            }),
+            dependencyAnalyzerVersion: v4
+              ? "typescript-dependencies-v3"
+              : "typescript-dependencies-v4",
+            routeAnalyzerVersion: v4 ? "typescript-routes-v1" : "typescript-routes-v2",
+          };
+          oldIndexes.set(index.revision.commitSha, index);
+          return index;
+        },
+      };
       const previous = await preparePinnedImpact(pinned, legacyAnalyzer, version);
       for (const graph of previous.graphs) {
         const index = oldIndexes.get(graph.scope.commitSha);
@@ -588,7 +713,7 @@ app.get("/erased", erased);
             repositoryId: graph.scope.repositoryId,
             commitSha: graph.scope.commitSha,
             configHash: graph.scope.configHash,
-            analyzerVersion: testImpactAnalysisVersion,
+            analyzerVersion: version,
           },
           {
             graph,
@@ -614,29 +739,45 @@ app.get("/erased", erased);
       return previous;
     });
     await f.queue.enqueue(oldIdentity.id);
+    await f.queue.enqueue(v5Identity.id);
     const historical = await f.atStatus("completed", oldIdentity.id);
+    const v5Report = await f.atStatus("completed", v5Identity.id);
     expect(historical.result).toMatchObject({
       analyzerVersion: testImpactAnalysisVersion,
-      reportVersion: impactReportVersion,
+      reportVersion: testImpactReportVersion,
     });
-    const historicalGraphs = (historical.result as ImpactReport).revisions;
-    const oldGraph = historicalGraphs.head.graph;
-    if (!oldGraph) throw new Error("Missing historical graph");
-    const oldKey = { ...oldGraph.scope, analyzerVersion: testImpactAnalysisVersion };
-    expect(await snapshots.load(oldKey)).toMatchObject({ status: "hit" });
-    expect(await snapshots.load({ ...oldKey, analyzerVersion: analysisVersion })).toEqual({
-      status: "miss",
+    expect(v5Report.result).toMatchObject({
+      analyzerVersion: dependencyImpactAnalysisVersion,
+      reportVersion: testImpactReportVersion,
     });
+    const historicalRuns = [historical, v5Report].map((run) => {
+      if (typeof run.analyzerVersion !== "string") throw new Error("Missing analyzer version");
+      const graph = (run.result as ImpactReport).revisions.head.graph;
+      if (!graph) throw new Error("Missing historical graph");
+      return { run, graph, key: { ...graph.scope, analyzerVersion: run.analyzerVersion } };
+    });
+    for (const { key } of historicalRuns) {
+      expect(await snapshots.load(key)).toMatchObject({ status: "hit" });
+      expect(await snapshots.load({ ...key, analyzerVersion: analysisVersion })).toEqual({
+        status: "miss",
+      });
+    }
     expect((await f.post()).status).toBe(202);
     const current = await f.atStatus("completed");
+    expect(current.result).toMatchObject({
+      analyzerVersion: analysisVersion,
+      reportVersion: impactReportVersion,
+    });
     expect(timings).toMatchObject({ snapshotMisses: 2, compilerRequests: 2 });
     expect(timings.snapshotHits).toBeUndefined();
-    expect(current.id).not.toBe(historical.id);
     const newGraph = (current.result as ImpactReport).revisions.head.graph;
-    expect(newGraph?.id).not.toBe(oldGraph.id);
-    expect((await f.atStatus("completed", oldIdentity.id)).result).toEqual(historical.result);
-    expect(await graphs.load(oldGraph.scope)).toMatchObject({ contentHash: oldGraph.contentHash });
-    expect(await snapshots.load(oldKey)).toMatchObject({ status: "hit" });
+    for (const { run, graph, key } of historicalRuns) {
+      expect(current.id).not.toBe(run.id);
+      expect(newGraph?.id).not.toBe(graph.id);
+      expect((await f.atStatus("completed", run.id)).result).toEqual(run.result);
+      expect(await graphs.load(graph.scope)).toMatchObject({ contentHash: graph.contentHash });
+      expect(await snapshots.load(key)).toMatchObject({ status: "hit" });
+    }
   }, 20_000);
 
   it("reads exact Git trees, publishes labelled evidence by run ID, and serves legacy diff runs", async () => {
@@ -664,7 +805,7 @@ app.get("/erased", erased);
           H: { score: null },
         },
         riskAssessment: {
-          modelVersion: "risk-score-v1",
+          modelVersion: "risk-score-v2",
           score: 1235 / 70,
           severity: "High",
           evidenceCoverage: { ratio: 0.7, status: "partial" },

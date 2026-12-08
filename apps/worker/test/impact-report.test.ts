@@ -284,7 +284,7 @@ it("produces byte-identical complete reports when input tree and file order chan
 
 it("keeps the weighted score visible and cites a confirmed breaking HTTP contract floor", () => {
   expect(report.riskAssessment).toMatchObject({
-    modelVersion: "risk-score-v1",
+    modelVersion: "risk-score-v2",
     score: 1235 / 70,
     severity: "High",
     evidenceCoverage: { ratio: 0.7, level: "partial", status: "partial" },
@@ -430,7 +430,11 @@ it("accounts for unsupported changes, missing source files and syntax diagnostic
 });
 
 function sourceFiles(files: { path: string; text: string }[]) {
-  return { files, otherFiles: 0, omissions: [] };
+  return {
+    files: [{ path: "package.json", text: '{"dependencies":{"next":"16.0.0"}}' }, ...files],
+    otherFiles: 0,
+    omissions: [],
+  };
 }
 
 function replaceLine(path: string, line: number) {
@@ -580,7 +584,8 @@ it("preserves Low severity when an explicit wildcard still covers the removed me
     },
     typeScriptAnalyzer,
   );
-  expect(result.riskFactors.A.score).toBe(40);
+  expect(result.riskFactors.A.score).toBe(20);
+  expect(result.riskFactors.A.evidence.routeSurface?.removed).toEqual([]);
   expect(result.riskAssessment).toMatchObject({ severity: "Low", severityFloors: [] });
 });
 
@@ -708,4 +713,165 @@ it("caps dependency and contract scores while retaining raw findings", async () 
     },
     A: { score: 100, evidence: { anchoredChanges: 6 } },
   });
+});
+
+it.each([
+  ["/items/:id", "/items/:id(\\d+)", "indeterminate"],
+  ["/items/:id", "/items/:id+", "indeterminate"],
+  ["/static", "/ab+cd", "indeterminate"],
+  ["/static", "/*rest", "indeterminate"],
+  ["/static", "/:replacement", "indeterminate"],
+  ["/fixed", "/other", "removed"],
+])(
+  "distinguishes %s from %s without guessing unsupported route languages",
+  async (before, after, status) => {
+    const path = "server.ts";
+    const revision = (route: string) =>
+      sourceFiles([
+        {
+          path,
+          text:
+            'import express from "express";\nconst app = express();\napp.get(' +
+            JSON.stringify(route) +
+            ", () => 1);\n",
+        },
+      ]);
+    const result = await analyzeComparisonSources(
+      { ...diff, files: [replaceLine(path, 3)] },
+      { base: revision(before), head: revision(after) },
+      typeScriptAnalyzer,
+    );
+    expect(result.revisions.base.affectedEndpoints).toMatchObject([{ status }]);
+    expect(result.riskFactors.A.evidence.routeSurface?.removed).toMatchObject([
+      { path: before, confirmed: status === "removed" },
+    ]);
+    expect(result.riskAssessment.severityFloors.length).toBe(Number(status === "removed"));
+  },
+);
+
+it.each([
+  ["[id]", "[userId]", true],
+  ["[...parts]", "[...rest]", true],
+  ["[[...parts]]", "[[...rest]]", true],
+  ["[id]", "[...parts]", false],
+  ["[...parts]", "[[...parts]]", false],
+])("preserves Next parameter cardinality from %s to %s", async (before, after, equivalent) => {
+  const old = `app/users/${before}/route.ts`,
+    next = `app/users/${after}/route.ts`;
+  const text = "export function GET() {}";
+  const change = changedFile({
+    kind: "renamed",
+    old: fileVersion(old, "1"),
+    new: fileVersion(next, "1"),
+    similarity: 100,
+  });
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [change] },
+    { base: sourceFiles([{ path: old, text }]), head: sourceFiles([{ path: next, text }]) },
+    typeScriptAnalyzer,
+  );
+  const surface = result.riskFactors.A.evidence.routeSurface;
+  expect(surface?.added.length).toBe(equivalent ? 0 : 1);
+  expect(surface?.removed.length).toBe(equivalent ? 0 : 1);
+  expect(result.revisions.base.affectedEndpoints[0].status).toBe(
+    equivalent ? "observed" : "indeterminate",
+  );
+  expect(result.riskAssessment.severityFloors).toEqual([]);
+});
+
+it.each([
+  ["[id]", "removed"],
+  ["[...parts]", "removed"],
+  ["[[...parts]]", "indeterminate"],
+])("distinguishes Next root / from /%s", async (segment, status) => {
+  const old = "app/route.ts";
+  const next = `app/${segment}/route.ts`;
+  const text = "export function GET() {}";
+  const change = changedFile({
+    kind: "renamed",
+    old: fileVersion(old, "1"),
+    new: fileVersion(next, "1"),
+    similarity: 100,
+  });
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [change] },
+    { base: sourceFiles([{ path: old, text }]), head: sourceFiles([{ path: next, text }]) },
+    typeScriptAnalyzer,
+  );
+  expect(result.revisions.base.affectedEndpoints).toMatchObject([{ status }]);
+  expect(result.riskFactors.A.evidence.routeSurface?.removed).toMatchObject([
+    { path: "/", confirmed: status === "removed" },
+  ]);
+  expect(result.riskAssessment.severityFloors.length).toBe(Number(status === "removed"));
+});
+
+it("scopes ambiguous Express mount targets to their mount prefix during removal checks", async () => {
+  const path = "server.ts";
+  const baseCode = `import express from "express";
+const app = express();
+app.get("/v1/items", () => 1);
+app.get("/v2/items", () => 2);
+`;
+  const headCode = `import express from "express";
+const app = express();
+let dynamicRouter = express.Router();
+app.use("/v1", dynamicRouter);
+`;
+  const result = await analyzeComparisonSources(
+    {
+      ...diff,
+      files: [
+        changedFile(
+          { kind: "modified", old: fileVersion(path, "1"), new: fileVersion(path, "2") },
+          [{ old: { start: 3, count: 2 }, new: { start: 3, count: 2 } }],
+        ),
+      ],
+    },
+    {
+      base: sourceFiles([{ path, text: baseCode }]),
+      head: sourceFiles([{ path, text: headCode }]),
+    },
+    typeScriptAnalyzer,
+  );
+  expect(
+    result.revisions.base.affectedEndpoints.map(({ route, status }) => [route.path, status]).sort(),
+  ).toEqual([
+    ["/v1/items", "indeterminate"],
+    ["/v2/items", "removed"],
+  ]);
+  expect(result.riskAssessment.severityFloors.map(({ reason }) => reason)).toEqual([
+    "breaking-public-api",
+  ]);
+});
+
+it("withholds confirmed endpoint removal when routing configuration is omitted on head", async () => {
+  const path = "app/gone/route.ts";
+  const result = await analyzeComparisonSources(
+    {
+      ...diff,
+      files: [
+        changedFile({ kind: "deleted", old: fileVersion(path, "1"), new: null }, [
+          { old: { start: 1, count: 1 }, new: { start: 0, count: 0 } },
+        ]),
+        {
+          ...changedFile({ kind: "added", old: null, new: fileVersion("next.config.mjs", "2") }),
+          lines: { status: "omitted", reason: "oversized" },
+          analysis: { status: "skipped", reason: "oversized" },
+        },
+      ],
+    },
+    {
+      base: sourceFiles([{ path, text: "export function GET() {}\n" }]),
+      head: {
+        ...sourceFiles([]),
+        omissions: [{ path: "next.config.mjs", reason: "file-size-limit" }],
+      },
+    },
+    typeScriptAnalyzer,
+  );
+  expect(result.revisions.base.affectedEndpoints).toMatchObject([{ status: "indeterminate" }]);
+  expect(result.riskFactors.A.evidence.routeSurface?.removed).toMatchObject([
+    { path: "/gone", confirmed: false },
+  ]);
+  expect(result.riskAssessment.severityFloors).toEqual([]);
 });

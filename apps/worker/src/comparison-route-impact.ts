@@ -1,10 +1,5 @@
 import type { AnalysisTimings } from "./analysis-timing.js";
-import type {
-  ApiRoute,
-  RouteIndex,
-  RouteObservation,
-  RouteSource,
-} from "@impactlens/code-analyzer";
+import type { ApiRoute, RouteIndex, RouteSource } from "@impactlens/code-analyzer";
 import type { DependencyGraph, ImpactOptions, ImpactPath } from "@impactlens/graph-engine";
 
 import { analyzeComparisonImpact } from "./comparison-impact.js";
@@ -25,6 +20,11 @@ type RouteImpact = {
   route: ApiRoute;
   status: "observed" | "removed" | "indeterminate";
   registrationChanges: readonly RouteEdit[];
+  /** A head registration still covers the base shape. Its implementation may differ. */
+  headAvailability?: {
+    via: "implicit-method" | "equivalent-path" | "all-methods";
+    registration: RouteSource;
+  };
   handlerImpact?: HandlerImpact;
 };
 
@@ -75,23 +75,49 @@ export function validateRouteIndex(graph: DependencyGraph, index: RouteIndex) {
   if (index.routeObservations.some(({ source }) => !paths.has(source.path))) invalidIndex();
 }
 
+type PublicRoute = Pick<ApiRoute, "framework" | "method" | "path" | "nextProject">;
+
+function pathShape(framework: string, path: string) {
+  return path
+    .split("/")
+    .map((segment) => {
+      if (framework === "express")
+        return /^:[a-zA-Z_][a-zA-Z_0-9]*$/u.test(segment) ? ":" : segment;
+      return segment
+        .replace(/^\[([a-zA-Z0-9_-]+)\]$/u, "[]")
+        .replace(/^\[\.\.\.[a-zA-Z0-9_-]+\]$/u, "[...]")
+        .replace(/^\[\[\.\.\.[a-zA-Z0-9_-]+\]\]$/u, "[[...]]");
+    })
+    .join("/");
+}
+
 function routeKey(route: ApiRoute, renamed?: ReadonlyMap<string, string>) {
   const app = route.application;
   return JSON.stringify([
-    route.framework,
-    route.method,
-    route.path,
+    publicRouteKey(route),
     app && [renamed?.get(app.path) ?? app.path, app.name],
   ]);
 }
 
-/** Public method/path shape within a supported framework, independent of local app names. */
-export function publicRouteKey({
-  framework,
-  method,
-  path,
-}: Pick<ApiRoute, "framework" | "method" | "path">) {
-  return JSON.stringify([framework, method, path]);
+export function publicRouteKey({ framework, method, path, nextProject }: PublicRoute) {
+  return JSON.stringify([framework, nextProject?.root, method, pathShape(framework, path)]);
+}
+
+// Index implicit availability separately from explicit registrations and handler witnesses.
+function availableMethods(routes: readonly ApiRoute[]) {
+  const keys = new Map<string, ApiRoute>();
+  for (const route of routes) {
+    if (route.framework !== "express" && route.framework !== "next-app") continue;
+    keys.set(publicRouteKey({ ...route, method: "OPTIONS" }), route);
+    if (route.method === "GET") keys.set(publicRouteKey({ ...route, method: "HEAD" }), route);
+  }
+  // Prefer an explicit method registration when both witnesses exist.
+  for (const route of routes) keys.set(publicRouteKey(route), route);
+  return (route: PublicRoute) =>
+    keys.get(publicRouteKey(route)) ??
+    (route.framework === "express"
+      ? keys.get(publicRouteKey({ ...route, method: "*" }))
+      : undefined);
 }
 
 export function routeSurfaceChanges(
@@ -100,27 +126,42 @@ export function routeSurfaceChanges(
   head: RouteIndex,
 ) {
   const changes = indexChanges(files);
-  const baseKeys = new Set(base.routes.map(publicRouteKey));
-  const headKeys = new Set(head.routes.map(publicRouteKey));
+  const baseKeys = availableMethods(base.routes);
+  const headKeys = availableMethods(head.routes);
 
-  function difference(side: Side, index: RouteIndex, otherKeys: ReadonlySet<string>) {
+  function difference(
+    side: Side,
+    index: RouteIndex,
+    available: ReturnType<typeof availableMethods>,
+  ) {
     const found = new Map<
       string,
-      Pick<ApiRoute, "framework" | "method" | "path" | "application" | "registration"> & {
+      Pick<
+        ApiRoute,
+        "framework" | "method" | "path" | "application" | "registration" | "nextProject"
+      > & {
         edit: RouteEdit | null;
       }
     >();
     for (const route of index.routes) {
       const key = publicRouteKey(route);
-      if (otherKeys.has(key) || found.get(key)?.edit) continue;
-      const { framework, method, path, application, registration } = route;
+      if (available(route) || found.get(key)?.edit) continue;
+      const { framework, method, path, application, registration, nextProject } = route;
       let edit;
       for (const source of [registration, ...route.mounts]) {
         edit = editAt(source, changes[side].get(source.path), side);
         if (edit) break;
       }
       if (edit || !found.has(key)) {
-        found.set(key, { framework, method, path, application, registration, edit: edit ?? null });
+        found.set(key, {
+          framework,
+          method,
+          path,
+          application,
+          registration,
+          ...(nextProject && { nextProject }),
+          edit: edit ?? null,
+        });
       }
     }
     return [...found.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, entry]) => entry);
@@ -170,9 +211,43 @@ function editAt(
   }
 }
 
+function routeSegments(framework: string, path: string) {
+  const shape = pathShape(framework, path);
+  // Express may ignore case and a trailing slash depending on application settings.
+  const normalized = framework === "express" ? shape.toLowerCase().replace(/\/$/u, "") : shape;
+  return normalized === "/" || normalized === "" ? [] : normalized.split("/").slice(1);
+}
+
+function overlaps(left: readonly string[], right: readonly string[]) {
+  const catchAll = (segment?: string) => segment === "[...]" || segment === "[[...]]";
+  const parameter = (segment: string) => segment === ":" || segment === "[]";
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) {
+    const a = left.at(i),
+      b = right.at(i);
+    if (catchAll(a)) return b !== undefined || a === "[[...]]";
+    if (catchAll(b)) return a !== undefined || b === "[[...]]";
+    if (a === undefined || b === undefined) return false;
+    if (a !== b && !parameter(a) && !parameter(b)) return false;
+  }
+  return true;
+}
+
+function mightHandle(method: string | null | undefined, requested: string | null) {
+  return (
+    method == null ||
+    requested === null ||
+    method === "*" ||
+    requested === "*" ||
+    method === requested ||
+    (requested === "HEAD" && method === "GET") ||
+    requested === "OPTIONS"
+  );
+}
+
 function createRemovalCheck(
   head: DependencyGraph,
-  observations: readonly RouteObservation[],
+  index: RouteIndex,
   changes: ReturnType<typeof indexChanges>,
 ) {
   const indexed = new Map<string, boolean>();
@@ -180,45 +255,86 @@ function createRemovalCheck(
     if (node.kind === "module") indexed.set(node.path, !node.skipped);
   }
 
-  const pathUncertainty = new Map<string, RouteObservation[]>();
-  const signatureUncertainty = new Map<string, RouteObservation[]>();
-  for (const item of observations) {
+  // Bucket competing registrations by project and first literal segment. Include
+  // ambiguous observations in the same lookup so a moved registration can still
+  // supply counterevidence. Unknown paths can match any segment.
+  type Candidate = { method?: string | null; parts?: string[] };
+  const projects = new Map<string, Map<string | undefined, Candidate[]>>();
+  function family(framework: string, root?: string) {
+    return framework === "express" ? framework : "next:" + (root ?? "");
+  }
+  function literal(parts?: string[]) {
+    const first = parts?.[0];
+    return first === ":" || first?.startsWith("[") ? undefined : first;
+  }
+  function add(
+    framework: string,
+    root: string | undefined,
+    method?: string | null,
+    path?: string,
+    prefix = false,
+  ) {
+    const key = family(framework, root);
+    const project = projects.get(key) ?? new Map<string | undefined, Candidate[]>();
+    projects.set(key, project);
+    const parts =
+      path === undefined
+        ? undefined
+        : [...routeSegments(framework, path), ...(prefix ? ["[[...]]"] : [])];
+    const first = literal(parts);
+    const bucket = project.get(first) ?? [];
+    bucket.push({ method, parts });
+    project.set(first, bucket);
+  }
+  for (const route of index.routes)
+    add(route.framework, route.nextProject?.root, route.method, route.path);
+  for (const item of index.routeObservations) {
     if (
-      item.reason === "handler" ||
+      item.reason === "unmounted-router" ||
       item.reason === "middleware-path" ||
       item.reason === "middleware-order" ||
-      item.reason === "unmounted-router"
+      (item.reason === "handler" && item.framework === "express")
     )
       continue;
-    for (const [key, map] of [
-      [item.source.path, pathUncertainty],
-      [item.path, signatureUncertainty],
-    ] as const) {
-      if (key === undefined) continue;
-      if (
-        map === pathUncertainty &&
-        !editAt(item.source, changes.head.get(item.source.path), "head")
-      )
-        continue;
-      const group = map.get(key);
-      if (group) group.push(item);
-      else map.set(key, [item]);
-    }
+    // An unsupported Next filesystem convention has no known public path. An edit to
+    // it can be a replacement for a route removed in the same comparison.
+    if (item.reason === "routing-convention" && !item.path && !changes.head.has(item.source.path))
+      continue;
+    add(
+      item.framework,
+      item.projectRoot,
+      item.method,
+      item.path,
+      item.reason === "mount-target" && item.status === "ambiguous",
+    );
   }
 
   return function couldBePresent(route: ApiRoute, edits: readonly RouteEdit[]) {
-    function matches(item: RouteObservation) {
-      return (
-        item.framework === route.framework &&
-        (item.method == null || route.method == null || item.method === route.method)
-      );
+    const project = projects.get(family(route.framework, route.nextProject?.root));
+    if (project) {
+      const parts = routeSegments(route.framework, route.path);
+      const first = literal(parts);
+      const buckets =
+        first === undefined
+          ? project.values()
+          : [project.get(first) ?? [], project.get(undefined) ?? []];
+      let examined = 0;
+      for (const bucket of buckets) {
+        for (const candidate of bucket) {
+          // Fail closed when disambiguating a crowded namespace exceeds the comparison budget.
+          if (++examined > 512) return true;
+          if (
+            mightHandle(candidate.method, route.method) &&
+            (!candidate.parts || overlaps(parts, candidate.parts))
+          )
+            return true;
+        }
+      }
     }
-    if (signatureUncertainty.get(route.path)?.some(matches)) return true;
     return edits.some(({ source }) => {
       const file = changes.base.get(source.path);
       if (file?.kind === "deleted") return false;
-      const next = changes.renamed.get(source.path) ?? source.path;
-      return !indexed.get(next) || pathUncertainty.get(next)?.some(matches);
+      return !indexed.get(changes.renamed.get(source.path) ?? source.path);
     });
   };
 }
@@ -292,13 +408,36 @@ export function analyzeComparisonRouteImpact(
   if (indexes.base.routeAnalyzerVersion !== indexes.head.routeAnalyzerVersion) invalidIndex();
   const impact = analyzeComparisonImpact(diff, graphs, options, timings);
   const changes = indexChanges(diff.files);
-  const headKeys = new Set(indexes.head.routes.map((route) => routeKey(route)));
-  const couldBePresent = createRemovalCheck(graphs.head, indexes.head.routeObservations, changes);
+  const available = availableMethods(indexes.head.routes);
+  const couldBePresent = createRemovalCheck(graphs.head, indexes.head, changes);
   const base = mapRevision("base", indexes.base, impact.base, changes, (route, edits) => {
-    if (headKeys.has(routeKey(route, changes.renamed))) return "observed";
-    if (!edits.length || couldBePresent(route, edits)) return "indeterminate";
+    const match = available(route);
+    if (match)
+      return match.handlers.some((handler) => handler.role === "handler")
+        ? "observed"
+        : "indeterminate";
+    if (
+      !edits.length ||
+      !route.handlers.some((h) => h.role === "handler") ||
+      couldBePresent(route, edits)
+    )
+      return "indeterminate";
     return "removed";
   });
+  for (const finding of base.findings) {
+    if (finding.status !== "observed") continue;
+    const match = available(finding.route);
+    if (!match) continue;
+    const via =
+      match.method !== finding.route.method
+        ? match.method === "*"
+          ? "all-methods"
+          : "implicit-method"
+        : match.path !== finding.route.path
+          ? "equivalent-path"
+          : undefined;
+    if (via) finding.headAvailability = { via, registration: match.registration };
+  }
   const priorEdits = new Map(
     base.findings
       .filter(

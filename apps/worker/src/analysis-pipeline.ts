@@ -5,6 +5,7 @@ import type { ImpactOptions } from "@impactlens/graph-engine";
 import {
   analysisConfigHash,
   analysisVersion,
+  dependencyImpactAnalysisVersion,
   testImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 import { performance } from "node:perf_hooks";
@@ -213,7 +214,10 @@ export async function preparePinnedImpact(
   if (!isPinnedComparison(comparison)) throw new DiffError("INVALID_COMPARISON");
   const { repositoryUrl: repositoryId, baseSha, headSha } = comparison;
   const equal = baseSha === headSha;
-  const indexTests = version === analysisVersion || version === testImpactAnalysisVersion;
+  const indexTests =
+    version === analysisVersion ||
+    version === dependencyImpactAnalysisVersion ||
+    version === testImpactAnalysisVersion;
   const snapshotStore = version === analysisVersion ? snapshots : undefined;
   const baseKey = {
     repositoryId,

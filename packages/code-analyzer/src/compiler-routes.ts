@@ -5,13 +5,15 @@ import { collectNextRoutes } from "./next-routes.js";
 import { createRouteContext } from "./route-context.js";
 import type { RouteDeclarations } from "./route-context.js";
 
-const routeAnalyzerVersion = "typescript-routes-v2";
+import type { RepositoryFile } from "./types.js";
+
+const routeAnalyzerVersion = "typescript-routes-v3";
 
 export function prepareTypeScriptRoutes(
   program: ts.Program,
   host: ts.ModuleResolutionHost,
   sources: ReadonlyMap<ts.SourceFile, string>,
-  sourcePaths: readonly string[],
+  files: readonly RepositoryFile[],
 ) {
   const context = createRouteContext(program, host, sources);
   const express = collectExpressRoutes(context);
@@ -19,7 +21,7 @@ export function prepareTypeScriptRoutes(
     callbacks: express.callbacks,
     collect(declarations: RouteDeclarations) {
       express.collect(declarations);
-      collectNextRoutes(context, declarations, sourcePaths);
+      collectNextRoutes(context, declarations, files);
       return {
         routeAnalyzerVersion,
         routes: context.routes,

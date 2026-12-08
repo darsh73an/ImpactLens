@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status:** The original 30-day local-first plan and Day 31 dependency graph corrections are complete. The independent source audit opened the corrective roadmap for Days 31–40. [Progress tracker](PROGRESS.md)
+**Status** — The original 30-day local-first plan and corrective Days 31–32 are complete. Day 33 is next on the independent audit roadmap. [Progress tracker](PROGRESS.md)
 
 ---
 
@@ -145,7 +145,7 @@ Implement a small, explicit rule set for common patterns:
 
 - Express `app.get`, `app.post`, `router.get`, and `router.post`.
 - Express middleware registration where statically recognizable.
-- Next.js `app/**/route.ts` and `pages/api/**` route files.
+- Next.js `app/**/route.ts` and `pages/api/**` route files within a project supported by repository metadata.
 - Additional controller/decorator patterns only when supported by fixtures.
 
 Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly defined category. Do not claim full framework understanding. Show the route and dependency path that led to the result.
@@ -165,6 +165,8 @@ Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly
 - Re-normalize weights when factors are unavailable.
 - Track evidence coverage separately from risk.
 - Apply explicit severity floors only to confirmed high-impact conditions.
+- Evaluate each breaking HTTP removal independently of aggregate factor availability.
+- Display insufficient evidence for a churn-only score and require complete core analysis for Critical severity.
 - Store score model version and factor evidence.
 
 ### FR-09: Test intelligence
@@ -174,6 +176,7 @@ Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly
 - Ingest coverage data only if a supported report is supplied.
 - Rank test recommendations with evidence.
 - Report test gaps and uncertainty.
+- Base runtime test-gap scoring on declarations with runtime evidence.
 - Do not execute repository tests inside the ImpactLens worker.
 
 ### FR-10 — Local comparison report
@@ -892,7 +895,7 @@ The Days 1–30 schedule records the original local-first scope. The loopback ap
 | Day | Milestone | Audit findings | Acceptance |
 |---:|---|---|---|
 | 31 | Dependency graph correctness | H1, H2 | Eager variable initializers reach their enclosing callables and endpoints. Retargeted named re-exports reach their consumers with binding-specific evidence. Historical reports stay readable and incompatible snapshots trigger full indexing. |
-| 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | Verify corrected factors, severity and endpoint findings against labelled comparisons. |
+| 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | Verify HTTP removal floors and independent confirmation, churn-only severity, runtime test-gap eligibility, and project-scoped Next.js routes against labelled comparisons. Verify historical report readability, snapshot isolation and compatible replay. |
 | 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | Verify rerun behavior and worker readiness, retry and recovery paths. |
 | 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | Verify authenticated access and authorization for public multi-user deployment. |
 | 35 | User ownership, isolated history and account controls | — | Verify per-user access and account controls across the API and dashboard. |

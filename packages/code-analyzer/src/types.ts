@@ -64,6 +64,8 @@ export type SourceSymbol = SourceRevision & {
   language: string;
   name: string;
   kind: SymbolKind;
+  /** Absent in historical indexes. Describes this declaration, including erased members. */
+  declarationSpace?: "type" | "runtime" | "both" | "unknown";
   /** Immediate scope and nearest recorded enclosing declaration, when one exists. */
   scope: { key: string; kind: string; symbolKey?: string } | null;
   /** Half-open declaration span, excluding leading trivia. */
@@ -161,6 +163,8 @@ export type ApiRoute = {
   /** null means that the framework delegates method dispatch to the handler. */
   method: string | null;
   path: string;
+  /** Next.js project boundary and repository evidence for this route. */
+  nextProject?: { root: string; evidence: string };
   pathKind: "literal" | "parameterized";
   /** Distinguishes separate application instances in the same repository. */
   application?: { path: string; name: string };
@@ -178,6 +182,7 @@ export type ApiRoute = {
 };
 
 export type RouteObservation = {
+  projectRoot?: string;
   framework: string;
   status: "dynamic" | "unresolved" | "ambiguous";
   reason:
@@ -191,6 +196,7 @@ export type RouteObservation = {
     | "duplicate-registration"
     | "middleware-order"
     | "middleware-path"
+    | "framework-evidence"
     | "routing-convention";
   source: RouteSource;
   method?: string | null;

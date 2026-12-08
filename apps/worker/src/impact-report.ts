@@ -13,8 +13,10 @@ import {
   analysisIdentity,
   analysisVersion,
   impactReportVersion,
+  testImpactReportVersion,
   previousImpactReportVersion,
   testImpactAnalysisVersion,
+  dependencyImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 
 import { analyzeComparisonRouteImpact, publicRouteKey } from "./comparison-route-impact.js";
@@ -97,7 +99,7 @@ function reportRevision(
   result: RouteImpact,
   changedPaths: ReadonlySet<string>,
   mappingOmissions: readonly MappingOmission[],
-  headCoverageComplete: boolean,
+  removalCoverageComplete: boolean,
 ) {
   const { changed, impact } = result.impact[side];
   const { findings, observations: routeObservations } = result.routes[side];
@@ -146,7 +148,8 @@ function reportRevision(
     }
     return {
       ...finding,
-      status: status === "removed" && !headCoverageComplete ? ("indeterminate" as const) : status,
+      status:
+        status === "removed" && !removalCoverageComplete ? ("indeterminate" as const) : status,
       ...(handlerImpact && {
         handlerImpact: {
           handler: handlerImpact.handler,
@@ -314,6 +317,18 @@ export function buildImpactReport(
     timings,
   );
   const headCoverageComplete = coverageComplete(head);
+  // Missing JS/TS or routing configuration can conceal a replacement registration.
+  // Other unsupported files remain in aggregate coverage and the mapping warnings.
+  const missingRouteInputs = result.impact.omissions.filter(
+    ({ path }) =>
+      /\.(?:[cm]?[jt]s|[jt]sx)$/u.test(path) ||
+      /(?:^|\/)(?:package\.json|(?:tsconfig|jsconfig|next\.config|middleware|proxy)\.[^/]+|vercel\.json)$/u.test(
+        path,
+      ) ||
+      /(?:^|\/)pages\/api\/|(?:^|\/)app\/(?:.*\/)?route\./u.test(path),
+  );
+  const removalCoverageComplete =
+    headCoverageComplete && coverageComplete(base) && !missingRouteInputs.length;
   function project(side: Side, commitSha: string, revision: ReportRevision) {
     const paths = files.flatMap((file) => {
       const entry = side === "base" ? file.old : file.new;
@@ -327,13 +342,15 @@ export function buildImpactReport(
       result,
       new Set(paths),
       result.impact.omissions.filter((omission) => omission.side === side),
-      headCoverageComplete,
+      removalCoverageComplete,
     );
   }
   const revisions = { base: project("base", baseSha, base), head: project("head", headSha, head) };
   const complete = revisions.base.complete && revisions.head.complete;
   const testRecommendations =
-    version === analysisVersion || version === testImpactAnalysisVersion
+    version === analysisVersion ||
+    version === testImpactAnalysisVersion ||
+    version === dependencyImpactAnalysisVersion
       ? recommendRegressionTests(revisions, { base, head })
       : undefined;
   const { riskFactors, riskAssessment } = timeStage(timings, "risk", () => {
@@ -345,21 +362,10 @@ export function buildImpactReport(
       testRecommendations?.gap,
     );
     const breakingContracts: string[] = [];
-    if (riskFactors.A.score !== null && riskFactors.A.evidence.routeSurface && "routes" in head) {
-      const confirmedRemovals = new Set(
-        revisions.base.affectedEndpoints
-          .filter(({ status }) => status === "removed")
-          .map(({ route }) => publicRouteKey(route)),
-      );
-      const anyMethodRoutes = new Set(
-        head.routes.routes.filter(({ method }) => method === "*").map(publicRouteKey),
-      );
-      for (const [index, removal] of riskFactors.A.evidence.routeSurface.removed.entries()) {
-        // An explicit wildcard registration can still handle the removed method at this path.
-        if (
-          confirmedRemovals.has(publicRouteKey(removal)) &&
-          !anyMethodRoutes.has(publicRouteKey({ ...removal, method: "*" }))
-        ) {
+    const surface = riskFactors.A.evidence.routeSurface;
+    if (surface) {
+      for (const [index, removal] of surface.removed.entries()) {
+        if (removal.confirmed) {
           breakingContracts.push(`/riskFactors/A/evidence/routeSurface/removed/${String(index)}`);
         }
       }
@@ -393,7 +399,12 @@ export function buildImpactReport(
     };
   });
   return {
-    reportVersion: testRecommendations ? impactReportVersion : previousImpactReportVersion,
+    reportVersion:
+      version === analysisVersion
+        ? impactReportVersion
+        : testRecommendations
+          ? testImpactReportVersion
+          : previousImpactReportVersion,
     runId,
     repositoryUrl,
     baseSha,

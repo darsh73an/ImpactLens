@@ -56,7 +56,7 @@ function pathTemplate(node: ts.Expression) {
   if (value.text.length > 4_096) throw new SourceParseError("PARSER_LIMIT");
   // Support plain segments and simple named parameters across Express versions.
   if (
-    /^\/(?:[a-zA-Z0-9_.~%+-]+|:[a-zA-Z_][a-zA-Z_0-9]*)(?:\/(?:[a-zA-Z0-9_.~%+-]+|:[a-zA-Z_][a-zA-Z_0-9]*))*\/?$/u.test(
+    /^\/(?:[a-zA-Z0-9_.~%-]+|:[a-zA-Z_][a-zA-Z_0-9]*)(?:\/(?:[a-zA-Z0-9_.~%-]+|:[a-zA-Z_][a-zA-Z_0-9]*))*\/?$/u.test(
       value.text,
     ) ||
     value.text === "/"

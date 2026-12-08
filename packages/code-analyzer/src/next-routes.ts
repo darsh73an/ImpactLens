@@ -1,7 +1,7 @@
 import ts from "typescript";
 
 import type { RouteContext, RouteDeclarations } from "./route-context.js";
-import type { RouteObservation } from "./types.js";
+import type { ApiRoute, RepositoryFile, RouteObservation } from "./types.js";
 
 const appFramework = "next-app";
 const pagesFramework = "next-pages";
@@ -9,6 +9,7 @@ const methods = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIO
 
 type RouteFile = {
   framework: string;
+  nextProject: NonNullable<ApiRoute["nextProject"]>;
   source: ts.SourceFile;
   path: string;
   pathKind: "literal" | "parameterized";
@@ -59,17 +60,73 @@ function exportsIn(source: ts.SourceFile, names: ReadonlySet<string>) {
 const dynamicSegment =
   /^(?:\[[a-zA-Z0-9_-]+\]|\[\.\.\.[a-zA-Z0-9_-]+\]|\[\[\.\.\.[a-zA-Z0-9_-]+\]\])$/u;
 
+// Discover project boundaries only in the compiler's bounded, repository-owned file map.
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function nextProjects(inputs: readonly RepositoryFile[]) {
+  const roots = new Map<string, { manifest?: string; config?: string }>([["", {}]]);
+  const directories = new Set<string>();
+  for (const { path, text } of inputs) {
+    for (let slash = path.indexOf("/"); slash >= 0; slash = path.indexOf("/", slash + 1))
+      directories.add(path.slice(0, slash + 1));
+    const split = path.lastIndexOf("/") + 1;
+    const file = path.slice(split);
+    if (file !== "package.json" && !/^next\.config\.(js|mjs|ts)$/u.test(file)) continue;
+    const root = path.slice(0, split);
+    const metadata = roots.get(root) ?? {};
+    if (file === "package.json") metadata.manifest = text;
+    else metadata.config = path;
+    roots.set(root, metadata);
+  }
+
+  const projects = new Map<string, string | undefined>();
+  for (const [root, { manifest, config }] of roots) {
+    let evidence;
+    if (manifest) {
+      try {
+        const data: unknown = JSON.parse(manifest);
+        if (isObject(data)) {
+          for (const dependencies of [data.dependencies, data.devDependencies]) {
+            if (
+              isObject(dependencies) &&
+              typeof dependencies.next === "string" &&
+              dependencies.next.trim()
+            )
+              evidence = root + "package.json";
+          }
+          evidence ??= config;
+        }
+      } catch {
+        /* Malformed metadata leaves the convention unconfirmed. */
+      }
+    }
+    projects.set(root, evidence);
+  }
+  return function locate(path: string) {
+    let root = path.slice(0, path.lastIndexOf("/") + 1);
+    while (!projects.has(root)) root = root.slice(0, root.lastIndexOf("/", root.length - 2) + 1);
+    return {
+      root,
+      evidence: projects.get(root),
+      appRoot: root + (directories.has(root + "app/") ? "app/" : "src/app/"),
+      pagesRoot: root + (directories.has(root + "pages/") ? "pages/" : "src/pages/"),
+    };
+  };
+}
+
 export function collectNextRoutes(
   context: RouteContext,
   declarations: RouteDeclarations,
-  sourcePaths: readonly string[],
+  inputs: readonly RepositoryFile[],
 ) {
-  const appRoot = sourcePaths.some((path) => path.startsWith("app/")) ? "app/" : "src/app/";
-  const pagesRoot = sourcePaths.some((path) => path.startsWith("pages/")) ? "pages/" : "src/pages/";
+  const locate = nextProjects(inputs);
   const files = new Map<string, RouteFile[]>();
 
   for (const [source, path] of context.sources) {
     if (source.isDeclarationFile) continue;
+    const { root, evidence, appRoot, pagesRoot } = locate(path);
     const app = path.startsWith(appRoot) && /(?:^|\/)route\.[jt]s$/u.test(path);
     const pages = path.startsWith(pagesRoot + "api/") && /\.[jt]sx?$/u.test(path);
     if (!app && !pages) continue;
@@ -96,6 +153,7 @@ export function collectNextRoutes(
     ) {
       context.observe({
         framework,
+        projectRoot: root.slice(0, -1),
         status: "ambiguous",
         reason: "routing-convention",
         source: context.sourceOf(source),
@@ -103,15 +161,29 @@ export function collectNextRoutes(
       continue;
     }
     const visible = app ? segments.filter((segment) => !/^\([^()]+\)$/u.test(segment)) : segments;
+    const publicPath = "/" + visible.join("/");
+    if (!evidence) {
+      context.observe({
+        framework,
+        projectRoot: root.slice(0, -1),
+        status: "ambiguous",
+        reason: "framework-evidence",
+        path: publicPath,
+        source: context.sourceOf(source),
+      });
+      continue;
+    }
     const route: RouteFile = {
+      nextProject: { root: root.slice(0, -1), evidence },
       framework,
       source,
-      path: "/" + visible.join("/"),
+      path: publicPath,
       pathKind: visible.some((segment) => dynamicSegment.test(segment))
         ? "parameterized"
         : "literal",
     };
     const key =
+      root +
       "/" +
       visible
         .map((segment) =>
@@ -130,7 +202,7 @@ export function collectNextRoutes(
   }
 
   for (const group of files.values()) {
-    for (const { framework, source, path, pathKind } of group) {
+    for (const { framework, source, path, pathKind, nextProject } of group) {
       const app = framework === appFramework;
       const { entries, wildcard } = exportsIn(source, app ? methods : new Set(["default"]));
       function observe(
@@ -141,6 +213,7 @@ export function collectNextRoutes(
       ) {
         context.observe({
           framework,
+          projectRoot: nextProject.root,
           status,
           reason,
           path,
@@ -174,6 +247,7 @@ export function collectNextRoutes(
           observe(site, "status" in target ? target.status : "unresolved", "handler", method);
         context.route({
           category: "PUBLIC_ENTRYPOINT",
+          nextProject,
           framework,
           path,
           pathKind,

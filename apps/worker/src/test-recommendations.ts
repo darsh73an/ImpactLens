@@ -108,14 +108,15 @@ function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: Repor
     else targets.set(id, [target]);
   }
 
+  function isRuntimeSymbol(symbol: Extract<GraphNode, { kind: "symbol" }>["symbol"]) {
+    return symbol.declarationSpace
+      ? symbol.declarationSpace === "both" || symbol.declarationSpace === "runtime"
+      : symbol.kind !== "interface" && symbol.kind !== "typeAlias";
+  }
+
   function addRuntimeSymbol(id: string) {
     const node = graph?.nodes.get(id);
-    if (
-      node?.kind === "symbol" &&
-      sourceStem(node.path) &&
-      node.symbol.kind !== "interface" &&
-      node.symbol.kind !== "typeAlias"
-    )
+    if (node?.kind === "symbol" && sourceStem(node.path) && isRuntimeSymbol(node.symbol))
       runtimeSymbols.add(id);
   }
 
@@ -136,7 +137,15 @@ function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: Repor
     for (const [offset, { id, path }] of revision[key].entries()) {
       if (testSourceStem(path)) continue;
       const finding = `/revisions/${side}/${key}/${String(offset)}`;
-      addTarget(id, { kind, finding, distance: 0, usage: "runtime" });
+      const node = graph?.nodes.get(id);
+      const usage =
+        node?.kind === "symbol" &&
+        (node.symbol.declarationSpace
+          ? node.symbol.declarationSpace === "type"
+          : node.symbol.kind === "interface" || node.symbol.kind === "typeAlias")
+          ? "type-only"
+          : "runtime";
+      addTarget(id, { kind, finding, distance: 0, usage });
       record(sourceStem(path), finding);
       if (kind === "changed-symbol") addRuntimeSymbol(id);
     }
@@ -308,7 +317,7 @@ export function recommendRegressionTests(
   if (!head.linked) gapReasons.push("no-confirmed-runtime-symbol-links");
 
   return {
-    version: "test-recommendations-v1",
+    version: "test-recommendations-v2",
     complete,
     status: !complete
       ? "incomplete"
