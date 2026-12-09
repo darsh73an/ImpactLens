@@ -1,6 +1,6 @@
 # Day 28 benchmark review
 
-Of 717 measured fixture jobs, 707 produced complete reports. All ten partial fixture reports are preserved in the warm repeat. The two bounded Express replays are separate diagnostics and both report incomplete static analysis.
+Of 717 measured fixture jobs, 707 produced complete reports, ten produced partial reports and zero were recorded as terminal failures. All ten partial fixture reports are preserved in the warm repeat. The two bounded Express replays are separate diagnostics and both report incomplete static analysis.
 
 ## Audit of the historical 480-source figures
 
@@ -10,7 +10,7 @@ Of 717 measured fixture jobs, 707 produced complete reports. All ten partial fix
 | Nearest-rank p95 latency | 2875.30 ms        | 1627.05 ms        | 43.4%                      |
 | Worker high-water RSS    | 531.55 MiB        | 378.96 MiB        | 28.7%                      |
 
-The raw files support the reported 43.4% p95 reduction. The median and RSS reductions round to 44.7% and 28.7%. Each warm series has 32 complete measurements. [Day 26 raw samples](evidence/day26/baseline.json) · [Day 27 raw samples](evidence/day27/reuse.json)
+These reductions combine PostgreSQL persistence optimization and base reuse. The optimized full-index mode and the within-build comparison are recorded in the [Day 39 attribution audit](day39-verification.md#historical-v4-attribution). The raw files support the reported 43.4% p95 reduction. The median and RSS reductions round to 44.7% and 28.7%. Each warm series has 32 complete measurements. [Day 26 raw samples](evidence/day26/baseline.json) · [Day 27 raw samples](evidence/day27/reuse.json)
 
 ## Cold execution
 
@@ -108,68 +108,13 @@ The serial fixtures matched 51 labelled affected symbols, 51 affected files and 
 
 These measurements cover small mixed JS/TS source files in repeated call chains, local Git bundles, loopback services and the documented cache states. The warm series excludes API pinning, network transport and browser rendering. The concurrency series includes the local HTTP path with mocked GitHub metadata. The Express replay exercises actual bounded HTTPS Git retrieval and demonstrates an incomplete public repository analysis. It supplies no representative public-repository speed or accuracy estimate.
 
-## Resume-ready metrics
+## Archived performance evidence
 
-Each metric refers to the local 480-source fixture per revision with 32 complete warm jobs per series. Compare the fresh Day 26 full index with the two Day 27 retained-base series.
+The 480-source archival reduction ranges compare the baseline with optimized base reuse. They include improvements in persistence and reuse. The current resume metrics and the matched within-build comparisons are in the [Day 39 verification report](day39-verification.md).
 
-- Reduced median submit-to-commit time by 43.8–51.0%, from 2.77 s to 1.36–1.56 s.
-- Reduced nearest-rank p95 submit-to-commit time by 45.1–51.6%, from 2.99 s to 1.45–1.64 s.
-- Reduced median PostgreSQL publication time by 80.1–81.7%, from 746.17 ms to 136.39–148.52 ms.
+## Archived reproduction
 
-Peak worker RSS on that fixture fell from 517.21 MiB to 380.79–382.84 MiB, a 26.0–26.4% reduction. The 160-source RSS findings illustrate why memory savings should be qualified by fixture and mode.
-
-## Reproduce
-
-Use a trusted ImpactLens checkout and two dedicated databases on the same local PostgreSQL instance. The archived Day 26 worker uses its three migrations. The optimized worker uses all four. Keep other verification commands outside the measured runs. The fixture path generates Git bundles outside timing and uses the bounded, bare Git object reader. The Express diagnostic uses the same reader over HTTPS. Both paths treat repository code as data.
-
-```bash
-git worktree add --detach /path/to/day26 27daf79926b5bef2d605b8cb7e621ca3a7e541f4
-
-export POSTGRES_PASSWORD=day28-local POSTGRES_PORT=28432 REDIS_PORT=28379
-export IMPACTLENS_BENCH_DATABASE_URL=postgresql://impactlens:day28-local@127.0.0.1:28432/impactlens
-export IMPACTLENS_BENCH_REDIS_URL=redis://127.0.0.1:28379/0
-export TMPDIR=/path/on/local/disk/impactlens-bench
-mkdir -p "$TMPDIR" docs/evidence/day28
-docker compose -p impactlens-day28 up -d --wait
-docker compose -p impactlens-day28 exec -T postgres createdb -U impactlens day26
-
-npm ci --ignore-scripts
-npm run db:generate
-DATABASE_URL="$IMPACTLENS_BENCH_DATABASE_URL" npm run db:migrate
-npm run build
-
-(
-  cd /path/to/day26
-  npm ci --ignore-scripts
-  npm run db:generate
-  export IMPACTLENS_BENCH_DATABASE_URL="${IMPACTLENS_BENCH_DATABASE_URL%/impactlens}/day26"
-  DATABASE_URL="$IMPACTLENS_BENCH_DATABASE_URL" npm run db:migrate
-  npm run build -w @impactlens/shared -w @impactlens/code-analyzer -w @impactlens/graph-engine -w @impactlens/worker --ignore-scripts
-)
-
-node apps/worker/benchmark/baseline.mjs --revision-reuse > docs/evidence/day28/day27-warm.json
-(
-  cd /path/to/day26
-  IMPACTLENS_BENCH_DATABASE_URL="${IMPACTLENS_BENCH_DATABASE_URL%/impactlens}/day26" node apps/worker/benchmark/baseline.mjs
-) > docs/evidence/day28/day26.json
-node apps/worker/benchmark/baseline.mjs --cold-review > docs/evidence/day28/day27-cold.json
-node apps/worker/benchmark/baseline.mjs --memory-review > docs/evidence/day28/medium-memory.json
-node apps/worker/benchmark/express.mjs > docs/evidence/day28/express.json
-node apps/worker/benchmark/concurrent.mjs > docs/evidence/day28/concurrent.json
-node apps/worker/benchmark/baseline.mjs --revision-reuse > docs/evidence/day28/day27-warm-repeat.json
-
-export IMPACTLENS_TEST_DATABASE_URL="$IMPACTLENS_BENCH_DATABASE_URL"
-export IMPACTLENS_TEST_REDIS_URL="$IMPACTLENS_BENCH_REDIS_URL"
-npm test -- --maxWorkers=1
-npm run lint
-npm run typecheck
-npm run format:check
-npm run build
-git diff --check
-docker compose -p impactlens-day28 down -v
-```
-
-The Day 28 run obtained the Day 26 tree through `git archive` and used a local Git ref for its benchmark metadata. The optimized application build uses `538e0235181273d069b449aa180532f06fb2ccd5`. Day 28 adds benchmark-only controls and evidence collection.
+Day 28 replayed the Day 26 tree at `27daf79926b5bef2d605b8cb7e621ca3a7e541f4` and the optimized worker at `538e0235181273d069b449aa180532f06fb2ccd5`. The archived worker builds used the migrations from their respective trees. The archived scripts delete fixture jobs and graphs and remove their own queues. Use fresh dedicated disposable databases and a dedicated disposable Redis server for any archived rerun. The original version-specific evidence is retained above. [Current isolated setup](day39-verification.md#disposable-services)
 
 ## Measurement design
 

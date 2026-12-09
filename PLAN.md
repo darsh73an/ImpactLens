@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status** — The original 30-day local-first plan and corrective Days 31–38 are complete. Day 39 is ready for benchmark verification and documentation. Live GitHub OAuth verification is deferred to Day 40. [Progress tracker](PROGRESS.md)
+**Status** — The original 30-day local-first plan and corrective Days 31–39 are complete. Live GitHub OAuth verification is deferred to Day 40. [Progress tracker](PROGRESS.md)
 
 ---
 
@@ -27,25 +27,18 @@ ImpactLens should be ambitious enough to demonstrate SDE-level engineering, but 
 - PostgreSQL, Redis, BullMQ, Docker Compose, and automated local tests.
 - Reproducible benchmarks and a local demo.
 
-### After the MVP
+### Revised implementation scope
 
-- Base-branch snapshot caching and incremental updates.
-- Improved TypeScript semantic resolution.
-- Coverage-data ingestion.
-- Historical analysis and benchmark improvements.
-- Optional AI explanation assistant.
+| Classification | Features and decisions |
+|---|---|
+| Implemented and verified | Manual public GitHub comparisons, immutable pins, signed-in ownership with signed test sessions, repository and revision discovery, history and filtering, execution generations, deletion, durable queue recovery, admission and bounded administrative retention. |
+| Implemented with limitations | JS/TS static analysis, Express and Next.js route detection, graph witnesses, evidence-based risk, test recommendations and exact revision snapshot reuse. Results depend on supported patterns and resource budgets. Local fixture benchmarks and public diagnostic replays characterize the observed inputs. |
+| Deferred | Live Clerk GitHub OAuth verification stays on Day 40. Runtime coverage ingestion, reliable historical failure inputs, optional AI explanations and broader language support have no scheduled implementation. |
+| Superseded | Per-file incremental reindexing and compressed adjacency artifacts gave way to complete immutable revision snapshots backed by normalized relational graphs. Reports embed their graph projection. |
+| Deliberately excluded | GitHub App installations, webhooks, PR comments and Check Runs require repository permissions and external event processing outside the local workflow. Private analysis adds credential handling, private code retention and repository authorization. Hosted CI automation adds hosted ingress, secrets, execution isolation and operational ownership. The owner publishes source manually. Clerk GitHub sign-in is an account identity flow for the local dashboard. |
+| Deliberately excluded | Target repository script or test execution, enterprise billing and organization authorization, distributed infrastructure and universal regression prediction. |
 
-### Outside the original MVP scope
-
-- GitHub Apps, webhooks, automated Check Runs and PR comments, and GitHub Actions CI/CD. The owner publishes source manually.
-- Private repository access and application account onboarding.
-
-- Kafka, Kubernetes, Neo4j, and microservices.
-- Supporting every programming language.
-- Running repository scripts or tests in ImpactLens workers.
-- Training a custom AI model.
-- Building a complex enterprise permission and billing system.
-- Claiming universal dependency detection or production-scale performance without evidence.
+The original schedule and phase proposals below record development history. Current setup and behavior are documented in the README. [Verified architecture and operation](README.md)
 
 ---
 
@@ -74,7 +67,7 @@ ImpactLens should be ambitious enough to demonstrate SDE-level engineering, but 
 
 1. Enter a public GitHub repository URL and select a base and head branch, tag, or full commit SHA.
 2. Validate the repository and resolve both selections to exact commit SHAs.
-3. Submit a local comparison job keyed by repository, SHA pair, analyzer version, and configuration.
+3. Submit a local comparison job keyed by owner, repository, ordered SHA pair, analyzer version and configuration.
 4. The worker reads the selected source trees and computes the changed files and line ranges.
 5. Parse source files, build the dependency graph, and trace direct and transitive impact.
 6. Identify affected routes and relevant tests, then calculate risk and evidence coverage.
@@ -110,7 +103,7 @@ This is a positioning hypothesis, not a claim that competing products lack depen
 ### FR-02 — Local analysis submission
 
 - Use a manually submitted request to create or reuse a comparison run.
-- Deduplicate concurrent submissions of the same repository, base and head SHAs, analyzer version, and configuration hash.
+- Deduplicate concurrent submissions of the same owner, repository, ordered base and head SHAs, analyzer version and configuration hash.
 - Allow a deliberate rerun of a terminal execution using its original pins. One terminal source ID authorizes one successor generation. An intentional later rerun targets that successor after it finishes. Keep each report accessible by its existing run ID.
 - Queue processing in BullMQ and track status, attempts, and terminal errors. Retries must preserve the submitted SHAs and avoid duplicate results.
 
@@ -147,9 +140,9 @@ Implement a small, explicit rule set for common patterns:
 - Express `app.get`, `app.post`, `router.get`, and `router.post`.
 - Express middleware registration where statically recognizable.
 - Next.js `app/**/route.ts` and `pages/api/**` route files within a project supported by repository metadata.
-- Additional controller/decorator patterns only when supported by fixtures.
+- Controller and decorator framework detection is outside current coverage.
 
-Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly defined category. Do not claim full framework understanding. Show the route and dependency path that led to the result.
+Route findings carry framework, method, route template, source provenance and supported handler links in the report and snapshot metadata.
 
 ### FR-07: Impact analysis
 
@@ -174,7 +167,7 @@ Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly
 
 - Discover `*.test.*` and `*.spec.*` files using configurable patterns.
 - Find tests importing or referencing changed and affected symbols.
-- Ingest coverage data only if a supported report is supplied.
+- Runtime coverage ingestion is deferred.
 - Rank test recommendations with evidence.
 - Report test gaps and uncertainty.
 - Base runtime test-gap scoring on declarations with runtime evidence.
@@ -182,7 +175,7 @@ Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly
 
 ### FR-10 — Local comparison report
 
-- Publish a complete result to the local dashboard for the pinned base and head SHAs.
+- Publish the available evidence and completion flags to the local dashboard for the pinned base and head SHAs.
 - Include score, severity, evidence coverage, changed and impacted symbols, affected entry points, dependency paths, recommended tests, and unresolved-analysis warnings.
 - Link each supported finding to its source revision and location. Store reports by run ID so comparisons for different revision pairs cannot overwrite one another.
 
@@ -197,7 +190,7 @@ Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly
 - Link to GitHub source lines.
 - Preserve analysis history by commit pair.
 
-### FR-12: Optional AI explanation
+### FR-12: Optional AI explanation (deferred proposal)
 
 - Consume only persisted analysis evidence.
 - Summarize impact paths and risk factors.
@@ -222,34 +215,9 @@ Tag detected route/entry-point symbols as `PUBLIC_ENTRYPOINT` or another clearly
 
 ## 7. Architecture
 
-### Logical components
+The Next.js dashboard uses a same-origin server bridge for Clerk session forwarding. Express verifies the identity, pins public GitHub revisions and persists owner-scoped jobs before attempting BullMQ delivery. PostgreSQL holds execution state, reports and revision evidence. Redis handles delivery, retries and stalled work. The worker reconciles deliveries against durable state and uses attempt tokens to fence publication. It verifies exact Git inputs, restores compatible revision evidence or starts bounded compiler workers, runs reverse BFS in memory and publishes graphs and report atomically.
 
-1. **Next.js web app** for repository and revision entry, comparison history, reports, and graph visualization.
-2. **Express API** for validating submissions, pinning revisions, and serving comparison status and results.
-3. **Public repository reader** for bounded, unauthenticated Git access to the selected repository and source trees.
-4. **Redis and BullMQ** for local asynchronous jobs and bounded retries.
-5. **Worker and TypeScript Compiler API** for diffs, symbol extraction, and supported reference resolution.
-6. **Graph and impact engine** for typed edges, reverse traversal, and evidence paths.
-7. **Test and risk engines** for ranked regression recommendations, deterministic scores, and evidence coverage.
-8. **PostgreSQL and Prisma** for repository metadata, revision pairs, runs, graphs, and reports.
-
-### Architecture diagram
-
-```mermaid
-flowchart TD
-    A[Public repository URL and two revisions] --> B[Next.js submission form]
-    B --> C[Local Express API]
-    C --> D[Resolve and pin Git commits]
-    D --> E[Redis and BullMQ]
-    E --> F[Worker reads source trees and compares revisions]
-    F --> G[TypeScript Compiler API and symbol index]
-    G --> H[Dependency graph and reverse BFS]
-    H --> I[Route impact, tests, and risk]
-    I --> J[(PostgreSQL via Prisma)]
-    J --> K[Next.js report and graph]
-```
-
-The local API and analysis worker require PostgreSQL and Redis configuration. Each exposes loopback liveness and bounded dependency readiness checks. The worker readiness check also covers consumer state. A Redis-only probe is available through the explicit diagnostic flag.
+The API and worker each expose loopback liveness and readiness. Worker readiness also covers consumer state. The worker offers an explicit Redis probe. [Architecture diagram and process boundaries](README.md#3-architecture)
 
 ---
 
@@ -295,24 +263,25 @@ Store at least:
 
 A symbol name alone is not a unique identifier. Use a revision-specific ID and a stable symbol key based on repository, file, scope, kind, and declaration identity where possible. Handle overloads and same-name declarations.
 
-### Initial edge types
+### Persisted dependency edge types
 
 - `IMPORTS`
 - `CALLS`
 - `REFERENCES`
 - `EXTENDS`
 - `IMPLEMENTS`
-- `TESTS`
-- `ROUTE_HANDLES`
 
-Each edge should include:
 
-- Source symbol.
-- Target symbol, if resolved.
+Each relationship records:
+
+- Source module or declaration.
+- Target module or declaration, when resolved.
 - Edge type.
 - Source location.
 - Resolution status.
-- Confidence/provenance.
+- Evidence kind and runtime or type usage.
+
+Routes and test recommendations use report/snapshot metadata and supported graph relationships.
 
 Do not create a confirmed edge when the analyzer only has a guess.
 
@@ -334,70 +303,13 @@ Cycle detection can be added with strongly connected component algorithms if it 
 
 ---
 
-## 10. Base-branch snapshot caching and incremental analysis
+## 10. Revision snapshot reuse
 
-Full repository parsing on every comparison may become expensive. Add caching after the basic parser and graph are correct.
-
-### Snapshot identity
-
-`(repository_id, commit_sha, analyzer_version, config_hash)`
-
-Include the relevant project configuration hash because changes to `tsconfig`, path aliases, module settings, or package export metadata can invalidate symbol resolution.
-
-### Proposed workflow
-
-1. Index the base commit on demand during a manual comparison.
-2. Persist extracted symbol metadata and dependency adjacency data as a versioned snapshot.
-3. On a later manual comparison, load the exact compatible snapshot for `base_sha`.
-4. Parse changed files from the head revision.
-5. Re-resolve changed modules and their importers/dependents.
-6. Update the graph for the manual comparison.
-7. Store the analysis result against the exact base and head SHAs.
-8. Fall back to a full index when the snapshot is missing or invalid.
-
-### Important fallback conditions
-
-Use a full re-index when:
-
-- No compatible base snapshot exists.
-- Analyzer version changes.
-- Relevant TypeScript or JavaScript project configuration changes.
-- Package export/module-resolution configuration changes.
-- A large portion of the repository changes.
-- The incremental resolver cannot safely determine the affected importer set.
-
-The cached snapshot is extracted analysis data, not a serialized TypeScript `Program`. A compiler program may still need to be rebuilt for semantic resolution.
-
-### Incremental correctness
-
-Do not update only the changed file and its direct importers without checking transitive effects. If an exported symbol or module contract changes, re-resolve all relevant importers and dependent relationships. Prefer a conservative full re-index over silently serving an incomplete graph.
-
----
+Each revision is looked up by repository, pinned commit, analyzer version and configuration hash. An eligible hit restores validated normalized graph data and route, test inventory and coverage metadata. Each incompatible, corrupt, missing or unavailable snapshot triggers a full index for that revision. All comparisons still verify both Git trees, compute the exact diff and generate new traversal, recommendation and risk findings. Per-file incremental indexing and cross-commit mutation were superseded.
 
 ## 11. Graph persistence decision
 
-### MVP
-
-- PostgreSQL stores symbol metadata, dependency edges, snapshots metadata, and analysis outputs.
-- The worker loads graph data into in-memory adjacency maps for BFS.
-- Use indexes and batch inserts.
-- Keep graph traversal out of repeated recursive SQL queries initially.
-
-### Optimization after measurement
-
-Benchmark three approaches:
-
-1. Normalized `dependency_edges` rows in PostgreSQL.
-2. Loading normalized rows into in-memory adjacency maps.
-3. Compressed adjacency-list snapshots keyed by repository, commit SHA, analyzer version, and config hash.
-
-If snapshots materially improve measured analysis time or storage cost, persist compressed graph artifacts (for example, a compressed JSON/binary payload in PostgreSQL or object storage) and load them into worker memory.
-
-Keep enough relational metadata and provenance to inspect why an edge exists. Do not assume snapshots are faster or that normalized rows are too expensive without measuring the actual project.
-
-Do not target an arbitrary sub-5ms traversal claim. Report measured traversal time against graph size and hardware.
-
----
+PostgreSQL holds normalized graph revisions, nodes and dependency observations. The worker constructs adjacency maps and performs bounded BFS in memory. Publication batches write graph rows, and reusable metadata references a checked graph. The old compressed adjacency artifact proposal is superseded. Report fixture sizes, stage timings and memory with the recorded environment. [Historical and current benchmarks](docs/day39-verification.md)
 
 ## 12. Risk scoring
 
@@ -405,11 +317,11 @@ Do not target an arbitrary sub-5ms traversal claim. Report measured traversal ti
 
 | Factor | Weight | Example signals |
 |---|---:|---|
-| C — Change complexity | 0.30 | Changed lines/symbols, complexity delta |
+| C — Change complexity | 0.30 | Observed Git churn |
 | D — Dependency impact | 0.25 | Number/depth of affected symbols and entry points |
-| T — Test evidence gap | 0.20 | Affected symbols without linked tests or coverage |
-| A — Contract impact | 0.15 | Exported API signature or supported schema changes |
-| H — Historical failure signal | 0.10 | Reliable historical failures, when available |
+| T — Test evidence gap | 0.20 | Eligible runtime declarations without direct static test links |
+| A — Contract impact | 0.15 | Supported HTTP contract and route impact |
+| H — Historical failure signal | 0.10 | Unavailable in the current producer |
 
 All factor scores are normalized to 0–100.
 
@@ -425,26 +337,21 @@ Calculate evidence coverage separately:
 
 `Coverage = sum(w_i for i in A) / sum(all configured weights)`
 
-Display risk and evidence coverage separately. Example confidence labels may be:
+Display risk and evidence coverage separately. The implementation labels evidence coverage as follows.
 
 - High evidence coverage: 80% or more.
 - Partial evidence coverage: 50–79%.
 - Low evidence coverage: below 50%.
 
-These are initial UI thresholds, not statistical confidence probabilities.
+These thresholds classify the available configured weight.
 
-If no factors are available, show “Insufficient evidence” rather than a numeric risk score.
+No available factor yields a null score. Churn alone can yield a numeric score with Insufficient evidence severity. Incomplete core evidence also blocks Low and Critical.
 
 ### Severity floor overrides
 
 A weighted average can hide an important breaking change. Apply a minimum severity only when the condition is confirmed by supported analysis.
 
-Proposed guardrails:
-
-- Confirmed breaking public API contract: minimum **High**.
-- Confirmed destructive database/schema change: minimum **High**.
-- At least a configured number of high-confidence affected public entry points: minimum **High**.
-- Unresolved or uncertain evidence alone must not trigger a confirmed-severity override.
+A confirmed supported public HTTP removal or five confirmed affected public entry points can set a minimum High severity. A confirmed removal can apply independently of the aggregate contract factor. The schema floor exists as a scoring input with no current analyzer evidence producer.
 
 Initial labels:
 
@@ -496,40 +403,35 @@ For each run, show the public repository, pinned base and head SHAs, changed fil
 
 ## 15. Database design
 
-### Initial tables
+The Prisma schema and migrations define these tables.
 
-The existing Prisma migration defines `users`, `organizations`, and `organization_members`. Preserve the migration and those tables. The local comparison workflow requires no account or organization setup.
-
-| Planned table | Purpose |
+| Table | Role and relationships |
 |---|---|
-| `repositories` | Canonical public repository URLs |
-| `commits` | Commit SHAs associated with each repository |
-| `analysis_jobs` | Local job lifecycle and attempts |
-| `analysis_runs` | Pinned revision pair and analyzer/config identity |
-| `source_symbols` | Symbol metadata and source locations |
-| `dependency_edges` | Typed relationships and provenance |
-| `changed_symbols` | Symbols changed by a comparison |
-| `impact_results` | Affected symbols, paths, and confidence |
-| `risk_assessments` | Model version, factors, score, and evidence coverage |
-| `test_recommendations` | Test candidates, rank, and evidence |
-| `graph_snapshots` | Optional revision snapshot metadata |
-| `ai_reports` | Optional evidence-based explanations |
+| `users` | Clerk issuer/subject, local revocation and owner write window. |
+| `organizations`, `organization_members` | Legacy membership schema connected to users. Application authorization is per user. |
+| `analysis_jobs` | Nullable owner reference, comparison pins and labels, analyzer/configuration identity, generation, queue and attempt state, timestamps, JSON report and error. |
+| `queue_installation` | Singleton pairing for installation namespace, Redis endpoint fingerprint and database-specific queue UUID. |
+| `dependency_graph_revisions` | Graph identity scoped to repository, commit and analyzer/config versions. |
+| `source_symbols`, `dependency_edges` | Scoped module/declaration nodes and typed observations with source and optional target foreign keys. |
+| `revision_snapshots` | Regression test inventory, route catalogue and coverage metadata with a graph reference and checksum. |
 
-Use a unique execution key over the owner, repository, base SHA, head SHA, analyzer version, configuration hash and execution generation. PostgreSQL retains existing execution IDs and per-execution results. Keep reports associated with the execution and graph evidence scoped to its revision. A terminal deletion clears the report and reserves the generation. Index the job status, revision, symbol key, and edge endpoints. Day 37 covers retention and cleanup.
+Changed symbols, impact paths, route findings, risk and test recommendations live in the execution report. Terminal deletion and optional retention clear payloads while reserving IDs and generations. Orphan retention protects evidence used by active or retained executions and surviving snapshots. Legacy unowned reports are kept for authorized database administration. [Schema](prisma/schema.prisma) · [Retention policy](README.md#administrative-retention)
 
 ## 16. API design
 
-`GET /health` checks process liveness. `GET /ready` checks PostgreSQL and Redis connectivity and returns 503 when a check fails. The separate graph route remains planned.
+The following routes use `/api/v1/analyses` as the base. Clerk sessions establish ownership. Reports include the graph evidence projection.
 
-| Method | Endpoint | Purpose |
+| Method | Path relative to base | Behavior |
 |---|---|---|
-| `POST` | `/api/v1/analyses` | Accept repository URL, base, and head and return the run ID and pinned SHAs |
-| `GET` | `/api/v1/analyses` | List local execution history with cursor pagination |
-| `GET` | `/api/v1/analyses/:id` | Get status and results for a pinned comparison |
-| `POST` | `/api/v1/analyses/:id/rerun` | Create or retrieve the terminal execution's one successor with the same pinned commits |
-| `GET` | `/api/v1/analyses/:id/graph` | Get dependency graph and evidence paths |
+| POST | Base path | Resolve pins and submit or return the existing execution. |
+| POST | `/repository`, `/revisions` | Public repository metadata and paginated branch/tag discovery. |
+| POST | `/validate`, `/resolve` | Validate a public comparison or return its resolved pins. |
+| GET | Base path, `/repositories` | Filtered and cursor-paginated owner history, or recently analyzed repositories. |
+| GET | `/:id/status`, `/:id` | Metadata projection or detail with bounded persisted report. |
+| POST | `/:id/rerun` | Return or create the terminal source's successor using its pins and configuration. |
+| DELETE | `/:id` | Confirmed terminal deletion for the verified owner. |
 
-Finalize request and response schemas with Zod. Keep status and errors useful for invalid revisions, unavailable public repositories, and bounded worker failures.
+API and worker health endpoints are `GET /health` and `GET /ready`. Readiness returns 503 when dependencies are unavailable.
 
 ## 17. Security design
 
@@ -543,11 +445,13 @@ Finalize request and response schemas with Zod. Keep status and errors useful fo
 
 ## 18. Revised implementation roadmap
 
-### Phase 0 — Local project setup
+This section preserves the original phase checklists as planning records. The current status is recorded in the revised scope table, the Day 39 checkpoint and the corrective roadmap. [Scope classifications](#revised-implementation-scope) · [Verification history](PROGRESS.md)
+
+### Phase 0 — Local project setup (verified on Linux)
 
 The existing foundation includes the npm workspaces, strict TypeScript, shared types, Next.js, Express, and worker scaffolds. Docker Compose runs PostgreSQL and Redis locally. Prisma migrations, BullMQ configuration, environment examples, and local lint, formatting, typecheck, test, and build commands are in place. [Verification history](PROGRESS.md)
 
-### Phase 1 — Manual public repository comparison
+### Phase 1 — Manual public repository comparison (verified)
 
 - Validate public repository URLs and revision selections.
 - Resolve immutable commit SHAs and retrieve source trees and diffs.
@@ -558,7 +462,7 @@ The existing foundation includes the npm workspaces, strict TypeScript, shared t
 
 A manual submission for a known public comparison pins the correct SHAs, identifies the expected changed files, and creates one logical local job.
 
-### Phase 2 — TypeScript Compiler API parser and symbol index
+### Phase 2 — TypeScript Compiler API parser and symbol index (verified within static coverage)
 
 Tasks:
 - [ ] Use TypeScript Compiler API for JS/TS.
@@ -576,7 +480,7 @@ Acceptance:
 - Unresolved/dynamic references are reported.
 - Parser performance and memory are measured, not guessed.
 
-### Phase 3 — Dependency graph and impact analysis
+### Phase 3 — Dependency graph and impact analysis (verified within graph limits)
 
 Tasks:
 - [ ] Store symbols and typed edges in PostgreSQL.
@@ -593,7 +497,7 @@ Acceptance:
 - Every impact result includes an evidence path or uncertainty status.
 - Reports for different revision pairs remain separate after repeated runs and retries.
 
-### Phase 4 — Risk engine and test mapping
+### Phase 4 — Risk engine and test mapping (verified for supported evidence)
 
 Tasks:
 - [ ] Implement complexity factor.
@@ -615,7 +519,7 @@ Acceptance:
 - Uncertain relationships do not trigger confirmed severity overrides.
 - Test recommendations show why they were selected.
 
-### Phase 5 — Local dashboard and optional snapshot optimization
+### Phase 5 — Local dashboard and optional snapshot optimization (verified with whole-revision reuse)
 
 Tasks:
 - [ ] Build the public repository submission form and comparison overview.
@@ -630,7 +534,7 @@ Acceptance:
 - Dashboard displays the exact analyzed base and head SHAs.
 - Local submission and report inspection work end to end. If snapshotting is implemented, parity and full-index fallback pass before enabling it.
 
-### Phase 6 — Final evaluation
+### Phase 6 — Final evaluation (local checks complete, live OAuth pending)
 
 **Tasks**
 
@@ -648,54 +552,9 @@ Optional AI exploration can follow the demo. Require evidence-only input, valida
 
 ---
 
-## 19. Incremental indexing details
+## 19. Original incremental indexing and graph storage proposals
 
-If benchmarks justify snapshot reuse, create a base snapshot on demand when a manually selected base revision is indexed. A subsequent comparison follows these steps.
-
-1. Load the snapshot matching exact `base_sha`, analyzer version, and config hash.
-2. Identify changed files from the exact tree diff.
-3. Re-parse changed files from the head revision.
-4. Identify modules whose exports or public symbols changed.
-5. Find and re-resolve relevant importers and dependents.
-6. Update affected graph regions.
-7. If safe incremental boundaries cannot be established, perform a full index.
-
-Invalidate or full-reindex when:
-
-- Snapshot is missing or corrupt.
-- Analyzer version changes.
-- `tsconfig`, `jsconfig`, path aliases, module resolution settings, or relevant package exports change.
-- A large fraction of files changes.
-- A changed module's importer set cannot be established reliably.
-- Incremental validation fails.
-
-Do not claim that a cached snapshot eliminates TypeScript Program initialization. Measure compiler creation separately from graph snapshot loading and traversal.
-
----
-
-## 20. Graph storage benchmark plan
-
-Compare:
-
-| Approach | Description |
-|---|---|
-| A. Relational | Store nodes and edges in PostgreSQL |
-| B. In-memory | Load relational graph into worker adjacency maps |
-| C. Snapshot | Store compressed adjacency list per repository revision and load it into worker memory |
-
-Measure:
-
-- Index creation time.
-- Database write time and storage size.
-- Snapshot serialization/deserialization time.
-- Worker peak memory.
-- Reverse-BFS traversal latency at different graph sizes.
-- Full analysis latency.
-- Cache hit and invalidation behavior.
-
-Start with A + B. Add C only if measured improvements justify the added complexity. Do not hard-code a target such as “under 5 ms” without a defined graph size and benchmark environment.
-
----
+The original plan considered changed-file and importer invalidation, indexed relational storage, adjacency maps and compressed graph artifacts. The measured implementation adopted normalized PostgreSQL graph storage with in-memory traversal and checksummed full-revision reuse. The Day 27 optimization also reduced PostgreSQL publication overhead with batched graph writes. Preserve the old and optimized runs as separate historical implementations. [Day 27 verification notes](PROGRESS.md#day-27-verification-notes) · [Benchmark attribution](docs/day39-verification.md#historical-v4-attribution)
 
 ## 21. Testing and evaluation plan
 
@@ -755,7 +614,7 @@ Do not put target numbers on a resume as if achieved. Save benchmark scripts and
 | Metric | Evidence to retain |
 |---|---|
 | Impact precision/recall/F1 | Labelled fixture dataset and evaluation output |
-| Analysis p50/p95/p99 | Benchmark run and environment |
+| Analysis p50/p95 | Named timing boundaries, per-mode samples, quantile method and environment |
 | Compiler cold-start | Time and peak memory by repository size |
 | Graph traversal latency | Time by node/edge count |
 | Snapshot reuse | Cache hit rate and avoided parsing work |
@@ -780,10 +639,10 @@ Run Next.js, Express, and the worker locally alongside Docker Compose for Postgr
 | TypeScript Program cold-start | Benchmark early; cache extracted index; limit project scope |
 | Moving branches or tags | Pin SHA pairs at submission and keep reports scoped to runs |
 | Duplicate local submissions | Unique comparison identity and retry-safe writes |
-| Incremental graph becomes incomplete | Conservative importer invalidation and full-index fallback |
+| A reusable revision index becomes incompatible or invalid | Validate its key and checksum and fully index that revision on a miss |
 | Graph storage becomes expensive | Benchmark relational and snapshot approaches |
 | Risk score hides severe changes | Dynamic normalization and confirmed severity floors |
-| Test recommendation misses failures | Compare against full-suite baseline |
+| Test recommendation misses failures | Display static evidence coverage and unresolved relationships |
 | Malicious repository content | Static-only analysis, no scripts, resource limits |
 | AI hallucination | Evidence-only optional explanation layer |
 
@@ -820,8 +679,8 @@ Be ready to explain:
 9. How is the dependency graph represented?
 10. Why use reverse BFS for impact analysis?
 11. How do you handle cycles and unresolved references?
-12. How does base-branch snapshot caching work?
-13. When does incremental analysis fall back to full indexing?
+12. How does exact-revision snapshot reuse work?
+13. When does revision reuse fall back to full indexing?
 14. Why begin with PostgreSQL instead of Neo4j?
 15. How do you calculate risk when some factors are unavailable?
 16. Why are severity overrides needed?
@@ -845,9 +704,9 @@ The placement demo should show a working static analysis pipeline and the eviden
 - A local report with navigable source evidence.
 - Measured accuracy and performance.
 
-Build the deterministic core first. Add snapshot optimization only after measuring the baseline. Add AI last, as an optional explanation feature.
+The implementation uses the deterministic core and exact revision reuse. Optional AI remains deferred.
 
-**The target is a credible, demonstrable placement project—not an overbuilt enterprise platform.**
+The placement demo uses the verified loopback workflow and the documented analysis limits.
 
 ---
 
@@ -904,7 +763,7 @@ The Days 1–30 schedule records the original local-first scope. The loopback ap
 | 36 | Repository selection, branch/tag selection and history filters | M12 | Verify selection and filtering with pinned revisions and isolated history. |
 | 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | Verify workload limits, queue isolation, retention and failure behavior. |
 | 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | Verify each remaining finding with targeted regression coverage. |
-| 39 | Benchmark verification and documentation corrections | D1–D7 | Reproduce measurements and align documentation with observed behavior. |
+| 39 | Benchmark verification and documentation corrections | D1–D7 | Verify archived calculations, measure a bounded v7 workload, guard disposable services and align the documentation with evidence. |
 | 40 | Final security, integration and release audit | — | Verify live Clerk GitHub consent, callback, sign-out and two-account isolation. Review end-to-end evidence and record release readiness and unresolved findings. |
 
 Day 37 acceptance includes PostgreSQL-serialized per-owner and global admission, a shared request budget for authenticated writes, process-level worker bounds, and cleanup of abandoned Git scratch. Equivalent GitHub requests share in-flight work while submission refreshes mutable refs. API, worker and reconciler pair each PostgreSQL installation to an isolated Redis queue prefix. Polling uses an owner-scoped status projection and requests the bounded report when the selected run completes. Administrative retention previews bounded batches, protects active and retained references, and preserves IDs and generations. Verification includes two PostgreSQL databases sharing Redis, historical migration compatibility and recovery after a matched PostgreSQL and Redis backup restore. Live GitHub OAuth stays on Day 40.

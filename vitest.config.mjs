@@ -31,6 +31,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "workspace",
+          globalSetup: ["scripts/verify-test-services.mjs"],
           include: ["{apps,packages}/**/*.{test,spec}.ts"],
           exclude: [
             ...configDefaults.exclude,
@@ -55,7 +56,10 @@ export default defineConfig({
             "apps/worker/test/test-recommendations.test.ts",
             "apps/worker/test/analysis-jobs.integration.test.ts",
           ],
-          globalSetup: ["packages/code-analyzer/test/build-analyzer.mjs"],
+          globalSetup: [
+            "scripts/verify-test-services.mjs",
+            "packages/code-analyzer/test/build-analyzer.mjs",
+          ],
           // Near-limit fixtures share the production compiler's fixed wall deadline.
           fileParallelism: false,
           sequence: { groupOrder: 1 },

@@ -2,30 +2,9 @@
 
 The benchmark runs one pinned comparison at a time through BullMQ and the compiled analysis worker. It uses the production Git object reader, compiler workers, graph engine, risk scorer and PostgreSQL transaction. [Raw baseline samples and summaries](evidence/day26/baseline.json) · [Express replay](evidence/day26/express.json)
 
-## Reproduce
+## Archived reproduction
 
-Run from the ImpactLens root on Linux with Node.js 22, Docker Compose, Git, `timeout` and `prlimit`. Use dedicated, empty benchmark services. The runner removes its own jobs and graphs after each comparison.
-
-```bash
-npm ci
-npm run db:generate
-npm run build
-
-export POSTGRES_PASSWORD=day26-local POSTGRES_PORT=25432 REDIS_PORT=26379
-export IMPACTLENS_BENCH_DATABASE_URL=postgresql://impactlens:day26-local@127.0.0.1:25432/impactlens
-export IMPACTLENS_BENCH_REDIS_URL=redis://127.0.0.1:26379/0
-docker compose -p impactlens-day26 up -d --wait
-DATABASE_URL="$IMPACTLENS_BENCH_DATABASE_URL" npm run db:migrate
-
-mkdir -p /path/on/local/disk/impactlens-bench
-export TMPDIR=/path/on/local/disk/impactlens-bench
-node apps/worker/benchmark/baseline.mjs > baseline.json
-node apps/worker/benchmark/express.mjs > express.json
-
-docker compose -p impactlens-day26 down -v
-```
-
-Replace the example scratch path with a writable directory on local disk. The Express replay uses unauthenticated HTTPS Git access to the pinned public repository. The fixture benchmark is offline after local services and dependencies are ready. For a setup check, append `--smoke` to the fixture command to collect one cold and one warm sample per size.
+The Day 26 results belong to commit `27daf79926b5bef2d605b8cb7e621ca3a7e541f4`. That runner uses the migrations and environment from that tree. It deletes its own run and graph rows and removes its BullMQ queue, and predates the Day 39 service markers. Use a separate, verified disposable PostgreSQL database and Redis service. For current commands and the isolated setup, see [Day 39 benchmark verification](day39-verification.md#disposable-services).
 
 ## Workloads and accuracy
 
@@ -56,9 +35,9 @@ RSS is the worker Node process high-water mark at BullMQ completion, in KiB. The
 
 The fixtures isolate the local full-index path. Their compact sources, repeated topology, local Git bundle, idle queue and loopback database limit what can be inferred about other repositories, network latency, concurrency, or maximum repository size. The fixtures increase graph size and the number of edited functions together.
 
-## Express diagnostic
+## Express diagnostic (v1 and v4)
 
-The public replay was run once for each of the Day 20 and current analyzer versions. Its Git stage uses the production HTTPS fetch and used the host's default `/tmp` scratch filesystem. Its report timing includes nested traversal and risk. Treat these one-off timings as diagnostic context.
+The public replay was run once for each of the archived v1 and v4 analyzer versions. Its Git stage uses the production HTTPS fetch and used the host's default `/tmp` scratch filesystem. Its report timing includes nested traversal and risk. Treat these one-off timings as diagnostic context.
 
 Both versions reached the configured 20,000 dependency-record maximum on the base revision and rejected the attempted 20,001st record. The limit diagnostic records the first breached resource and a numeric threshold and observation. The attempted record count establishes where indexing stopped. The full uncapped count is unknown. The replay preserved the intentionally incomplete base analysis and the complete exact diff. The head succeeded with 18,551 dependency records. The job and report contracts retain the generic `PARSER_LIMIT` code.
 

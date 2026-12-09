@@ -1,0 +1,27 @@
+{
+  "statusBytes": 732,
+  "statusMs": [
+    6.321732999999995, 3.2709440000000995, 2.87500399999999, 3.064873999999918, 3.149682999999868,
+    3.1793199999999615
+  ],
+  "detailBytes": 4195057,
+  "detailMs": [
+    53.845574999999826, 52.275699999999915, 53.30565999999999, 52.268937999999935,
+    57.613342999999986, 52.7230340000001
+  ],
+  "analyzerVersion": "impact-analysis-v7",
+  "fixture": "4 MiB synthetic stored historical report, apps/api/test/operational-limits.integration.test.ts",
+  "runtime": {
+    "node": "v22.23.5",
+    "postgres": "18.6",
+    "redis": "8.0.5"
+  },
+  "github": {
+    "historicalUncachedUpstreamRequests": 13,
+    "currentUpstreamRequests": 3,
+    "afterMovedBranchAdditionalUpstreamRequests": 2,
+    "discoveryRequests": 1,
+    "concurrentEquivalentSubmissions": 4,
+    "source": "Day 37 checkpoint and Day 39 passing operational-limits integration test with mocked GitHub upstream"
+  }
+}

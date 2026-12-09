@@ -1,0 +1,3351 @@
+{
+  "measuredAt": "2026-12-09T07:21:23.739Z",
+  "environment": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "architecture": "x64",
+    "kernel": "7.0.0-44-generic",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12450H",
+    "availableCpus": 12,
+    "ramBytes": 7461339136,
+    "postgresVersion": "18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)",
+    "redisVersion": "8.0.5",
+    "gitVersion": "git version 2.53.0",
+    "impactLensHead": "df06ef6e93cd855c8fb3fd0816020b5a0ca234c2"
+  },
+  "analyzerVersion": "impact-analysis-v7",
+  "warmupsPerFixture": 2,
+  "fixtures": [
+    {
+      "name": "medium",
+      "groups": 40,
+      "sourceFiles": 160,
+      "sourceBytes": 12110,
+      "pins": {
+        "repositoryUrl": "https://github.com/impactlens-benchmark/medium",
+        "baseSha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+        "headSha": "0e4e00f33476f874b387be890e78d8b7446c0a79"
+      },
+      "cold": null,
+      "warm": {
+        "queueAndClaim": {
+          "median": 3.1689249999999447
+        },
+        "git": {
+          "median": 289.661075
+        },
+        "compilerRequests": {
+          "median": 2
+        },
+        "compiler": {
+          "median": 789.5970479999983
+        },
+        "graph": {
+          "median": 11.824167000000216
+        },
+        "traversal": {
+          "median": 0.08563700000013341
+        },
+        "risk": {
+          "median": 0.3410035000006246
+        },
+        "report": {
+          "median": 1.0891040000014982
+        },
+        "publicationPreparation": {
+          "median": 0.18623849999949016
+        },
+        "databaseWrite": {
+          "median": 45.02896849999934
+        },
+        "prepareAnalysis": {
+          "median": 1078.2615909999995
+        },
+        "executionToCommit": {
+          "median": 1126.1716625000004
+        },
+        "endToEnd": {
+          "median": 1133.0417695000006
+        },
+        "acceptedToPersisted": {
+          "median": 1129.0363510000006
+        },
+        "databaseLoad": {
+          "median": 22.724981999999727
+        }
+      },
+      "reuse": {
+        "queueAndClaim": {
+          "median": 2.9383550000002288
+        },
+        "snapshotHits": {
+          "median": 1
+        },
+        "snapshotLoad": {
+          "median": 11.422950999999557
+        },
+        "snapshotMisses": {
+          "median": 1
+        },
+        "git": {
+          "median": 267.15280950000033
+        },
+        "compilerRequests": {
+          "median": 1
+        },
+        "compiler": {
+          "median": 389.94525150000027
+        },
+        "graph": {
+          "median": 6.728672499999448
+        },
+        "traversal": {
+          "median": 0.07972250000011627
+        },
+        "risk": {
+          "median": 0.3628359999993336
+        },
+        "report": {
+          "median": 0.9760094999987814
+        },
+        "publicationPreparation": {
+          "median": 0.17997399999967456
+        },
+        "databaseWrite": {
+          "median": 25.752023500000178
+        },
+        "prepareAnalysis": {
+          "median": 682.7598909999997
+        },
+        "executionToCommit": {
+          "median": 708.1402770000004
+        },
+        "endToEnd": {
+          "median": 716.3333714999999
+        },
+        "acceptedToPersisted": {
+          "median": 712.4408874999999
+        },
+        "databaseLoad": {
+          "median": 19.520190500000353
+        }
+      },
+      "graphs": [
+        {
+          "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+          "nodes": 320,
+          "edges": 240,
+          "uncertain": 0,
+          "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+        },
+        {
+          "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+          "nodes": 320,
+          "edges": 240,
+          "uncertain": 0,
+          "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+        }
+      ],
+      "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+      "accuracy": {
+        "symbols": {
+          "tp": 12,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        },
+        "files": {
+          "tp": 12,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        },
+        "endpoints": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "extra": [],
+          "missing": []
+        }
+      },
+      "completedSamples": {
+        "cold": 0,
+        "warm": 20,
+        "reuse": 20
+      },
+      "samples": {
+        "cold": [],
+        "warm": [
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.3840769999997065,
+              "git": 293.7856160000001,
+              "compilerRequests": 2,
+              "compiler": 742.6376,
+              "graph": 15.454573999999866,
+              "traversal": 0.12208099999998012,
+              "risk": 0.6013809999999467,
+              "report": 1.419206000000031,
+              "publicationPreparation": 0.1977640000000065,
+              "databaseWrite": 44.774272999999994,
+              "prepareAnalysis": 1054.689311,
+              "executionToCommit": 1099.661348,
+              "endToEnd": 1107.6942599999998,
+              "acceptedToPersisted": 1103.0454249999998,
+              "databaseLoad": 32.951244999999744
+            },
+            "peakRssKiB": 346252,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 4.569983999999749,
+              "git": 305.66550099999995,
+              "compilerRequests": 2,
+              "compiler": 781.5972110000002,
+              "graph": 15.427597999999307,
+              "traversal": 0.09525599999960832,
+              "risk": 0.5841629999995348,
+              "report": 3.1198240000012447,
+              "publicationPreparation": 0.16838199999983772,
+              "databaseWrite": 49.7827299999999,
+              "prepareAnalysis": 1107.3389520000005,
+              "executionToCommit": 1157.2900640000003,
+              "endToEnd": 1167.434053,
+              "acceptedToPersisted": 1161.860048,
+              "databaseLoad": 28.449427999999898
+            },
+            "peakRssKiB": 348200,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 4.824430000000575,
+              "git": 285.53653399999985,
+              "compilerRequests": 2,
+              "compiler": 717.2535769999995,
+              "graph": 12.87094100000013,
+              "traversal": 0.15042800000082934,
+              "risk": 0.5188040000002729,
+              "report": 1.1177649999990535,
+              "publicationPreparation": 0.16767199999958393,
+              "databaseWrite": 37.91696000000047,
+              "prepareAnalysis": 1018.1944979999998,
+              "executionToCommit": 1056.27913,
+              "endToEnd": 1066.5761590000002,
+              "acceptedToPersisted": 1061.1035600000005,
+              "databaseLoad": 27.45375100000001
+            },
+            "peakRssKiB": 349332,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.2877189999999246,
+              "git": 250.96072399999957,
+              "compilerRequests": 2,
+              "compiler": 791.5966469999994,
+              "graph": 10.7598739999994,
+              "traversal": 0.09015799999997398,
+              "risk": 0.5451059999995778,
+              "report": 4.026660000000447,
+              "publicationPreparation": 0.28335100000003877,
+              "databaseWrite": 45.78211800000008,
+              "prepareAnalysis": 1059.1822940000002,
+              "executionToCommit": 1105.2477630000003,
+              "endToEnd": 1111.422321,
+              "acceptedToPersisted": 1107.5354820000002,
+              "databaseLoad": 19.088051000000632
+            },
+            "peakRssKiB": 349332,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.4416580000006434,
+              "git": 253.61668999999983,
+              "compilerRequests": 2,
+              "compiler": 829.620907999999,
+              "graph": 11.762166999999863,
+              "traversal": 0.0813560000005964,
+              "risk": 0.34186399999998685,
+              "report": 1.3235070000009728,
+              "publicationPreparation": 0.21177000000170665,
+              "databaseWrite": 49.54290399999991,
+              "prepareAnalysis": 1097.3408879999988,
+              "executionToCommit": 1147.0955620000004,
+              "endToEnd": 1154.661218000001,
+              "acceptedToPersisted": 1150.537220000001,
+              "databaseLoad": 32.132862999998906
+            },
+            "peakRssKiB": 349332,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.4403979999988223,
+              "git": 321.33616299999994,
+              "compilerRequests": 2,
+              "compiler": 856.9477290000013,
+              "graph": 12.637257000000318,
+              "traversal": 0.08568899999954738,
+              "risk": 0.36549599999852944,
+              "report": 1.075265000003128,
+              "publicationPreparation": 0.19645399999899382,
+              "databaseWrite": 49.43070699999953,
+              "prepareAnalysis": 1193.2591120000016,
+              "executionToCommit": 1242.886273,
+              "endToEnd": 1250.805483,
+              "acceptedToPersisted": 1246.326670999999,
+              "databaseLoad": 25.40666599999895
+            },
+            "peakRssKiB": 349332,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 5.30108300000029,
+              "git": 339.4941889999991,
+              "compilerRequests": 2,
+              "compiler": 809.9121459999988,
+              "graph": 13.077063000000635,
+              "traversal": 0.0779660000007425,
+              "risk": 0.3242520000003424,
+              "report": 1.116385999999693,
+              "publicationPreparation": 0.20523899999898276,
+              "databaseWrite": 52.35940099999971,
+              "prepareAnalysis": 1164.6429559999997,
+              "executionToCommit": 1217.2075959999984,
+              "endToEnd": 1228.2454689999995,
+              "acceptedToPersisted": 1222.5086789999987,
+              "databaseLoad": 26.945286000000124
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.0014119999996183,
+              "git": 341.1159439999992,
+              "compilerRequests": 2,
+              "compiler": 810.3074749999996,
+              "graph": 13.460777999998754,
+              "traversal": 0.147954000000027,
+              "risk": 0.33107900000140944,
+              "report": 1.3720569999986765,
+              "publicationPreparation": 2.171194000000469,
+              "databaseWrite": 45.28366399999868,
+              "prepareAnalysis": 1167.482229000001,
+              "executionToCommit": 1214.9370870000002,
+              "endToEnd": 1221.953470999999,
+              "acceptedToPersisted": 1217.9384989999999,
+              "databaseLoad": 21.873469000000114
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.4609460000010586,
+              "git": 323.56644699999924,
+              "compilerRequests": 2,
+              "compiler": 837.2029970000021,
+              "graph": 11.753053000000364,
+              "traversal": 0.08526800000072399,
+              "risk": 0.3576950000006036,
+              "report": 1.0641219999979512,
+              "publicationPreparation": 0.18781399999897985,
+              "databaseWrite": 48.20688400000108,
+              "prepareAnalysis": 1174.6004350000003,
+              "executionToCommit": 1222.9951330000004,
+              "endToEnd": 1232.1033590000006,
+              "acceptedToPersisted": 1226.4560790000014,
+              "databaseLoad": 26.65892299999905
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 4.236268000000564,
+              "git": 344.76492700000017,
+              "compilerRequests": 2,
+              "compiler": 845.0478239999993,
+              "graph": 14.046220000000176,
+              "traversal": 0.09738499999912165,
+              "risk": 0.36375799999950686,
+              "report": 4.703653000000486,
+              "publicationPreparation": 0.24719200000072306,
+              "databaseWrite": 48.9933089999995,
+              "prepareAnalysis": 1209.623427999999,
+              "executionToCommit": 1258.8639289999992,
+              "endToEnd": 1268.108279,
+              "acceptedToPersisted": 1263.1001969999998,
+              "databaseLoad": 23.57649499999934
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 4.715141999999105,
+              "git": 306.56550699999934,
+              "compilerRequests": 2,
+              "compiler": 829.367776000001,
+              "graph": 13.027134000001752,
+              "traversal": 0.08558500000071945,
+              "risk": 0.3170329999993555,
+              "report": 1.1029429999998683,
+              "publicationPreparation": 0.21895500000027823,
+              "databaseWrite": 49.20598599999903,
+              "prepareAnalysis": 1151.0250690000012,
+              "executionToCommit": 1200.4500100000005,
+              "endToEnd": 1209.377617,
+              "acceptedToPersisted": 1205.1651519999996,
+              "databaseLoad": 29.967247999999017
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.4574130000000878,
+              "git": 306.7226589999991,
+              "compilerRequests": 2,
+              "compiler": 837.9307080000017,
+              "graph": 11.517412000001059,
+              "traversal": 0.07519200000024284,
+              "risk": 0.34366099999897415,
+              "report": 0.8790740000004007,
+              "publicationPreparation": 0.18466300000000047,
+              "databaseWrite": 43.63727899999867,
+              "prepareAnalysis": 1158.130959000002,
+              "executionToCommit": 1201.9529010000006,
+              "endToEnd": 1207.709280000001,
+              "acceptedToPersisted": 1204.4103140000007,
+              "databaseLoad": 28.148701999998593
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.298905999999988,
+              "git": 306.76023700000223,
+              "compilerRequests": 2,
+              "compiler": 799.8021030000018,
+              "graph": 11.190889000001334,
+              "traversal": 0.07387000000016997,
+              "risk": 0.32945699999982025,
+              "report": 2.4936710000001767,
+              "publicationPreparation": 0.15834400000312598,
+              "databaseWrite": 44.38768100000016,
+              "prepareAnalysis": 1121.182367999998,
+              "executionToCommit": 1165.7283930000012,
+              "endToEnd": 1173.958332000002,
+              "acceptedToPersisted": 1169.0272990000012,
+              "databaseLoad": 20.55791599999793
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.012748000001011,
+              "git": 249.50156900000002,
+              "compilerRequests": 2,
+              "compiler": 734.579647999999,
+              "graph": 10.044291999998677,
+              "traversal": 0.10933400000067195,
+              "risk": 0.3220450000007986,
+              "report": 0.8648030000003928,
+              "publicationPreparation": 0.17873499999768683,
+              "databaseWrite": 38.18332400000145,
+              "prepareAnalysis": 995.9289390000013,
+              "executionToCommit": 1034.2909980000004,
+              "endToEnd": 1041.0433479999992,
+              "acceptedToPersisted": 1037.3037460000014,
+              "databaseLoad": 19.248627999997552
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.8893910000006144,
+              "git": 249.52284900000086,
+              "compilerRequests": 2,
+              "compiler": 754.463958999997,
+              "graph": 12.576872000001458,
+              "traversal": 0.06724799999938114,
+              "risk": 0.3135949999996228,
+              "report": 0.8476940000036848,
+              "publicationPreparation": 0.15990299999975832,
+              "databaseWrite": 45.639939999997296,
+              "prepareAnalysis": 1018.2010550000014,
+              "executionToCommit": 1064.0008979999984,
+              "endToEnd": 1070.988820999999,
+              "acceptedToPersisted": 1066.890288999999,
+              "databaseLoad": 19.919176999999763
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.0389439999999013,
+              "git": 255.13808000000063,
+              "compilerRequests": 2,
+              "compiler": 727.922767,
+              "graph": 9.955582999999024,
+              "traversal": 0.07557500000257278,
+              "risk": 0.3133369999995921,
+              "report": 0.8764979999978095,
+              "publicationPreparation": 0.19527500000185682,
+              "databaseWrite": 40.135841999999684,
+              "prepareAnalysis": 994.7688610000005,
+              "executionToCommit": 1035.099978000002,
+              "endToEnd": 1042.3783089999997,
+              "acceptedToPersisted": 1038.138922000002,
+              "databaseLoad": 19.875125999999
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.2886169999983395,
+              "git": 246.22006599999804,
+              "compilerRequests": 2,
+              "compiler": 787.5974489999971,
+              "graph": 11.886167000000569,
+              "traversal": 0.11328199999843491,
+              "risk": 0.34733699999924283,
+              "report": 1.0440480000033858,
+              "publicationPreparation": 0.15454500000123517,
+              "databaseWrite": 39.37805099999969,
+              "prepareAnalysis": 1047.6130819999998,
+              "executionToCommit": 1087.1456780000008,
+              "endToEnd": 1093.3522269999994,
+              "acceptedToPersisted": 1089.434294999999,
+              "databaseLoad": 21.107531999998173
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.79534600000261,
+              "git": 269.27638600000137,
+              "compilerRequests": 2,
+              "compiler": 717.5197240000016,
+              "graph": 10.44218699999692,
+              "traversal": 0.10478900000089197,
+              "risk": 0.3401430000012624,
+              "report": 0.9260329999960959,
+              "publicationPreparation": 0.17656200000055833,
+              "databaseWrite": 38.901011000001745,
+              "prepareAnalysis": 999.0851129999974,
+              "executionToCommit": 1038.1626859999997,
+              "endToEnd": 1044.9202130000012,
+              "acceptedToPersisted": 1040.9580320000023,
+              "databaseLoad": 18.418604999998934
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.612380000002304,
+              "git": 249.98057100000005,
+              "compilerRequests": 2,
+              "compiler": 748.5626940000002,
+              "graph": 11.689784999998665,
+              "traversal": 0.06729600000107894,
+              "risk": 0.3091679999997723,
+              "report": 0.7323990000004414,
+              "publicationPreparation": 0.1611400000001595,
+              "databaseWrite": 41.77579600000172,
+              "prepareAnalysis": 1011.7360899999985,
+              "executionToCommit": 1053.6730260000004,
+              "endToEnd": 1059.0119699999996,
+              "acceptedToPersisted": 1056.2854060000027,
+              "databaseLoad": 21.76596900000004
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.60323100000096,
+              "git": 255.93715200000224,
+              "compilerRequests": 2,
+              "compiler": 740.3836019999981,
+              "graph": 10.526209999999992,
+              "traversal": 0.07454599999982747,
+              "risk": 0.3254300000007788,
+              "report": 0.9023819999965781,
+              "publicationPreparation": 0.176062999998976,
+              "databaseWrite": 40.36989299999914,
+              "prepareAnalysis": 1008.6503489999996,
+              "executionToCommit": 1049.1963049999977,
+              "endToEnd": 1055.2649979999987,
+              "acceptedToPersisted": 1051.7995359999986,
+              "databaseLoad": 19.072623999996722
+            },
+            "peakRssKiB": 350048,
+            "graphRowBytes": 489488,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          }
+        ],
+        "reuse": [
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.8447849999997743,
+              "snapshotHits": 1,
+              "snapshotLoad": 19.206685000000107,
+              "snapshotMisses": 1,
+              "git": 262.0439550000001,
+              "compilerRequests": 1,
+              "compiler": 354.6891599999999,
+              "graph": 8.968941000000086,
+              "traversal": 0.09603500000002896,
+              "risk": 0.5220279999998638,
+              "report": 1.027462000000014,
+              "publicationPreparation": 0.16128699999990204,
+              "databaseWrite": 29.481866000000082,
+              "prepareAnalysis": 647.1000610000001,
+              "executionToCommit": 676.7432140000001,
+              "endToEnd": 683.9023900000002,
+              "acceptedToPersisted": 679.5879989999999,
+              "databaseLoad": 22.28096400000004
+            },
+            "peakRssKiB": 345244,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.4702809999998863,
+              "snapshotHits": 1,
+              "snapshotLoad": 11.137442000000192,
+              "snapshotMisses": 1,
+              "git": 280.174395,
+              "compilerRequests": 1,
+              "compiler": 369.334914,
+              "graph": 9.76744299999973,
+              "traversal": 0.09289799999987736,
+              "risk": 0.49456199999985984,
+              "report": 1.0864700000001903,
+              "publicationPreparation": 0.15455199999996694,
+              "databaseWrite": 25.208720000000085,
+              "prepareAnalysis": 672.675628,
+              "executionToCommit": 698.0389,
+              "endToEnd": 704.8887070000001,
+              "acceptedToPersisted": 700.5091809999999,
+              "databaseLoad": 22.233287999999902
+            },
+            "peakRssKiB": 347148,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.8938920000000508,
+              "snapshotHits": 1,
+              "snapshotLoad": 14.202544999999645,
+              "snapshotMisses": 1,
+              "git": 243.62176799999997,
+              "compilerRequests": 1,
+              "compiler": 373.7620910000005,
+              "graph": 6.166525999999976,
+              "traversal": 0.09478999999919324,
+              "risk": 0.5865959999991901,
+              "report": 1.1137160000016593,
+              "publicationPreparation": 0.17025499999999738,
+              "databaseWrite": 29.61553399999957,
+              "prepareAnalysis": 640.0244100000004,
+              "executionToCommit": 669.810199,
+              "endToEnd": 678.4148359999999,
+              "acceptedToPersisted": 673.7040910000001,
+              "databaseLoad": 23.642055999999684
+            },
+            "peakRssKiB": 348244,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.0211340000005293,
+              "snapshotHits": 1,
+              "snapshotLoad": 11.889017999998941,
+              "snapshotMisses": 1,
+              "git": 282.40044000000034,
+              "compilerRequests": 1,
+              "compiler": 397.4692450000002,
+              "graph": 8.32932400000027,
+              "traversal": 0.11047700000017358,
+              "risk": 0.7622289999999339,
+              "report": 1.4096550000003845,
+              "publicationPreparation": 0.24247900000045775,
+              "databaseWrite": 26.92952299999979,
+              "prepareAnalysis": 702.9837799999996,
+              "executionToCommit": 730.1557819999998,
+              "endToEnd": 737.1237369999999,
+              "acceptedToPersisted": 733.1769160000003,
+              "databaseLoad": 19.117293999999674
+            },
+            "peakRssKiB": 349080,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.7611720000004425,
+              "snapshotHits": 1,
+              "snapshotLoad": 11.632806999999957,
+              "snapshotMisses": 1,
+              "git": 257.93827599999986,
+              "compilerRequests": 1,
+              "compiler": 411.85435700000016,
+              "graph": 5.498288000000684,
+              "traversal": 0.07913200000075449,
+              "risk": 0.32976400000006834,
+              "report": 0.9767819999988205,
+              "publicationPreparation": 0.17033099999935075,
+              "databaseWrite": 24.22325600000022,
+              "prepareAnalysis": 688.8516440000003,
+              "executionToCommit": 713.2452309999999,
+              "endToEnd": 719.5155139999997,
+              "acceptedToPersisted": 716.0064030000003,
+              "databaseLoad": 21.452855000000454
+            },
+            "peakRssKiB": 349292,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.2814750000006825,
+              "snapshotHits": 1,
+              "snapshotLoad": 11.640427999999702,
+              "snapshotMisses": 1,
+              "git": 267.2715939999998,
+              "compilerRequests": 1,
+              "compiler": 398.5382989999998,
+              "graph": 5.67098999999962,
+              "traversal": 0.08195200000045588,
+              "risk": 0.3442609999992783,
+              "report": 0.9444480000001931,
+              "publicationPreparation": 0.1812789999994493,
+              "databaseWrite": 26.743784000000232,
+              "prepareAnalysis": 685.2269459999998,
+              "executionToCommit": 712.1520089999995,
+              "endToEnd": 717.303441,
+              "acceptedToPersisted": 714.4334840000001,
+              "databaseLoad": 20.591162000000622
+            },
+            "peakRssKiB": 355284,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.409511000000748,
+              "snapshotHits": 1,
+              "snapshotLoad": 13.56736600000022,
+              "snapshotMisses": 1,
+              "git": 354.7347920000002,
+              "compilerRequests": 1,
+              "compiler": 399.4840669999994,
+              "graph": 5.920905999999377,
+              "traversal": 0.08031299999947805,
+              "risk": 0.39605500000016036,
+              "report": 1.25071300000036,
+              "publicationPreparation": 0.19271300000036717,
+              "databaseWrite": 28.025977999999668,
+              "prepareAnalysis": 776.1138589999991,
+              "executionToCommit": 804.3325499999992,
+              "endToEnd": 811.7318449999993,
+              "acceptedToPersisted": 807.7420609999999,
+              "databaseLoad": 18.790154999999686
+            },
+            "peakRssKiB": 355284,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.620341000000735,
+              "snapshotHits": 1,
+              "snapshotLoad": 13.811955000000125,
+              "snapshotMisses": 1,
+              "git": 296.31203800000003,
+              "compilerRequests": 1,
+              "compiler": 367.4767330000004,
+              "graph": 6.977382000000034,
+              "traversal": 0.07670299999972485,
+              "risk": 0.31517100000019127,
+              "report": 0.852708999999777,
+              "publicationPreparation": 0.16373400000065885,
+              "databaseWrite": 24.975564000000304,
+              "prepareAnalysis": 686.4234019999994,
+              "executionToCommit": 711.5627000000004,
+              "endToEnd": 719.3710360000005,
+              "acceptedToPersisted": 715.1830410000011,
+              "databaseLoad": 29.897200999999768
+            },
+            "peakRssKiB": 356784,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 5.580148000000918,
+              "snapshotHits": 1,
+              "snapshotLoad": 24.87026800000058,
+              "snapshotMisses": 1,
+              "git": 283.00389800000085,
+              "compilerRequests": 1,
+              "compiler": 363.6049830000011,
+              "graph": 5.118269999999029,
+              "traversal": 0.07359299999916402,
+              "risk": 2.1385669999999664,
+              "report": 1.0712400000011257,
+              "publicationPreparation": 0.1825860000008106,
+              "databaseWrite": 26.78783999999905,
+              "prepareAnalysis": 680.4863099999984,
+              "executionToCommit": 707.4567359999983,
+              "endToEnd": 720.2677969999986,
+              "acceptedToPersisted": 713.0368839999992,
+              "databaseLoad": 17.09588799999983
+            },
+            "peakRssKiB": 358080,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.3440020000016375,
+              "snapshotHits": 1,
+              "snapshotLoad": 10.604400000000169,
+              "snapshotMisses": 1,
+              "git": 235.00865200000044,
+              "compilerRequests": 1,
+              "compiler": 379.3117170000005,
+              "graph": 7.424707000000126,
+              "traversal": 0.0747140000021318,
+              "risk": 0.37379800000053365,
+              "report": 0.9064699999980803,
+              "publicationPreparation": 0.1644109999997454,
+              "databaseWrite": 24.7212729999992,
+              "prepareAnalysis": 634.1332999999995,
+              "executionToCommit": 659.0189839999985,
+              "endToEnd": 667.138379,
+              "acceptedToPersisted": 662.3629860000001,
+              "databaseLoad": 19.55197600000065
+            },
+            "peakRssKiB": 358352,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.200608999999531,
+              "snapshotHits": 1,
+              "snapshotLoad": 11.991915000000517,
+              "snapshotMisses": 1,
+              "git": 275.81525899999906,
+              "compilerRequests": 1,
+              "compiler": 364.6393929999995,
+              "graph": 5.314134999998714,
+              "traversal": 0.09595099999933154,
+              "risk": 2.04347400000006,
+              "report": 1.0183540000016365,
+              "publicationPreparation": 0.18784500000037951,
+              "databaseWrite": 23.554104000000734,
+              "prepareAnalysis": 661.4669649999996,
+              "executionToCommit": 685.2089140000007,
+              "endToEnd": 693.118896,
+              "acceptedToPersisted": 688.4095230000003,
+              "databaseLoad": 18.060687999999573
+            },
+            "peakRssKiB": 358808,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.145102999998926,
+              "snapshotHits": 1,
+              "snapshotLoad": 12.412571999997454,
+              "snapshotMisses": 1,
+              "git": 264.60806799999955,
+              "compilerRequests": 1,
+              "compiler": 382.4212580000003,
+              "graph": 6.89936200000011,
+              "traversal": 0.0717400000012276,
+              "risk": 0.31207999999969616,
+              "report": 0.7283769999976357,
+              "publicationPreparation": 0.15265500000168686,
+              "databaseWrite": 24.64404299999842,
+              "prepareAnalysis": 667.7585519999993,
+              "executionToCommit": 692.5552499999994,
+              "endToEnd": 699.9739719999998,
+              "acceptedToPersisted": 695.7003529999984,
+              "databaseLoad": 21.488697000000684
+            },
+            "peakRssKiB": 359116,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.855575999999928,
+              "snapshotHits": 1,
+              "snapshotLoad": 10.449873999999909,
+              "snapshotMisses": 1,
+              "git": 294.2494850000003,
+              "compilerRequests": 1,
+              "compiler": 377.18770700000096,
+              "graph": 5.58972299999914,
+              "traversal": 0.07571999999890977,
+              "risk": 0.32960300000013376,
+              "report": 0.9543220000014117,
+              "publicationPreparation": 1.5914580000007845,
+              "databaseWrite": 25.552725999999893,
+              "prepareAnalysis": 689.2173009999988,
+              "executionToCommit": 716.3614849999994,
+              "endToEnd": 722.7173710000006,
+              "acceptedToPersisted": 719.2170609999994,
+              "databaseLoad": 19.193514000000505
+            },
+            "peakRssKiB": 359116,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.174203000000489,
+              "snapshotHits": 1,
+              "snapshotLoad": 8.220002000000022,
+              "snapshotMisses": 1,
+              "git": 266.02945100000034,
+              "compilerRequests": 1,
+              "compiler": 375.0871389999993,
+              "graph": 7.342501999999513,
+              "traversal": 0.10460599999896658,
+              "risk": 0.35053900000093563,
+              "report": 0.8560699999998178,
+              "publicationPreparation": 0.1799989999999525,
+              "databaseWrite": 24.440107000000353,
+              "prepareAnalysis": 658.3643269999993,
+              "executionToCommit": 682.9844329999996,
+              "endToEnd": 687.375736,
+              "acceptedToPersisted": 685.1586360000001,
+              "databaseLoad": 18.78973699999915
+            },
+            "peakRssKiB": 359276,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.0478670000011334,
+              "snapshotHits": 1,
+              "snapshotLoad": 9.498696000000564,
+              "snapshotMisses": 1,
+              "git": 264.48181300000033,
+              "compilerRequests": 1,
+              "compiler": 399.03714500000024,
+              "graph": 5.581192000001465,
+              "traversal": 0.07654999999977008,
+              "risk": 0.3530170000012731,
+              "report": 1.0401519999995799,
+              "publicationPreparation": 0.17994899999939662,
+              "databaseWrite": 27.203011000001425,
+              "prepareAnalysis": 680.438173999999,
+              "executionToCommit": 707.8211339999998,
+              "endToEnd": 712.9302790000002,
+              "acceptedToPersisted": 709.8690010000009,
+              "databaseLoad": 19.488405000000057
+            },
+            "peakRssKiB": 359276,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.1792870000008406,
+              "snapshotHits": 1,
+              "snapshotLoad": 9.249955999999656,
+              "snapshotMisses": 1,
+              "git": 255.81583500000124,
+              "compilerRequests": 1,
+              "compiler": 424.87917000000016,
+              "graph": 11.972466000001077,
+              "traversal": 0.14493299999958253,
+              "risk": 0.3336330000001908,
+              "report": 0.9595640000006824,
+              "publicationPreparation": 0.19137100000079954,
+              "databaseWrite": 27.177373999998963,
+              "prepareAnalysis": 703.8613569999998,
+              "executionToCommit": 731.2301019999995,
+              "endToEnd": 736.7292070000003,
+              "acceptedToPersisted": 733.4093890000004,
+              "databaseLoad": 19.418015000001105
+            },
+            "peakRssKiB": 359276,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.135158999999476,
+              "snapshotHits": 1,
+              "snapshotLoad": 11.213094999999157,
+              "snapshotMisses": 1,
+              "git": 313.62522100000024,
+              "compilerRequests": 1,
+              "compiler": 513.8542379999999,
+              "graph": 5.718332999998893,
+              "traversal": 0.07470800000010058,
+              "risk": 0.36752700000033656,
+              "report": 0.9752369999987422,
+              "publicationPreparation": 1.7556809999987308,
+              "databaseWrite": 28.99870800000099,
+              "prepareAnalysis": 846.1972400000013,
+              "executionToCommit": 876.951629000001,
+              "endToEnd": 884.448131000001,
+              "acceptedToPersisted": 880.0867880000005,
+              "databaseLoad": 20.05185200000051
+            },
+            "peakRssKiB": 359276,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.3854709999995976,
+              "snapshotHits": 1,
+              "snapshotLoad": 9.860042000000249,
+              "snapshotMisses": 1,
+              "git": 267.03402500000084,
+              "compilerRequests": 1,
+              "compiler": 399.3644349999995,
+              "graph": 7.070004999999583,
+              "traversal": 0.06723100000090199,
+              "risk": 0.32937999999921885,
+              "report": 0.8377810000001773,
+              "publicationPreparation": 0.14918000000034226,
+              "databaseWrite": 23.27676799999972,
+              "prepareAnalysis": 685.033472000001,
+              "executionToCommit": 708.459420000001,
+              "endToEnd": 715.3633019999997,
+              "acceptedToPersisted": 711.8448910000006,
+              "databaseLoad": 18.3377789999995
+            },
+            "peakRssKiB": 359276,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.26716099999976,
+              "snapshotHits": 1,
+              "snapshotLoad": 10.130804000002172,
+              "snapshotMisses": 1,
+              "git": 277.5327900000011,
+              "compilerRequests": 1,
+              "compiler": 400.8904190000012,
+              "graph": 6.557982999998785,
+              "traversal": 0.10263499999928172,
+              "risk": 2.6798909999997704,
+              "report": 1.236800000002404,
+              "publicationPreparation": 0.20229699999981676,
+              "databaseWrite": 25.951321000000462,
+              "prepareAnalysis": 699.5300669999979,
+              "executionToCommit": 725.6836849999981,
+              "endToEnd": 731.2049929999994,
+              "acceptedToPersisted": 727.9508459999979,
+              "databaseLoad": 20.939312000002246
+            },
+            "peakRssKiB": 359276,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 2.344053000000713,
+              "snapshotHits": 1,
+              "snapshotLoad": 9.370766999996704,
+              "snapshotMisses": 1,
+              "git": 240.40629799999806,
+              "compilerRequests": 1,
+              "compiler": 403.4257069999985,
+              "graph": 7.783207000000402,
+              "traversal": 0.07178899999780697,
+              "risk": 0.3581449999983306,
+              "report": 0.8016110000025947,
+              "publicationPreparation": 0.17932500000097207,
+              "databaseWrite": 22.3710030000002,
+              "prepareAnalysis": 662.6263309999995,
+              "executionToCommit": 685.1766590000007,
+              "endToEnd": 692.139779000001,
+              "acceptedToPersisted": 687.5207120000014,
+              "databaseLoad": 17.359034999997675
+            },
+            "peakRssKiB": 359364,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          }
+        ],
+        "priming": [
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 11.461177999999961,
+              "snapshotMisses": 2,
+              "snapshotLoad": 8.769914999999969,
+              "git": 247.509731,
+              "compilerRequests": 2,
+              "compiler": 761.847354,
+              "graph": 38.28920000000005,
+              "traversal": 0.4669089999999869,
+              "risk": 1.057002999999895,
+              "report": 4.005372000000079,
+              "publicationPreparation": 0.19138700000007702,
+              "databaseWrite": 46.59894299999996,
+              "prepareAnalysis": 1064.184043,
+              "executionToCommit": 1110.974373,
+              "endToEnd": 1146.210247,
+              "acceptedToPersisted": 1122.435551,
+              "databaseLoad": 31.469295999999986
+            },
+            "peakRssKiB": 326056,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          },
+          {
+            "status": "complete",
+            "attempts": 1,
+            "timingsMs": {
+              "queueAndClaim": 3.4216539999999895,
+              "snapshotHits": 1,
+              "snapshotLoad": 17.424387000000024,
+              "snapshotMisses": 1,
+              "git": 261.97639500000014,
+              "compilerRequests": 1,
+              "compiler": 366.19648800000004,
+              "graph": 7.066173999999592,
+              "traversal": 0.15100299999994604,
+              "risk": 0.5227340000001277,
+              "report": 1.3043950000001132,
+              "publicationPreparation": 0.17172699999991892,
+              "databaseWrite": 26.252902000000176,
+              "prepareAnalysis": 655.0645059999999,
+              "executionToCommit": 681.489135,
+              "endToEnd": 689.0045399999999,
+              "acceptedToPersisted": 684.910789,
+              "databaseLoad": 23.515277999999853
+            },
+            "peakRssKiB": 341684,
+            "graphRowBytes": 489488,
+            "snapshotRowBytes": 9400,
+            "reportBytes": 49387,
+            "reportHash": "ffe499c80eae78e82346782d7c1547ea86e17dbe29363b0f517d50c29751c644",
+            "graphs": [
+              {
+                "sha": "0e4e00f33476f874b387be890e78d8b7446c0a79",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4e0148f0d8ca7613c8a9ab02bee326be5e884a023dca61059a1761888e7b5ab6"
+              },
+              {
+                "sha": "d9ec2bc139549d8dca4fd3cefe2ff99ef5bec12f",
+                "nodes": 320,
+                "edges": 240,
+                "uncertain": 0,
+                "hash": "4ae61a978843e7c6a102e4603291ef492da79ca489d1f1715f29d1752877ad57"
+              }
+            ],
+            "accuracy": {
+              "symbols": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "files": {
+                "tp": 12,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              },
+              "endpoints": {
+                "tp": 4,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1,
+                "recall": 1,
+                "f1": 1,
+                "extra": [],
+                "missing": []
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

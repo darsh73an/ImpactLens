@@ -28,18 +28,14 @@ import { preparePinnedImpact } from "../dist/analysis-pipeline.js";
 import { startAnalysisWorker } from "../dist/analysis-worker.js";
 import { withGitWorkspace } from "../dist/diff-git.js";
 import { createRevisionSnapshotStore } from "../dist/revision-snapshot-store.js";
+import { verifyBenchmarkServices } from "../../../scripts/verification-services.mjs";
+
 import { createFixture, evaluateFixture } from "./fixture.mjs";
 
-function localService(name, protocols) {
-  const value = process.env[name];
-  assert(value, `Set ${name} for a dedicated benchmark service.`);
-  const { protocol, hostname } = new URL(value);
-  assert(protocols.includes(protocol) && hostname === "127.0.0.1");
-  return value;
-}
+await verifyBenchmarkServices(createDatabase);
+const databaseUrl = process.env.IMPACTLENS_BENCH_DATABASE_URL;
+const redisUrl = process.env.IMPACTLENS_BENCH_REDIS_URL;
 
-const databaseUrl = localService("IMPACTLENS_BENCH_DATABASE_URL", ["postgres:", "postgresql:"]);
-const redisUrl = localService("IMPACTLENS_BENCH_REDIS_URL", ["redis:"]);
 const endpoint = "/api/v1/analyses";
 const now = () => performance.timeOrigin + performance.now();
 

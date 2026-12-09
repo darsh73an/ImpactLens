@@ -26,6 +26,8 @@ import { startAnalysisWorker } from "../dist/analysis-worker.js";
 import { createDependencyGraphStore } from "../dist/dependency-graph-store.js";
 import { withGitWorkspace } from "../dist/diff-git.js";
 import { createRevisionSnapshotStore } from "../dist/revision-snapshot-store.js";
+import { verifyBenchmarkServices } from "../../../scripts/verification-services.mjs";
+
 import { createFixture, evaluateFixture, fixtureSizes } from "./fixture.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -33,16 +35,9 @@ const coldSamples = 5;
 const warmSamples = 32;
 const warmups = 2;
 
-function serviceUrl(name, protocols) {
-  const value = process.env[name];
-  assert(value, `Set ${name} for a dedicated, migrated local benchmark service.`);
-  const url = new URL(value);
-  assert(protocols.includes(url.protocol) && url.hostname === "127.0.0.1", `Use a local ${name}.`);
-  return value;
-}
-
-const databaseUrl = serviceUrl("IMPACTLENS_BENCH_DATABASE_URL", ["postgres:", "postgresql:"]);
-const redisUrl = serviceUrl("IMPACTLENS_BENCH_REDIS_URL", ["redis:"]);
+await verifyBenchmarkServices(createDatabase);
+const databaseUrl = process.env.IMPACTLENS_BENCH_DATABASE_URL;
+const redisUrl = process.env.IMPACTLENS_BENCH_REDIS_URL;
 
 function sha256(text) {
   return createHash("sha256").update(text).digest("hex");
@@ -50,6 +45,12 @@ function sha256(text) {
 
 async function runSeries(fixture, count, primingCount, reuse, diagnostic) {
   const database = createDatabase(databaseUrl);
+  try {
+    await assertEmptyDatabase(database);
+  } catch (error) {
+    await database.$disconnect();
+    throw error;
+  }
   const store = createAnalysisStore(database);
   const graphStore = createDependencyGraphStore(database);
   const snapshots = reuse ? createRevisionSnapshotStore(database) : undefined;
@@ -73,6 +74,7 @@ async function runSeries(fixture, count, primingCount, reuse, diagnostic) {
   let finished;
   let accepted;
   let preparedAt;
+  let analysisStarted;
   let inFlightId;
   const worker = startAnalysisWorker({
     redisUrl,
@@ -89,7 +91,8 @@ async function runSeries(fixture, count, primingCount, reuse, diagnostic) {
     },
     prefix,
     async analyze(comparison, version) {
-      timings.queueAndClaim = performance.now() - accepted;
+      analysisStarted = performance.now();
+      timings.queueAndClaim = analysisStarted - accepted;
       assert.deepEqual(comparison, pins);
       prepared = await preparePinnedImpact(comparison, undefined, version, {
         timings,
@@ -124,7 +127,25 @@ async function runSeries(fixture, count, primingCount, reuse, diagnostic) {
           backoff: { type: "exponential", delay: analysisRetryDelayMs },
         },
       );
-      await job.waitUntilFinished(events, 60_000);
+      try {
+        await job.waitUntilFinished(events, 60_000);
+      } catch (error) {
+        const failed = await store.get(submission.id);
+        if (failed?.status !== "failed") throw error;
+        (index >= 0 ? samples : priming).push({
+          status: "failed",
+          attempts: failed.attempts,
+          errorCode: failed.errorCode,
+          observedUntilTerminalMs: performance.now() - started,
+          peakRssKiB: process.resourceUsage().maxRSS,
+          timingsMs: timings,
+          failure: { code: failed.errorCode },
+        });
+        await job.remove();
+        await database.analysisJob.delete({ where: { id: submission.id } });
+        inFlightId = undefined;
+        continue;
+      }
       const peakRssKiB = process.resourceUsage().maxRSS;
       const memory = diagnostic ? { atCompletion: process.memoryUsage() } : undefined;
       assert(prepared, "Missing fixture analysis");
@@ -138,6 +159,8 @@ async function runSeries(fixture, count, primingCount, reuse, diagnostic) {
           }))
         : undefined;
       assert(Number.isFinite(finished));
+      timings.prepareAnalysis = preparedAt - analysisStarted;
+      timings.executionToCommit = finished - analysisStarted;
       timings.endToEnd = finished - started;
       timings.acceptedToPersisted = finished - accepted;
       timings.report -= timings.traversal + timings.risk;
@@ -194,6 +217,8 @@ async function runSeries(fixture, count, primingCount, reuse, diagnostic) {
       `;
       if (index >= 0 || reuse || diagnostic) {
         (index >= 0 ? samples : priming).push({
+          status: partial ? "partial" : "complete",
+          attempts: saved.attempts,
           timingsMs: timings,
           peakRssKiB,
           graphRowBytes: Number(storage.bytes),
@@ -275,6 +300,15 @@ function child(fixture, samples, warmupCount, reuse = false, diagnostic = "") {
   );
 }
 
+async function assertEmptyDatabase(database) {
+  assert.equal(await database.analysisJob.count(), 0, "Use an empty benchmark database");
+  assert.equal(
+    await database.dependencyGraphRevision.count(),
+    0,
+    "Use an empty benchmark database",
+  );
+}
+
 async function main() {
   const database = createDatabase(databaseUrl);
   const redis = new Redis(redisUrl, {
@@ -285,12 +319,7 @@ async function main() {
   let postgresVersion;
   let redisVersion;
   try {
-    assert.equal(await database.analysisJob.count(), 0, "Use an empty benchmark database");
-    assert.equal(
-      await database.dependencyGraphRevision.count(),
-      0,
-      "Use an empty benchmark database",
-    );
+    await assertEmptyDatabase(database);
     [postgresVersion] = await database.$queryRaw`SHOW server_version`;
     const serverInfo = await redis.info("server");
     redisVersion = /^redis_version:([^\r\n]+)/m.exec(serverInfo)?.[1];
@@ -301,7 +330,8 @@ async function main() {
   const scratch = mkdtempSync(join(tmpdir(), "impactlens-benchmark-"));
   try {
     const quick = process.argv.includes("--smoke");
-    const compareReuse = process.argv.includes("--revision-reuse");
+    const bounded = process.argv.includes("--day39");
+    const compareReuse = bounded || process.argv.includes("--revision-reuse");
     if (process.argv.includes("--cold-review")) {
       return {
         measuredAt: new Date().toISOString(),
@@ -329,7 +359,7 @@ async function main() {
       };
     }
     const fixtures = [];
-    for (const name of Object.keys(fixtureSizes)) {
+    for (const name of bounded ? ["medium"] : Object.keys(fixtureSizes)) {
       const fixture = createFixture(name, scratch);
       const input = {
         name,
@@ -341,7 +371,7 @@ async function main() {
       const cold = compareReuse
         ? []
         : Array.from({ length: quick ? 1 : coldSamples }, () => child(fixture, 1, 0).samples[0]);
-      const warmCount = quick ? 1 : warmSamples;
+      const warmCount = bounded ? 20 : quick ? 1 : warmSamples;
       const warmupCount = quick ? 1 : warmups;
       const { samples: warm } = child(fixture, warmCount, warmupCount);
       const { samples: reuse, priming } = compareReuse
@@ -359,17 +389,6 @@ async function main() {
         ...(compareReuse && { reuse: completeReuse.length ? summarize(completeReuse) : null }),
       };
       const { graphs, reportHash, accuracy } = complete[0] ?? {};
-      const raw = (samples) =>
-        samples.map(
-          ({ timingsMs, peakRssKiB, graphRowBytes, snapshotRowBytes, reportBytes, failure }) => ({
-            timingsMs,
-            peakRssKiB,
-            graphRowBytes,
-            snapshotRowBytes,
-            reportBytes,
-            failure,
-          }),
-        );
       fixtures.push({
         ...result,
         graphs,
@@ -381,9 +400,9 @@ async function main() {
           ...(compareReuse && { reuse: completeReuse.length }),
         },
         samples: {
-          cold: raw(cold),
-          warm: raw(warm),
-          ...(compareReuse && { reuse: raw(reuse), priming: raw(priming) }),
+          cold,
+          warm,
+          ...(compareReuse && { reuse, priming }),
         },
       });
       process.stderr.write(
