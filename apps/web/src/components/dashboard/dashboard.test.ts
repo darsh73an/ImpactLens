@@ -62,7 +62,14 @@ const pinnedReport = {
 
 const renderRun = (run: AnalysisJob | null, error: string | null = null, notFound = false) =>
   renderToStaticMarkup(
-    createElement(RunDetails, { job: run, error, notFound, retry: vi.fn(), onRerun: vi.fn() }),
+    createElement(RunDetails, {
+      job: run,
+      error,
+      notFound,
+      retry: vi.fn(),
+      onRerun: vi.fn(),
+      onDelete: vi.fn(),
+    }),
   );
 const renderHistory = (
   data: Parameters<typeof History>[0]["data"],
@@ -82,6 +89,17 @@ const renderHistory = (
   );
 
 describe("dashboard state rendering", () => {
+  it("offers deletion only for terminal executions", () => {
+    for (const status of ["queued", "processing"] as const) {
+      expect(renderRun({ ...job, status })).not.toContain("Delete analysis");
+    }
+    for (const status of ["completed", "failed"] as const) {
+      const markup = renderRun({ ...job, status });
+      expect(markup).toContain("Delete analysis");
+      expect(markup).not.toContain("Confirm deletion");
+    }
+  });
+
   it("escapes markup in dashboard error text", () => {
     const text = '<img alt="repository text">';
     const html = renderRun(job, text);

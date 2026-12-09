@@ -244,7 +244,8 @@ export function createComparisonRouter(
   router.use(
     analysesPath,
     (request, response, next) => {
-      const limit = request.method === "POST" ? writeLimit : readLimit;
+      const limit =
+        request.method === "POST" || request.method === "DELETE" ? writeLimit : readLimit;
       limit(request, response, next);
     },
     async (request, response, next) => {
@@ -262,6 +263,15 @@ export function createComparisonRouter(
           sendAnalysisUnavailable(response);
           return;
         }
+        if (user.revokedAt) {
+          sendError(
+            response,
+            403,
+            "ACCOUNT_DISABLED",
+            "This account no longer has access to ImpactLens.",
+          );
+          return;
+        }
         response.locals.ownerId = user.id;
       }
       next();
@@ -271,6 +281,7 @@ export function createComparisonRouter(
   async function respondWithExecution(
     response: Response,
     { deliveryToken, ...job }: Awaited<ReturnType<AnalysisStore["submit"]>>,
+    previousRunId: string | null = null,
   ) {
     const pending = job.status === "queued" || job.status === "processing";
     if (pending) {
@@ -282,7 +293,7 @@ export function createComparisonRouter(
     response
       .location(`${analysesPath}/${job.id}`)
       .status(pending ? 202 : 200)
-      .json(publicJob(job));
+      .json(publicJob({ ...job, previousRunId }));
   }
   router.post(`${analysesPath}/validate`, parseJson, handleJsonError, checkComparison());
   router.post(
@@ -343,7 +354,7 @@ export function createComparisonRouter(
           "Wait for this analysis to finish before rerunning it.",
         );
       } else {
-        await respondWithExecution(response, rerun.job);
+        await respondWithExecution(response, rerun.job, id);
       }
     },
   );
@@ -393,6 +404,38 @@ export function createComparisonRouter(
       sendError(response, 404, "ANALYSIS_NOT_FOUND", "Analysis not found.");
     } else {
       response.json(publicJob(job));
+    }
+  });
+
+  router.delete(`${analysesPath}/:id`, async (request, response: AnalysisResponse) => {
+    const { id } = request.params;
+    if (typeof id !== "string" || !analysisIdPattern.test(id)) {
+      sendError(
+        response,
+        400,
+        "INVALID_ANALYSIS_ID",
+        "Use the analysis ID returned at submission.",
+      );
+      return;
+    }
+    if (request.get("x-confirm-delete") !== "true") {
+      sendError(response, 400, "CONFIRM_DELETE_REQUIRED", "Confirm deletion of this analysis.");
+      return;
+    }
+    const deletion = await store?.delete(id, response.locals.ownerId).catch(() => undefined);
+    if (deletion === "deleted") {
+      response.status(204).end();
+    } else if (deletion === "missing") {
+      sendError(response, 404, "ANALYSIS_NOT_FOUND", "Analysis not found.");
+    } else if (deletion === "pending") {
+      sendError(
+        response,
+        409,
+        "ANALYSIS_IN_PROGRESS",
+        "Wait for this analysis to finish before deleting it.",
+      );
+    } else {
+      sendAnalysisUnavailable(response);
     }
   });
 

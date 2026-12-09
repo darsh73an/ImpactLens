@@ -19,6 +19,7 @@ model User {
   email        String?              @unique
   clerkIssuer  String?              @map("clerk_issuer")
   clerkSubject String?              @map("clerk_subject")
+  revokedAt    DateTime?            @map("revoked_at") @db.Timestamptz(3)
   createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   memberships  OrganizationMember[]
 
@@ -77,6 +78,7 @@ model AnalysisJob {
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   startedAt       DateTime?      @map("started_at") @db.Timestamptz(3)
+  deletedAt       DateTime?      @map("deleted_at") @db.Timestamptz(3)
   finishedAt      DateTime?      @map("finished_at") @db.Timestamptz(3)
 
   // The SQL migration also maintains a partial unique index for unowned runs.

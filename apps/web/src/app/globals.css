@@ -738,11 +738,21 @@
   margin-left: 0.2rem;
   color: var(--foreground);
 }
-.rerun-actions {
+.run-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+.run-action-buttons {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+.run-action-buttons p {
+  font-size: 0.875rem;
+}
+.delete-action {
+  color: var(--destructive);
 }
 .run-description {
   color: var(--muted-foreground);

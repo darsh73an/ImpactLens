@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { analysisIdentity } from "@impactlens/shared/analysis";
+import { analysisExecution, analysisIdentity } from "@impactlens/shared/analysis";
 import type { AnalysisQueue } from "@impactlens/shared/analysis";
 import { createAnalysisStore, publicJob } from "@impactlens/shared/analysis-store";
 import { createDatabase } from "@impactlens/shared/database";
@@ -141,6 +141,12 @@ it.skipIf(!databaseUrl)(
       for (const id of [a, legacy.id, `analysis-${"f".repeat(64)}`]) {
         await app.get(`${endpoint}/${id}`).set("Authorization", bob).expect(404);
         await app.post(`${endpoint}/${id}/rerun`).set("Authorization", bob).send({}).expect(404);
+        await app
+          .delete(`${endpoint}/${id}`)
+          .set("Authorization", bob)
+          .set("X-Confirm-Delete", "true")
+          .set("X-User-Id", subjects[0])
+          .expect(404);
         expect((await history(bob, id)).body).toEqual({ analyses: [], nextCursor: null });
       }
 
@@ -158,6 +164,164 @@ it.skipIf(!databaseUrl)(
     } finally {
       await database.analysisJob.deleteMany({ where: { repositoryUrl } });
       await database.user.deleteMany({ where: { clerkSubject: { in: subjects } } });
+      await database.$disconnect();
+    }
+  },
+);
+
+it.skipIf(!databaseUrl)(
+  "serializes deletion and reruns and fences an obsolete worker attempt",
+  async () => {
+    if (!databaseUrl) throw new Error("Missing integration database");
+    const database = createDatabase(databaseUrl);
+    const secondDatabase = createDatabase(databaseUrl);
+    const store = createAnalysisStore(database);
+    const secondStore = createAnalysisStore(secondDatabase);
+    const queue = { enqueue: vi.fn().mockResolvedValue(undefined) } as unknown as AnalysisQueue;
+    const removeApi = request(createApp(store, queue, verify));
+    const rerunApi = request(createApp(secondStore, queue, verify));
+    const subject = `user_${randomUUID()}`;
+    const authorization = token({ sub: subject });
+    const repositoryUrl = `https://github.com/impactlens-fixture/delete-${randomUUID()}`;
+    const pins = { repositoryUrl, baseSha: "a".repeat(40), headSha: "b".repeat(40) };
+    const { id: ownerId } = await store.provisionUser(issuer, subject);
+
+    const remove = (id: string) =>
+      removeApi
+        .delete(`${endpoint}/${id}`)
+        .set("Authorization", authorization)
+        .set("X-Confirm-Delete", "true");
+    const rerun = (id: string) =>
+      rerunApi.post(`${endpoint}/${id}/rerun`).set("Authorization", authorization).send({});
+
+    async function claim(id: string) {
+      const snapshot = await store.readDelivery(id);
+      if (!snapshot) throw new Error("Missing delivery fixture");
+      const attempt = await store.claim(snapshot);
+      if (!attempt) throw new Error("Could not claim fixture");
+      return { snapshot, attempt };
+    }
+
+    try {
+      const first = await store.submit(pins, ownerId);
+      await remove(first.id).expect(409);
+      const { snapshot, attempt } = await claim(first.id);
+      await remove(first.id).expect(409);
+      await expect(store.complete(first.id, attempt, { privateResult: true })).resolves.toBe(true);
+      await removeApi
+        .delete(`${endpoint}/${first.id}`)
+        .set("Authorization", authorization)
+        .expect(400);
+      await database.analysisJob.findUniqueOrThrow({ where: { id: first.id, deletedAt: null } });
+
+      const [removed, retried] = await Promise.all([remove(first.id).expect(204), rerun(first.id)]);
+      expect(removed.headers["cache-control"]).toBe("no-store");
+      const successor = analysisExecution(
+        pins,
+        first.analyzerVersion,
+        first.configHash,
+        2,
+        ownerId,
+      );
+      if (retried.status === 202) {
+        expect(retried.body).toHaveProperty("id", successor.id);
+        expect(await store.get(successor.id, ownerId)).toMatchObject({ status: "queued" });
+      } else {
+        expect(retried.status).toBe(404);
+        expect(await store.get(successor.id, ownerId)).toBeNull();
+      }
+      await rerun(first.id).expect(404);
+      await remove(first.id).expect(404);
+      await expect(store.get(first.id, ownerId)).resolves.toBeNull();
+      await expect(store.readDelivery(first.id)).resolves.toBeNull();
+      const writeEvidence = vi.fn();
+      await expect(
+        store.complete(first.id, attempt, { resurrected: true }, writeEvidence),
+      ).resolves.toBe(false);
+      expect(writeEvidence).not.toHaveBeenCalled();
+      await expect(store.claim(snapshot)).resolves.toBeUndefined();
+      const tombstone = await database.analysisJob.findUniqueOrThrow({ where: { id: first.id } });
+      expect(tombstone).toMatchObject({
+        result: {},
+        deliverySettled: true,
+      });
+      expect(tombstone.deletedAt).toBeInstanceOf(Date);
+      const replacement = await secondStore.submit(pins, ownerId);
+      expect(replacement.id).toBe(successor.id);
+      const laterAttempt = await claim(replacement.id);
+      await expect(
+        store.recordAttemptFailure(replacement.id, laterAttempt.attempt, "GIT_FAILED"),
+      ).resolves.toBe(true);
+      const next = await rerun(replacement.id).expect(202);
+      const { id: nextId } = next.body as PublicJob;
+      await remove(replacement.id).expect(204);
+      expect(await store.get(nextId, ownerId)).toMatchObject({
+        previousRunId: null,
+      });
+      expect(await store.submit(pins, ownerId)).toMatchObject({ id: nextId, generation: 3 });
+      const history = await removeApi.get(endpoint).set("Authorization", authorization).expect(200);
+      const { analyses } = history.body as { analyses: PublicJob[] };
+      expect(analyses.map(({ id }) => id)).toEqual([nextId]);
+      expect(analyses[0].previousRunId).toBeNull();
+    } finally {
+      await database.analysisJob.deleteMany({ where: { repositoryUrl } });
+      await database.user.delete({ where: { id: ownerId } });
+      await Promise.all([database.$disconnect(), secondDatabase.$disconnect()]);
+    }
+  },
+);
+
+it.skipIf(!databaseUrl)(
+  "retains revoked ownership and isolates replacement Clerk identities",
+  async () => {
+    if (!databaseUrl) throw new Error("Missing integration database");
+    const database = createDatabase(databaseUrl);
+    const store = createAnalysisStore(database);
+    const app = request(createApp(store, undefined, verify));
+    const subject = `user_${randomUUID()}`;
+    const replacement = `user_${randomUUID()}`;
+    const email = `${subject}@example.test`;
+    const { id: ownerId } = await store.provisionUser(issuer, subject);
+    const pins = {
+      repositoryUrl: `https://github.com/impactlens-fixture/revoked-${randomUUID()}`,
+      baseSha: "a".repeat(40),
+      headSha: "b".repeat(40),
+    };
+    const run = await store.submit(pins, ownerId);
+    try {
+      const original = token({ sub: subject, email, sid: "sess_original" });
+      await app.get(endpoint).set("Authorization", original).expect(200);
+      const revokedAt = new Date();
+      await database.user.update({ where: { id: ownerId }, data: { revokedAt } });
+      for (const auth of [original, token({ sub: subject, sid: "sess_other" })]) {
+        await app
+          .get(endpoint)
+          .set("Authorization", auth)
+          .expect(403, {
+            error: {
+              code: "ACCOUNT_DISABLED",
+              message: "This account no longer has access to ImpactLens.",
+            },
+          });
+        await app
+          .delete(`${endpoint}/${run.id}`)
+          .set("Authorization", auth)
+          .set("X-Confirm-Delete", "true")
+          .expect(403);
+      }
+      const replacementToken = token({ sub: replacement, email, sid: "sess_replacement" });
+      await app.get(endpoint).set("Authorization", replacementToken).expect(200, {
+        analyses: [],
+        nextCursor: null,
+      });
+      await app.get(`${endpoint}/${run.id}`).set("Authorization", replacementToken).expect(404);
+      expect(await store.provisionUser(issuer, subject)).toEqual({ id: ownerId, revokedAt });
+      expect(await database.analysisJob.findUnique({ where: { id: run.id } })).toMatchObject({
+        ownerId,
+      });
+    } finally {
+      await database.analysisJob.deleteMany({ where: { ownerId } });
+      await database.user.deleteMany({ where: { clerkSubject: { in: [subject, replacement] } } });
       await database.$disconnect();
     }
   },

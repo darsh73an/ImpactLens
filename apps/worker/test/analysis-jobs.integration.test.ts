@@ -1228,6 +1228,79 @@ app.get("/erased", erased);
     });
   }, 45_000);
 
+  it("preserves shared snapshots and another owner's evidence after terminal deletion", async () => {
+    const pins = await prepareGitFixture(cleanup, regressionFixture);
+    const f = await setup(cleanup, 80, pins);
+    const otherSubject = `owner-${randomUUID()}`;
+    const { id: otherOwner } = await f.store.provisionUser(fixtureIssuer, otherSubject);
+    cleanup.push(async () => {
+      await f.database.analysisJob.deleteMany({ where: { ownerId: otherOwner } });
+      await f.database.user.delete({ where: { id: otherOwner } });
+    });
+    const otherApi = await listen(createAuthenticatedApp(f.store, f.queue, otherSubject));
+    cleanup.push(() => otherApi.close());
+
+    const snapshots = createRevisionSnapshotStore(f.database);
+    const timings: AnalysisTimings = {};
+    f.startWorker((pinned, version) =>
+      preparePinnedImpact(pinned, typeScriptAnalyzer, version, { snapshots, timings }),
+    );
+    expect((await f.post()).status).toBe(202);
+    const alice = await f.atStatus("completed");
+    const baseKey = {
+      repositoryId: f.repositoryUrl,
+      commitSha: pins.baseSha,
+      analyzerVersion: analysisVersion,
+      configHash: analysisConfigHash,
+    };
+    const headKey = { ...baseKey, commitSha: pins.headSha };
+    const baseSnapshot = await snapshots.load(baseKey);
+    const headSnapshot = await snapshots.load(headKey);
+    expect(baseSnapshot.status).toBe("hit");
+    expect(headSnapshot.status).toBe("hit");
+
+    const submission = await f.post("head", otherApi.request);
+    expect(submission.status).toBe(202);
+    const { id: otherId } = reportSchema.parse(await submission.json());
+    expect(otherId).not.toBe(f.id);
+    const otherPath = `${analysesPath}/${otherId}`;
+    const bob = await vi.waitFor(async () => {
+      const response = await otherApi.request(otherPath);
+      const job = reportSchema.parse(await response.json());
+      expect(job.status).toBe("completed");
+      return job;
+    }, statusWaitOptions);
+    expect(timings.snapshotHits).toBe(2);
+    expect(bob.result).toEqual({
+      ...z.record(z.string(), z.unknown()).parse(alice.result),
+      runId: otherId,
+    });
+    const evidence = z.object({
+      revisions: z.object({
+        head: z.object({
+          graph: z.object({ id: z.string() }),
+          evidence: z.object({ nodes: z.array(z.object({ id: z.string() })).min(1) }),
+        }),
+      }),
+    });
+    evidence.parse(bob.result);
+    const unauthorized = await f.api.request(otherPath);
+    expect(unauthorized.status).toBe(404);
+    expect(await unauthorized.json()).toEqual({
+      error: { code: "ANALYSIS_NOT_FOUND", message: "Analysis not found." },
+    });
+
+    const removed = await f.api.request(`${analysesPath}/${f.id}`, {
+      method: "DELETE",
+      headers: { "X-Confirm-Delete": "true" },
+    });
+    expect(removed.status).toBe(204);
+    expect((await f.api.request(`${analysesPath}/${f.id}`)).status).toBe(404);
+    expect(await (await otherApi.request(otherPath)).json()).toMatchObject({ result: bob.result });
+    expect(await snapshots.load(baseKey)).toEqual(baseSnapshot);
+    expect(await snapshots.load(headKey)).toEqual(headSnapshot);
+  });
+
   it("deduplicates overlapping snapshot publications and keeps partial graphs ineligible", async () => {
     const { baseSha: pinnedBase, headSha: pinnedHead } = await prepareGitFixture(cleanup, {
       base: reportFixture.base,

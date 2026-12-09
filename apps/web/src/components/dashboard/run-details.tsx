@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { isPending, rerunAnalysis } from "../../lib/analysis-client";
+import { deleteAnalysis, isPending, rerunAnalysis } from "../../lib/analysis-client";
 import type { AnalysisJob } from "../../lib/analysis-client";
 import { comparisonSummary } from "../../lib/comparison-summary";
 import { readSavedReport } from "../../lib/impact-report";
@@ -16,9 +16,10 @@ type Props = {
   notFound: boolean;
   retry: () => void;
   onRerun: (job: AnalysisJob) => void;
+  onDelete: (id: string) => void;
 };
 
-export function RunDetails({ job, error, notFound, retry, onRerun }: Props) {
+export function RunDetails({ job, error, notFound, retry, onRerun, onDelete }: Props) {
   const status = job?.status;
   const summary = job && comparisonSummary(job);
   const saved = job && readSavedReport(job);
@@ -74,36 +75,38 @@ export function RunDetails({ job, error, notFound, retry, onRerun }: Props) {
               <span>
                 Attempts <strong>{job.attempts}</strong>
               </span>
+              {job.generation > 1 && (
+                <span>
+                  Execution <strong>{job.generation}</strong>
+                </span>
+              )}
               {job.previousRunId && (
-                <>
-                  <span>
-                    Execution <strong>{job.generation}</strong>
-                  </span>
-                  <a
-                    className="subtle-link"
-                    href={runHref(job.previousRunId)}
-                    onClick={(event) => {
-                      if (
-                        event.button ||
-                        event.metaKey ||
-                        event.ctrlKey ||
-                        event.shiftKey ||
-                        event.altKey
-                      )
-                        return;
-                      event.preventDefault();
-                      if (job.previousRunId) selectRun(job.previousRunId);
-                    }}
-                  >
-                    Previous execution
-                  </a>
-                </>
+                <a
+                  className="subtle-link"
+                  href={runHref(job.previousRunId)}
+                  onClick={(event) => {
+                    if (
+                      event.button ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    )
+                      return;
+                    event.preventDefault();
+                    if (job.previousRunId) selectRun(job.previousRunId);
+                  }}
+                >
+                  Previous execution
+                </a>
               )}
               {saved?.kind === "impact" && !saved.data.complete && (
                 <Tag tone="warning">Partial static analysis</Tag>
               )}
             </div>
-            {!isPending(job) && <RunAgain key={job.id} job={job} onRerun={onRerun} />}
+            {!isPending(job) && (
+              <RunActions key={job.id} job={job} onRerun={onRerun} onDelete={onDelete} />
+            )}
             {status !== "completed" && (
               <ol className="run-steps" aria-label="Analysis progress">
                 <Step label="Queued" state={status === "queued" ? "current" : "done"} />
@@ -172,52 +175,102 @@ export function RunDetails({ job, error, notFound, retry, onRerun }: Props) {
   );
 }
 
-function RunAgain({ job, onRerun }: { job: AnalysisJob; onRerun: Props["onRerun"] }) {
+function RunActions({
+  job,
+  onRerun,
+  onDelete,
+}: Pick<Props, "onRerun" | "onDelete"> & { job: AnalysisJob }) {
   const active = useRef<AbortController | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"rerun" | "delete" | null>(null);
+  const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => () => active.current?.abort(), []);
 
-  async function runAgain() {
+  async function runAction(action: "rerun" | "delete") {
     if (active.current) return;
     const controller = new AbortController();
     active.current = controller;
-    setBusy(true);
+    setBusy(action);
     setError(null);
     try {
-      const next = await rerunAnalysis(
-        job,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
-      );
-      if (!controller.signal.aborted) onRerun(next);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]);
+      if (action === "delete") {
+        await deleteAnalysis(job.id, signal);
+        if (!controller.signal.aborted) onDelete(job.id);
+      } else {
+        const next = await rerunAnalysis(job, signal);
+        if (!controller.signal.aborted) onRerun(next);
+      }
     } catch (error) {
-      if (!controller.signal.aborted) setError(requestMessage(error));
+      if (!controller.signal.aborted) {
+        const message =
+          action === "delete" ? "Could not delete the analysis." : "Could not start the rerun.";
+        setError(`${message} ${requestMessage(error)}`);
+      }
     } finally {
       active.current = null;
-      if (!controller.signal.aborted) setBusy(false);
+      if (!controller.signal.aborted) setBusy(null);
     }
   }
 
   return (
-    <div className="rerun-actions">
-      <button
-        type="button"
-        className="button button-secondary"
-        disabled={busy}
-        onClick={() => void runAgain()}
-      >
-        {busy ? "Starting rerun…" : "Run again"}
-      </button>
+    <div className="run-actions">
+      {confirm ? (
+        <div className="run-action-buttons" role="group" aria-label="Confirm analysis deletion">
+          <p>Delete this analysis and its saved report?</p>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={!!busy}
+            onClick={() => {
+              setConfirm(false);
+              setError(null);
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="button button-secondary delete-action"
+            disabled={!!busy}
+            onClick={() => void runAction("delete")}
+          >
+            {busy === "delete" ? "Deleting…" : "Confirm deletion"}
+          </button>
+        </div>
+      ) : (
+        <div className="run-action-buttons">
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={!!busy}
+            onClick={() => void runAction("rerun")}
+          >
+            {busy === "rerun" ? "Starting rerun…" : "Run again"}
+          </button>
+          <button
+            type="button"
+            className="button button-secondary delete-action"
+            disabled={!!busy}
+            onClick={() => {
+              setConfirm(true);
+              setError(null);
+            }}
+          >
+            Delete analysis
+          </button>
+        </div>
+      )}
       {busy && (
         <span className="sr-only" role="status">
-          Starting a new execution.
+          {busy === "delete" ? "Deleting this analysis." : "Starting a new execution."}
         </span>
       )}
       {error && (
         <p className="notice notice-danger" role="alert">
           <Icon name="warning" />
-          <span>Could not start the rerun. {error}</span>
+          <span>{error}</span>
         </p>
       )}
     </div>

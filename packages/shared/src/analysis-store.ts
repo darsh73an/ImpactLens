@@ -32,7 +32,19 @@ const jobSummary = {
 
 type JobSummary = Prisma.AnalysisJobGetPayload<{ select: typeof jobSummary }>;
 
+function previousExecutionId(job: JobSummary) {
+  if (job.generation === 1) return null;
+  return analysisExecution(
+    job,
+    job.analyzerVersion,
+    job.configHash,
+    job.generation - 1,
+    job.ownerId,
+  ).id;
+}
+
 const nonterminal = { in: ["queued", "processing"] } satisfies Prisma.EnumAnalysisStatusFilter;
+const terminal = { in: ["completed", "failed"] } satisfies Prisma.EnumAnalysisStatusFilter;
 const deliveryState = {
   ...jobSummary,
   attemptToken: true,
@@ -44,6 +56,7 @@ type JobSnapshot = Prisma.AnalysisJobGetPayload<{ select: typeof deliveryState }
 function unchanged(job: JobSnapshot): Prisma.AnalysisJobWhereInput {
   return {
     id: job.id,
+    deletedAt: null,
     status: job.status,
     attempts: job.attempts,
     attemptToken: job.attemptToken,
@@ -54,8 +67,9 @@ function unchanged(job: JobSnapshot): Prisma.AnalysisJobWhereInput {
 export function publicJob({
   errorCode,
   ownerId,
+  previousRunId,
   ...job
-}: JobSummary & { result?: Prisma.JsonValue }): AnalysisJobResponse {
+}: JobSummary & { result?: Prisma.JsonValue; previousRunId?: string | null }): AnalysisJobResponse {
   const code = errorCode && isAnalysisErrorCode(errorCode) ? errorCode : "ANALYSIS_UNAVAILABLE";
   const stored = job.result;
   const report: unknown =
@@ -68,10 +82,9 @@ export function publicJob({
   return {
     ...job,
     previousRunId:
-      job.generation > 1
-        ? analysisExecution(job, job.analyzerVersion, job.configHash, job.generation - 1, ownerId)
-            .id
-        : null,
+      previousRunId === undefined
+        ? previousExecutionId({ ...job, errorCode, ownerId })
+        : previousRunId,
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
     startedAt: job.startedAt?.toISOString() ?? null,
@@ -82,49 +95,91 @@ export function publicJob({
 }
 
 export function createAnalysisStore(database: PrismaClient) {
-  async function insertExecution(
-    execution: ReturnType<typeof analysisExecution>,
+  function comparisonScope(
+    { repositoryUrl, baseSha, headSha }: PinnedComparison,
+    analyzerVersion: string,
+    configHash: string,
     ownerId: string | null,
   ) {
-    // INSERT ... ON CONFLICT DO NOTHING lets concurrent callers reuse one durable execution.
-    await database.analysisJob.createMany({
-      data: { ...execution, ownerId },
-      skipDuplicates: true,
+    return { repositoryUrl, baseSha, headSha, analyzerVersion, configHash, ownerId };
+  }
+
+  type ComparisonScope = ReturnType<typeof comparisonScope>;
+
+  function withComparisonLock<T>(
+    scope: ComparisonScope,
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ) {
+    const { analyzerVersion, configHash, ownerId } = scope;
+    const { id } = analysisExecution(scope, analyzerVersion, configHash, 1, ownerId);
+    // Submission, rerun and deletion serialize on the same owner-scoped comparison.
+    return database.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id}, 0))`;
+        return operation(tx);
+      },
+      { isolationLevel: "ReadCommitted" },
+    );
+  }
+
+  async function nextExecution(
+    tx: Prisma.TransactionClient,
+    scope: ComparisonScope,
+    generation: number,
+  ) {
+    const select = { ...jobSummary, deliveryToken: true };
+    const existing = await tx.analysisJob.findFirst({
+      where: { ...scope, generation: { gte: generation }, deletedAt: null },
+      orderBy: { generation: "asc" },
+      select,
     });
-    return database.analysisJob.findUniqueOrThrow({
-      where: { id: execution.id, ownerId },
-      select: { ...jobSummary, deliveryToken: true },
+    if (existing) return existing;
+
+    const last = await tx.analysisJob.findFirst({
+      where: { ...scope, generation: { gte: generation } },
+      orderBy: { generation: "desc" },
+      select: { generation: true },
     });
+    const { analyzerVersion, configHash, ownerId } = scope;
+    const execution = analysisExecution(
+      scope,
+      analyzerVersion,
+      configHash,
+      last ? last.generation + 1 : generation,
+      ownerId,
+    );
+    return tx.analysisJob.create({ data: { ...execution, ownerId }, select });
   }
 
   return {
     checkConnection: async () => {
       // Check that the operational schema is accessible, including the execution migration.
-      await database.$queryRaw`SELECT generation, delivery_token, owner_id FROM analysis_jobs LIMIT 1`;
-      await database.$queryRaw`SELECT clerk_issuer, clerk_subject FROM users LIMIT 1`;
+      await database.$queryRaw`SELECT generation, delivery_token, owner_id, deleted_at FROM analysis_jobs LIMIT 1`;
+      await database.$queryRaw`SELECT clerk_issuer, clerk_subject, revoked_at FROM users LIMIT 1`;
     },
-    provisionUser(issuer: string, subject: string) {
+    async provisionUser(issuer: string, subject: string) {
       const identity = { clerkIssuer: issuer, clerkSubject: subject };
-      return database.user.upsert({
-        where: { clerkIssuer_clerkSubject: identity },
-        create: identity,
-        update: identity,
-        select: { id: true },
-      });
+      const where = { clerkIssuer_clerkSubject: identity };
+      const select = { id: true, revokedAt: true };
+      const existing = await database.user.findUnique({ where, select });
+      if (existing) return existing;
+      await database.user.createMany({ data: identity, skipDuplicates: true });
+      return database.user.findUniqueOrThrow({ where, select });
     },
 
     async list(cursor?: string, ownerId: string | null = null) {
       const anchor = cursor
         ? await database.analysisJob.findUnique({
-            where: { id: cursor, ownerId },
+            where: { id: cursor, ownerId, deletedAt: null },
             select: { id: true, createdAt: true },
           })
         : undefined;
       if (anchor === null) return [];
 
-      return database.analysisJob.findMany({
+      const jobs = await database.analysisJob.findMany({
         where: {
           ownerId,
+          deletedAt: null,
           ...(anchor && {
             OR: [
               { createdAt: { lt: anchor.createdAt } },
@@ -136,50 +191,103 @@ export function createAnalysisStore(database: PrismaClient) {
         take: analysisHistoryPageSize + 1,
         select: jobSummary,
       });
+      const predecessors = jobs.map((job) => ({
+        ...job,
+        previousRunId: previousExecutionId(job),
+      }));
+      const ids = predecessors.flatMap(({ previousRunId }) =>
+        previousRunId ? [previousRunId] : [],
+      );
+      if (!ids.length) return predecessors;
+      const visible = await database.analysisJob.findMany({
+        where: { id: { in: ids }, ownerId, deletedAt: null },
+        select: { id: true },
+      });
+      const visibleIds = new Set(visible.map(({ id }) => id));
+      return predecessors.map((job) => ({
+        ...job,
+        previousRunId:
+          job.previousRunId && visibleIds.has(job.previousRunId) ? job.previousRunId : null,
+      }));
     },
 
     submit(comparison: PinnedComparison, ownerId: string | null = null) {
-      return insertExecution(
-        analysisExecution(comparison, analysisVersion, analysisConfigHash, 1, ownerId),
-        ownerId,
-      );
+      const scope = comparisonScope(comparison, analysisVersion, analysisConfigHash, ownerId);
+      return withComparisonLock(scope, (tx) => nextExecution(tx, scope, 1));
     },
 
     async rerun(id: string, ownerId: string | null = null) {
       const source = await database.analysisJob.findUnique({
-        where: { id, ownerId },
+        where: { id, ownerId, deletedAt: null },
         select: jobSummary,
       });
       if (!source) return { status: "missing" } as const;
       if (source.status !== "completed" && source.status !== "failed")
         return { status: "pending" } as const;
 
-      // A terminal execution is immutable. Its ID identifies one successor, even after
-      // that successor completes. An intentional next rerun targets the successor itself.
-      const execution = analysisExecution(
-        source,
-        source.analyzerVersion,
-        source.configHash,
-        source.generation + 1,
-        ownerId,
-      );
-      return { status: "accepted", job: await insertExecution(execution, ownerId) } as const;
-    },
-
-    get(id: string, ownerId: string | null = null) {
-      return database.analysisJob.findUnique({
-        where: { id, ownerId },
-        select: { ...jobSummary, result: true },
+      const scope = comparisonScope(source, source.analyzerVersion, source.configHash, ownerId);
+      return withComparisonLock(scope, async (tx) => {
+        const live = await tx.analysisJob.findUnique({
+          where: { id, ownerId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!live) return { status: "missing" } as const;
+        const job = await nextExecution(tx, scope, source.generation + 1);
+        return { status: "accepted", job } as const;
       });
     },
 
+    async delete(id: string, ownerId: string) {
+      const where = { id, ownerId, deletedAt: null };
+      const source = await database.analysisJob.findUnique({ where, select: jobSummary });
+      if (!source) return "missing";
+      const scope = comparisonScope(source, source.analyzerVersion, source.configHash, ownerId);
+      return withComparisonLock(scope, async (tx) => {
+        const job = await tx.analysisJob.findUnique({ where, select: { status: true } });
+        if (!job) return "missing";
+        if (job.status !== "completed" && job.status !== "failed") return "pending";
+        const changed = await tx.analysisJob.updateMany({
+          where: { ...where, status: terminal },
+          data: {
+            deletedAt: new Date(),
+            deliverySettled: true,
+            ...(job.status === "completed"
+              ? { result: {} }
+              : { errorCode: "ANALYSIS_UNAVAILABLE" }),
+          },
+        });
+        return changed.count ? "deleted" : "missing";
+      });
+    },
+
+    async get(id: string, ownerId: string | null = null) {
+      const job = await database.analysisJob.findUnique({
+        where: { id, ownerId, deletedAt: null },
+        select: { ...jobSummary, result: true },
+      });
+      if (!job || job.generation === 1) return job;
+      const previous = await database.analysisJob.findFirst({
+        where: {
+          ...comparisonScope(job, job.analyzerVersion, job.configHash, ownerId),
+          generation: { lt: job.generation },
+          deletedAt: null,
+        },
+        orderBy: { generation: "desc" },
+        select: { id: true },
+      });
+      return { ...job, previousRunId: previous?.id ?? null };
+    },
+
     readDelivery(id: string) {
-      return database.analysisJob.findUnique({ where: { id }, select: deliveryState });
+      return database.analysisJob.findUnique({
+        where: { id, deletedAt: null },
+        select: deliveryState,
+      });
     },
 
     unsettled(after: string | undefined) {
       return database.analysisJob.findMany({
-        where: { deliverySettled: false, id: after ? { gt: after } : undefined },
+        where: { deliverySettled: false, deletedAt: null, id: after ? { gt: after } : undefined },
         orderBy: { id: "asc" },
         take: 50,
         select: deliveryState,
@@ -211,7 +319,7 @@ export function createAnalysisStore(database: PrismaClient) {
     ) {
       async function publish(tx: Prisma.TransactionClient) {
         const changed = await tx.analysisJob.updateMany({
-          where: { id, status: "processing", attemptToken: token },
+          where: { id, deletedAt: null, status: "processing", attemptToken: token },
           data: { status: "completed", attemptToken: null, result, finishedAt: new Date() },
         });
         if (!changed.count) return false;
@@ -230,7 +338,7 @@ export function createAnalysisStore(database: PrismaClient) {
 
     async recordAttemptFailure(id: string, token: string, terminalError?: AnalysisErrorCode) {
       const changed = await database.analysisJob.updateMany({
-        where: { id, status: "processing", attemptToken: token },
+        where: { id, deletedAt: null, status: "processing", attemptToken: token },
         data: terminalError
           ? {
               status: "failed",
@@ -246,10 +354,7 @@ export function createAnalysisStore(database: PrismaClient) {
     settleDelivery(job: JobSnapshot) {
       return database.analysisJob.updateMany({
         where: {
-          AND: [
-            unchanged(job),
-            { status: { in: ["completed", "failed"] }, deliverySettled: false },
-          ],
+          AND: [unchanged(job), { status: terminal, deliverySettled: false }],
         },
         data: { deliverySettled: true, updatedAt: job.updatedAt },
       });

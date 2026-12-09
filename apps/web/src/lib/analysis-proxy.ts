@@ -68,6 +68,7 @@ export async function proxyAnalysis(
   const [segment] = segments;
   const history = method === "GET" && !segments.length;
   const detail = method === "GET" && segments.length === 1 && runIdPattern.test(segment);
+  const deletion = method === "DELETE" && segments.length === 1 && runIdPattern.test(segment);
   const submission = method === "POST" && !segments.length;
   const validation = method === "POST" && segments.length === 1 && segment === "validate";
   const rerun =
@@ -76,7 +77,7 @@ export async function proxyAnalysis(
     runIdPattern.test(segment) &&
     segments[1] === "rerun";
   const resolution = method === "POST" && segments.length === 1 && segment === "resolve";
-  if (!history && !detail && !submission && !validation && !resolution && !rerun) {
+  if (!history && !detail && !deletion && !submission && !validation && !resolution && !rerun) {
     return errorResponse(404, "NOT_FOUND", "Analysis route not found.");
   }
 
@@ -93,6 +94,12 @@ export async function proxyAnalysis(
   }
 
   const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${token}` });
+  if (deletion) {
+    if (request.headers.get("x-confirm-delete") !== "true" || request.body) {
+      return errorResponse(400, "CONFIRM_DELETE_REQUIRED", "Confirm deletion of this analysis.");
+    }
+    headers.set("X-Confirm-Delete", "true");
+  }
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (method === "POST") {
     const contentType = request.headers.get("content-type") ?? "";
@@ -144,6 +151,9 @@ export async function proxyAnalysis(
       redirect: "error",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),
     });
+    if (deletion && upstream.status === 204) {
+      return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+    }
     if (!upstream.body || !jsonMediaType.test(upstream.headers.get("content-type") ?? "")) {
       void upstream.body?.cancel().catch(() => undefined);
       return errorResponse(

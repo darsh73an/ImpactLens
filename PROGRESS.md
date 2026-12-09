@@ -6,9 +6,9 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 34 of 40, IN PROGRESS
-- **Current milestone** — Clerk authentication, GitHub OAuth and API authorization (H6), IN PROGRESS
-- **Next action** — Configure the Clerk development instance and verify live GitHub sign-in, sign-out and account isolation in the browser.
+- **Current day** — Day 35 of 40, COMPLETED
+- **Current milestone** — User ownership, isolated history and account controls (H6)
+- **Next action** — Day 36 is ready to start. Live GitHub OAuth verification is deferred to Day 40.
 - **Last updated:** 2026-12-09
 
 Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
@@ -150,8 +150,8 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 31 | Dependency graph correctness | H1, H2 | COMPLETED |
 | 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | COMPLETED |
 | 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | COMPLETED |
-| 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | IN PROGRESS. Live GitHub OAuth verification is pending. |
-| 35 | User ownership, isolated history and account controls | — | NOT STARTED |
+| 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | COMPLETED for implementation and automated verification. Live GitHub OAuth verification is deferred to Day 40. |
+| 35 | User ownership, isolated history and account controls | H6 | COMPLETED |
 | 36 | Repository selection, branch/tag selection and history filters | M12 | NOT STARTED |
 | 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | NOT STARTED |
 | 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | NOT STARTED |
@@ -767,11 +767,21 @@ Warm submit-to-commit latency in milliseconds, shown as median / nearest-rank p9
 7. Keep the next action specific and small enough for the next Codex session.
 8. Do not change the agreed project scope without recording the reason in the decisions table.
 
-### Day 34 checkpoint — IN PROGRESS
+### Day 34 checkpoint — IMPLEMENTATION AND AUTOMATED VERIFICATION COMPLETED
 
 - **Implementation.** The working tree includes Clerk session checks in Next.js and Express, issuer and authorized-party validation, sign-in and sign-up routes, server-side bearer forwarding, and PostgreSQL ownership. Duplicate submissions resolve to one execution per owner. History, detail and reruns require the verified owner. Legacy reports remain stored as unowned rows outside signed-in history and detail. Health and readiness remain separate operational endpoints.
 - **Checkpoint recovery.** Fixed the persisted report assertion to expect the owner-scoped run ID while still checking full-index and snapshot parity. Cleared the recorded TypeScript and lint errors and reran the corrected ownership tests.
 - **Prisma and quality checks.** The earlier checkpoint generated Prisma Client, formatted the schema and verified byte-for-byte preservation of a legacy report and user across the additive migration. The resumed run applied all seven migrations to fresh PostgreSQL 16.16, confirmed migration status and validated a zero-drift schema. On Node.js 22.23.5 with isolated PostgreSQL and Redis 7.4.12, the focused run passed all 19 tests and the full suite passed all 516 tests across 36 files with zero skips. Typecheck, lint, format check, the production build and `git diff --check` passed.
 - **Production browser smoke.** Fixed a Next.js loopback URL rewrite that caused Clerk requests to loop on a numeric loopback binding. Chromium 159.0.8154.6 then exercised the built Next.js, Express and worker against the isolated services using two signed test sessions and a local JWKS fixture. Signed-out redirects, sign-in and sign-up page shells, security headers, server token forwarding, a completed live `jshttp/etag` comparison, owner-scoped histories and reports, cross-owner rerun denial, and rejection of cleared and expired sessions passed. The smoke test blocked Clerk frontend requests. The disposable PostgreSQL and Redis containers were removed after verification.
 - **Preview cleanup.** Verified that all Day 34 preview ports were clear after the isolated services were removed.
-- **Live OAuth gate.** The local API and web env files have no configured Clerk instance keys. Add the matching development keys to the ignored files and enable GitHub for all users with sign-up and sign-in enabled and Clerk's shared development credentials. Use `http://127.0.0.1:3000` throughout the browser run. The remaining acceptance check needs a real GitHub consent and callback, a signed-in analysis, a sign-out, and a second GitHub account to confirm isolation. Record the outcome here before marking Day 34 complete. [Local setup and browser steps](README.md#verify-github-sign-in) · [Clerk GitHub setup](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/github)
+- **Live OAuth verification.** The project owner deferred Clerk GitHub OAuth verification to Day 40. The live check uses matching development keys in ignored files and the same loopback origin throughout. It covers GitHub consent and callback, a signed-in analysis, sign-out, and isolation with a second GitHub account. [Local setup and browser steps](README.md#verify-github-sign-in) · [Clerk GitHub setup](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/github)
+
+### Day 35 checkpoint — COMPLETED
+
+- **H6 ownership and account controls.** Express verifies the Clerk issuer, subject, session and authorized party, and the Next.js bridge forwards only its server-resolved token. The signed-in owner's local ID scopes submissions, history and cursors, saved reports with graph evidence, reruns and deletion. The dashboard uses Clerk's avatar menu, profile, session management and sign-out. The workspace clears account-scoped UI state on observed session loss, session switches or local revocation.
+- **Deletion and concurrency.** The dashboard requires confirmation and the API requires the confirmed owner request. Only terminal executions are eligible. PostgreSQL serializes submit, rerun and deletion for each owner's comparison. If a concurrent rerun commits first, the successor remains available. If deletion commits first, rerunning the deleted source returns `404`. The deletion clears report content, reserves the execution ID and generation, and removes the report from status and history. Stale workers cannot claim or publish into deleted executions. Other owners' reports and shared revision snapshots remain readable.
+- **Migration and lifecycle.** `20261209020000_account_controls` adds nullable revocation and deletion timestamps plus a terminal deletion constraint. All eight migrations applied on a disposable database with no schema drift. Applying only Day 35 to a second database at Day 34 preserved the seeded owned and unowned reports and users byte-for-byte across pre-existing columns. Legacy reports remain administrator-only. The local revocation marker keeps the issuer/subject and ownership attached to the retired identity. A new subject starts with empty history, including when it presents the same email. [Account lifecycle policy](README.md#historical-reports-and-account-lifecycle)
+- **Security regression tests.** On Node.js 22.23.5 with disposable PostgreSQL 16.16 and Redis 7.4.12, `npm test -- --maxWorkers=1` and the repeat with a JSON reporter both passed **523 tests across 36 files**, with **0 failures, 0 skips and 0 todos**. All **46 service-backed tests** ran, comprising 34 analysis-job, 7 graph-persistence, 4 API ownership and 1 web bridge case. They cover two accounts with identical pins, guessed and legacy IDs, spoofed ownership, terminal deletion and rerun ordering, stale publication, shared graph and snapshot preservation, expired tokens, local revocation and server-only forwarding. Authentication verification used signed test sessions.
+- **Quality and cleanup.** Typecheck, lint, format check, the production build and `git diff --check` passed. The disposable services, network, volumes and temporary verification files were removed.
+- **Release limits.** Clerk account deletion requires manual local revocation. Without local revocation, a previously issued Clerk token can remain valid until expiry. Retention, quotas and orphan cleanup remain on Day 37. Live OAuth remains on Day 40. The supported deployment remains loopback.
+- **Handoff.** Day 36 is ready and remains NOT STARTED. Suggested commit message is `feat: complete Day 35 account isolation and analysis deletion`.

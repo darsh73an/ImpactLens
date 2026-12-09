@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status** — The original local-first plan and corrective Days 31–33 are complete. Day 34 authentication and API authorization are in progress pending live GitHub OAuth verification. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
+> **Project status** — The original local-first plan, corrective Days 31–33, Day 34 authentication implementation, and Day 35 account isolation and controls are complete. Live GitHub OAuth verification is deferred to Day 40. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
 
 ---
 
@@ -66,13 +66,27 @@ flowchart TD
 
 ### Comparison identity and reruns
 
-The signed-in owner, canonical repository URL, ordered base/head SHAs, analyzer version and configuration hash identify a comparison. Ordinary submissions by one owner deduplicate to execution 1. Each deliberate rerun adds a numbered execution under the same comparison with its own run ID, attempts, status and report. The owner can reopen the original execution through its saved link and History.
+The signed-in owner, canonical repository URL, ordered base/head SHAs, analyzer version and configuration hash identify a comparison. Ordinary submissions by one owner reuse the earliest surviving execution. Submitting the same comparison after deleting every execution creates a new generation and run ID. Each deliberate rerun adds a numbered execution under the same comparison with its own run ID, attempts, status and report. The owner can reopen saved executions through their links and History.
 
-Select **Run again** on a completed or failed run to open its successor and follow its progress. **Retry loading** refreshes the selected run's status. Requests to `POST /api/v1/analyses/:id/rerun` with the same terminal source ID return the same successor, including after it finishes. Target that successor once it is terminal to create the next generation. Reruns use the stored pins and existing analyzer/configuration identity. Compatible snapshots can be reused for either revision. Missing, partial or invalid snapshots fall back to indexing.
+Select **Run again** on a completed or failed run to open its successor and follow its progress. **Retry loading** refreshes the selected run's status. Requests to `POST /api/v1/analyses/:id/rerun` with the same terminal source ID return its first surviving successor or create a new generation. Target the successor once it is terminal to create the next generation. Reruns use the stored pins and existing analyzer/configuration identity. Compatible snapshots can be reused for either revision. Missing, partial or invalid snapshots fall back to indexing.
 
 Migration `20261208010000_analysis_executions` assigns existing rows generation 1 and preserves their run IDs, reports and original Redis delivery IDs. The execution key adds the generation to the comparison fields. Apply it before starting the updated API and worker.
 
 Migration `20261209010000_clerk_analysis_ownership` preserves existing reports as unowned rows. Signed-in history, detail and rerun requests can access only rows assigned to the requesting user.
+
+### Account controls and analysis deletion
+
+Use the avatar menu to manage your profile, security settings and sessions through Clerk, or to sign out. An expired or changed session hides the workspace and prompts you to sign in again or reload. History and report links are scoped to the verified account.
+
+Open a completed or failed run and select **Delete analysis**, then **Confirm deletion**. The dashboard clears the report and refreshes History. The API requires a verified owner and `X-Confirm-Delete: true` on `DELETE /api/v1/analyses/:id`. It returns `204` on success, `409` for queued or processing executions, and `404` for unavailable runs, including runs owned by another account.
+
+Migration `20261209020000_account_controls` adds deletion and revocation timestamps. Deletion clears the saved report and retains a terminal record to reserve its execution ID and generation. A rerun that commits first keeps its separate execution. A deletion that commits first makes the source unavailable for rerun. Worker publication requires a live attempt on a processing row. Shared revision snapshots and graphs remain available for other executions. Database backups and global retention are separate from this dashboard operation.
+
+### Historical reports and account lifecycle
+
+Legacy unowned reports remain in PostgreSQL, accessible through authorized database administration only. Creating an account never claims a historical report. Ownership is tied to the Clerk issuer and subject, independent of email and GitHub username.
+
+Clerk manages account deletion. ImpactLens has no automatic deletion synchronization. A database operator records the revocation by verified issuer and subject in `users.revoked_at`, creating a revoked identity row if the account never used ImpactLens. Keep the identity row and its analysis ownership to prevent reprovisioning or reassignment. Future API requests from that identity receive `403`, even with a signed token. A new Clerk subject starts with empty history. Clerk deletion and sign-out stop session renewal, and an already issued bearer token can remain valid until it expires unless the local identity has been revoked. [Clerk session token lifecycle](https://clerk.com/docs/guides/how-clerk-works/overview)
 
 ## 4. Technology stack
 
@@ -181,10 +195,12 @@ npm run start -w @impactlens/web -- -H 127.0.0.1 -p 3000
 
 ### Verify GitHub sign-in
 
+Live verification is scheduled for Day 40. Day 34 and Day 35 automated checks use signed test sessions.
+
 1. Open `http://127.0.0.1:3000` in a fresh browser profile. Confirm the dashboard redirects to `/sign-in` and its history endpoint returns `401`.
 2. Choose **Continue with GitHub** and finish the GitHub consent flow. Confirm you return to the dashboard and can create and reopen a report using the demo below.
 3. Sign out from the account menu. Confirm the dashboard redirects to sign-in and the history endpoint again returns `401`.
-4. In a second browser profile, sign in with a different GitHub account. Confirm the first user's report is absent from History and its detail and rerun endpoints return `404`. Submit the same comparison and verify that the second account receives a different run ID.
+4. In a second browser profile, sign in with a different GitHub account. Confirm the first user's report is absent from History and its detail, rerun and confirmed deletion endpoints return `404`. Submit the same comparison and verify that the second account receives a different run ID.
 
 ### Liveness and readiness
 
@@ -237,7 +253,7 @@ npm run infra:down
 ## 9. Security design
 
 - **Loopback-only local surface:** Express binds `127.0.0.1` and enforces `Host`, `Origin`, and `Sec-Fetch-Site` checks on both the API and the Next.js same-origin bridge; CORS is omitted and foreign origins receive `403`.
-- **Authentication and ownership** use Clerk sessions. The bridge obtains the session token server-side, and Express verifies the bearer token against the configured issuer and allowed browser origins. PostgreSQL scopes analysis history, detail and reruns to the authenticated owner. Operational health and readiness routes use the loopback boundary.
+- **Authentication and ownership** use Clerk sessions. The bridge obtains the session token server-side, and Express verifies the bearer token against the configured issuer and allowed browser origins. PostgreSQL scopes submissions, history, reports, graph evidence, reruns and deletion to the authenticated owner. Operational health and readiness routes use the loopback boundary.
 - **Hardened headers & bounded budgets:** Responses set `Cache-Control: no-store`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and strict CSP. Express enforces 4 KiB uncompressed JSON limits, 10s header / 15s request timeouts, 4.5s PostgreSQL statement timeouts, and per-route rate limits (`429` + `Retry-After`).
 - **Strict public GitHub validation:** Accepts only credential-free HTTPS `github.com` URLs, rejects redirects, bounds response reads to 256 KiB, and verifies public visibility and ref reachability.
 - **No untrusted code execution:** Repository source, `package.json`, `tsconfig.json`, and tests are read strictly as text. Git runs with argument arrays in an isolated temporary bare directory with hooks, redirects, interactive prompts, checkouts, and submodules disabled, bounded by a 30s deadline, 10 CPU seconds, 384 MiB address space, and 64 MiB per-file write caps.

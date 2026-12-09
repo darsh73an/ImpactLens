@@ -45,6 +45,16 @@ export function selectRun(id: string) {
   });
 }
 
+export function clearRun(id: string) {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("run") !== id) return;
+  url.searchParams.delete("run");
+  url.hash = "history";
+  window.history.replaceState(null, "", url);
+  window.dispatchEvent(new Event(selectionEvent));
+  requestAnimationFrame(() => document.getElementById("history")?.scrollIntoView());
+}
+
 export function requestMessage(error: unknown) {
   return error instanceof AnalysisRequestError
     ? error.message
@@ -112,6 +122,9 @@ export function useRun(
     job: selected ? selected.job : seed,
     error: invalid ? "Use a link from comparison history." : (selected?.error ?? null),
     notFound: invalid || selected?.notFound === true,
+    forget: (deletedId: string) => {
+      setSnapshot((value) => (value?.id === deletedId ? null : value));
+    },
     retry: () => {
       setSnapshot((value) =>
         value?.id === id ? { ...value, error: null, notFound: false } : value,
@@ -187,6 +200,12 @@ export function useHistory() {
   const busy = completed !== request;
   return {
     updateJob,
+    removeJob: (id: string) => {
+      setData(
+        (value) => value && { ...value, analyses: value.analyses.filter((job) => job.id !== id) },
+      );
+      setRequest({ cursor: null });
+    },
     data,
     error: busy ? null : error,
     busy,

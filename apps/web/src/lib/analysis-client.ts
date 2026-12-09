@@ -5,6 +5,7 @@ export type AnalysisHistory = AnalysisHistoryResponse;
 export type ComparisonInput = { repositoryUrl: string; base: string; head: string };
 
 const endpoint = "/api/v1/analyses";
+export const analysisAuthEvent = "impactlens:analysis-auth";
 export const runIdPattern = /^analysis-[0-9a-f]{64}(?![\s\S])/;
 
 export function record(value: unknown): value is Record<string, unknown> {
@@ -31,34 +32,39 @@ function invalidResponse(): never {
   );
 }
 
-async function request(
-  path: string,
-  signal: AbortSignal,
-  input?: ComparisonInput | Record<string, never>,
-): Promise<unknown> {
+async function request(path: string, signal: AbortSignal, options?: RequestInit): Promise<unknown> {
   const response = await fetch(`${endpoint}${path}`, {
+    ...options,
     signal,
     cache: "no-store",
-    ...(input && {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    }),
   });
+  if (response.status === 204) return;
   const data: unknown = await response.json().catch(() => undefined);
   if (response.ok) return data;
-  if (response.status === 401 && typeof window !== "undefined") {
-    window.location.replace("/sign-in");
-  }
   if (
     record(data) &&
     record(data.error) &&
     typeof data.error.message === "string" &&
     typeof data.error.code === "string"
   ) {
+    if (
+      (response.status === 401 || data.error.code === "ACCOUNT_DISABLED") &&
+      typeof window !== "undefined" &&
+      !signal.aborted
+    ) {
+      window.dispatchEvent(new CustomEvent(analysisAuthEvent, { detail: data.error.code }));
+    }
     throw new AnalysisRequestError(data.error.message, data.error.code);
   }
   throw new AnalysisRequestError("The local API request failed. Try again.", "REQUEST_FAILED");
+}
+
+function jsonPost(input: ComparisonInput | Record<string, never>): RequestInit {
+  return {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  };
 }
 
 function readJob(data: unknown): AnalysisJob {
@@ -97,20 +103,22 @@ function readJob(data: unknown): AnalysisJob {
 }
 
 export async function validateComparison(input: ComparisonInput, signal: AbortSignal) {
-  const data = await request("/validate", signal, input);
+  const data = await request("/validate", signal, jsonPost(input));
   if (!record(data) || typeof data.repositoryUrl !== "string") invalidResponse();
   return data.repositoryUrl;
 }
 
 export async function submitComparison(input: ComparisonInput, signal: AbortSignal) {
-  return readJob(await request("", signal, input));
+  return readJob(await request("", signal, jsonPost(input)));
 }
 
 export async function rerunAnalysis(source: AnalysisJob, signal: AbortSignal) {
-  const job = readJob(await request(`/${encodeURIComponent(source.id)}/rerun`, signal, {}));
+  const job = readJob(
+    await request(`/${encodeURIComponent(source.id)}/rerun`, signal, jsonPost({})),
+  );
   if (
     job.previousRunId !== source.id ||
-    job.generation !== source.generation + 1 ||
+    job.generation <= source.generation ||
     job.repositoryUrl !== source.repositoryUrl ||
     job.baseSha !== source.baseSha ||
     job.headSha !== source.headSha
@@ -118,6 +126,14 @@ export async function rerunAnalysis(source: AnalysisJob, signal: AbortSignal) {
     invalidResponse();
   }
   return job;
+}
+
+export async function deleteAnalysis(id: string, signal: AbortSignal) {
+  const data = await request(`/${encodeURIComponent(id)}`, signal, {
+    method: "DELETE",
+    headers: { "X-Confirm-Delete": "true" },
+  });
+  if (data !== undefined) invalidResponse();
 }
 
 export async function getAnalysis(id: string, signal: AbortSignal) {

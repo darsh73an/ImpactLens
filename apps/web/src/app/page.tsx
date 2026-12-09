@@ -5,6 +5,6 @@ import { Dashboard } from "../components/dashboard/dashboard";
 
 export default async function Home() {
   const session = await auth();
-  if (!session.userId) redirect("/sign-in");
-  return <Dashboard key={session.sessionId} />;
+  if (!session.userId || !session.sessionId) redirect("/sign-in");
+  return <Dashboard key={session.sessionId} sessionId={session.sessionId} />;
 }

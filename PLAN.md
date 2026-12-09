@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status** — The original 30-day local-first plan and corrective Days 31–33 are complete. Day 34 is in progress. [Progress tracker](PROGRESS.md)
+**Status** — The original 30-day local-first plan and corrective Days 31–33 are complete. Days 34–35 passed implementation and automated verification. Day 36 is ready to start. Live GitHub OAuth verification is deferred to Day 40. [Progress tracker](PROGRESS.md)
 
 ---
 
@@ -515,7 +515,7 @@ The existing Prisma migration defines `users`, `organizations`, and `organizatio
 | `graph_snapshots` | Optional revision snapshot metadata |
 | `ai_reports` | Optional evidence-based explanations |
 
-Use a unique execution key over the repository, base SHA, head SHA, analyzer version, configuration hash and execution generation. PostgreSQL retains the existing generation-1 IDs and per-execution results. The comparison fields and generation allow future ownership scoping. Keep reports associated with the execution and graph evidence scoped to its revision. Index the job status, revision, symbol key, and edge endpoints. Define cleanup for obsolete snapshots and temporary source artifacts.
+Use a unique execution key over the owner, repository, base SHA, head SHA, analyzer version, configuration hash and execution generation. PostgreSQL retains existing execution IDs and per-execution results. Keep reports associated with the execution and graph evidence scoped to its revision. A terminal deletion clears the report and reserves the generation. Index the job status, revision, symbol key, and edge endpoints. Day 37 covers retention and cleanup.
 
 ## 16. API design
 
@@ -899,13 +899,13 @@ The Days 1–30 schedule records the original local-first scope. The loopback ap
 | 31 | Dependency graph correctness | H1, H2 | Eager variable initializers reach their enclosing callables and endpoints. Retargeted named re-exports reach their consumers with binding-specific evidence. Historical reports stay readable and incompatible snapshots trigger full indexing. |
 | 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | Verify HTTP removal floors and independent confirmation, churn-only severity, runtime test-gap eligibility, and project-scoped Next.js routes against labelled comparisons. Verify historical report readability, snapshot isolation and compatible replay. |
 | 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | Verify failed, partial and completed reruns, stable history and concurrent deduplication. Verify separate liveness and readiness, config errors and dependency recovery. Reconcile completed Redis deliveries with pending PostgreSQL executions using a fenced replacement. |
-| 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | Verify authenticated access and authorization for public multi-user deployment. |
-| 35 | User ownership, isolated history and account controls | — | Verify per-user access and account controls across the API and dashboard. |
+| 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | Verify session authentication and API authorization in the local deployment. Live GitHub OAuth verification is deferred to Day 40. |
+| 35 | User ownership, isolated history and account controls | H6 | Verify two-account isolation across Express and the Next.js bridge, Clerk account controls and session handling, terminal deletion, concurrency, stale-worker fencing and historical compatibility. |
 | 36 | Repository selection, branch/tag selection and history filters | M12 | Verify selection and filtering with pinned revisions and isolated history. |
 | 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | Verify workload limits, queue isolation, retention and failure behavior. |
 | 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | Verify each remaining finding with targeted regression coverage. |
 | 39 | Benchmark verification and documentation corrections | D1–D7 | Reproduce measurements and align documentation with observed behavior. |
-| 40 | Final security, integration and release audit | — | Review security and end-to-end evidence and record release readiness and unresolved findings. |
+| 40 | Final security, integration and release audit | — | Verify live Clerk GitHub consent, callback, sign-out and two-account isolation. Review end-to-end evidence and record release readiness and unresolved findings. |
 
 Day 31 verification requires real Git fixture comparisons through the analyzer, graph, reverse BFS and HTTP endpoint projection. Include negative controls for deferred callables, shadowed symbols, unrelated barrel exports and type-only usage. Run the full quality suite against disposable PostgreSQL and Redis services and verify fresh-index and compatible-snapshot report parity.
 

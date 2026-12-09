@@ -11,6 +11,7 @@ const invalidTokens: [string, () => string][] = [
   ["wrong issuer", () => token({ iss: "https://other.accounts.dev" })],
   ["wrong authorized party", () => token({ azp: "https://foreign.example" })],
   ["missing authorized party", () => token({ azp: undefined })],
+  ["missing session", () => token({ sid: undefined })],
 ];
 
 describe("Clerk session authentication", () => {
@@ -34,6 +35,7 @@ describe("Clerk session authentication", () => {
     ["post", "/validate"],
     ["post", "/resolve"],
     ["post", `/analysis-${"a".repeat(64)}/rerun`],
+    ["delete", `/analysis-${"a".repeat(64)}`],
   ] as const)("requires a verified session for %s %s", async (method, route) => {
     const app = request(createApp(undefined, undefined, verify));
     await app[method](`/api/v1/analyses${route}`)
