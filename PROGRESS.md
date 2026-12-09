@@ -6,9 +6,9 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 35 of 40, COMPLETED
-- **Current milestone** — User ownership, isolated history and account controls (H6)
-- **Next action** — Day 36 is ready to start. Live GitHub OAuth verification is deferred to Day 40.
+- **Current day** — Day 36 of 40, COMPLETED
+- **Current milestone** — Repository selection, revision selection and history (M12)
+- **Next action** — Day 37 covers resource limits, queue isolation, retention and operational safety. Live GitHub OAuth verification is deferred to Day 40.
 - **Last updated:** 2026-12-09
 
 Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
@@ -152,7 +152,7 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | COMPLETED |
 | 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | COMPLETED for implementation and automated verification. Live GitHub OAuth verification is deferred to Day 40. |
 | 35 | User ownership, isolated history and account controls | H6 | COMPLETED |
-| 36 | Repository selection, branch/tag selection and history filters | M12 | NOT STARTED |
+| 36 | Repository selection, branch/tag selection and history filters | M12 | COMPLETED |
 | 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | NOT STARTED |
 | 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | NOT STARTED |
 | 39 | Benchmark verification and documentation corrections | D1–D7 | NOT STARTED |
@@ -785,3 +785,13 @@ Warm submit-to-commit latency in milliseconds, shown as median / nearest-rank p9
 - **Quality and cleanup.** Typecheck, lint, format check, the production build and `git diff --check` passed. The disposable services, network, volumes and temporary verification files were removed.
 - **Release limits.** Clerk account deletion requires manual local revocation. Without local revocation, a previously issued Clerk token can remain valid until expiry. Retention, quotas and orphan cleanup remain on Day 37. Live OAuth remains on Day 40. The supported deployment remains loopback.
 - **Handoff.** Day 36 is ready and remains NOT STARTED. Suggested commit message is `feat: complete Day 35 account isolation and analysis deletion`.
+
+
+### Day 36 checkpoint — COMPLETED
+
+- **Repository and revision selection.** The dashboard checks public GitHub URLs, displays the owner, name and default branch, and offers up to 50 recently analyzed repositories from the signed-in owner’s history. Separate branch and tag pickers share searchable pages, with 25 names per page and a maximum of four pages per namespace. Full commit SHA entry and manual revision entry remain available. The UI covers loading, invalid URLs, unavailable repositories or revisions, empty repositories and GitHub rate limits. Public metadata and revision pages use a bounded 30-second cache for discovery.
+- **Pinned executions and history.** Submission verifies public visibility and resolves both selected revisions on GitHub. The new nullable fields store revision names and kinds alongside commit SHAs. The first execution retains its labels on duplicate submissions. Reruns copy stored labels and commit pins. Repository and status filters query the owner’s saved executions. History and report detail show saved labels with abbreviated SHA pins.
+- **Verification.** On Node.js 22.23.5 with disposable PostgreSQL 16 and Redis 7, `npm test -- --maxWorkers=1` passed **529 tests across 36 files**, including **47 service-backed tests**, with zero failures and skips. The regression suite covered typed refs with the same name, moving branches and tags, deduplication, exact-pin reruns, history filters, and owner isolation. All nine migrations applied with zero schema drift. Applying Day 36 alone to a populated Day 35 schema preserved the seeded execution and report fields.
+- **Production browser check.** Chromium 159 exercised two signed test sessions through the built applications. A live public `jshttp/etag` comparison selected via tag search completed with the expected pins. The check covered branch discovery, validation, commit entry, reset controls, repository reuse, history filters, a rerun with the original pins, owner isolation and a 390 px viewport.
+- **Quality and cleanup.** Typecheck, lint, format check, production build and `git diff --check` passed. The disposable verification services and browser fixture were removed.
+- **Scope.** Live Clerk GitHub OAuth verification remains scheduled for Day 40. Global API resource limits and retention remain scheduled for Day 37.

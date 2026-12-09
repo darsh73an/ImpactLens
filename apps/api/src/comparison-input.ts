@@ -3,7 +3,7 @@ import { z } from "zod";
 const repositoryUrlPattern =
   /^https:\/\/github\.com\/([a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?)\/([a-z0-9_.-]{1,104})\/?$/i;
 
-const repositoryUrlSchema = z.string().transform((input, context) => {
+export const repositoryUrlSchema = z.string().transform((input, context) => {
   // Check the original spelling before a URL parser can remove dot segments or controls.
   const match = repositoryUrlPattern.exec(input);
   const owner = match?.[1];
@@ -28,7 +28,7 @@ const repositoryUrlSchema = z.string().transform((input, context) => {
 const branchPrefix = "refs/heads/";
 const tagPrefix = "refs/tags/";
 
-const revisionSchema = z
+export const revisionSchema = z
   .string()
   .min(1)
   .max(255)

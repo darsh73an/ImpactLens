@@ -136,3 +136,99 @@ describe("POST /api/v1/analyses/validate", () => {
     expect(response.text).not.toContain("secret");
   });
 });
+
+describe("repository and revision discovery", () => {
+  beforeEach(() => {
+    upstream.mockReset();
+    vi.stubGlobal("fetch", upstream);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const repository = "/api/v1/analyses/repository";
+  const revisions = "/api/v1/analyses/revisions";
+
+  it("returns public repository metadata and reuses it across bounded branch and tag pages", async () => {
+    upstream.mockResolvedValueOnce(Response.json({ ...publicMetadata, default_branch: "main" }));
+    upstream.mockResolvedValueOnce(
+      Response.json([{ name: "release/current" }], {
+        headers: { Link: '<https://example.invalid/ignored>; rel="next"' },
+      }),
+    );
+    upstream.mockResolvedValueOnce(Response.json([{ name: "v1.0" }]));
+    upstream.mockResolvedValueOnce(
+      Response.json([{ name: "last" }], {
+        headers: { Link: '<https://example.invalid/ignored>; rel="next"' },
+      }),
+    );
+
+    const repositoryUrl = "https://github.com/octocat/hello-world";
+    await request(app).post(repository).send({ repositoryUrl: input.repositoryUrl }).expect(200, {
+      repositoryUrl,
+      owner: "octocat",
+      name: "Hello-World",
+      defaultBranch: "main",
+    });
+    const list = (namespace: string, page: number) =>
+      request(app).post(revisions).send({ repositoryUrl, page, namespace });
+    for (let index = 0; index < 2; index++) {
+      await list("branches", 1).expect(200, {
+        names: ["release/current"],
+        nextPage: 2,
+        empty: false,
+        limited: false,
+      });
+    }
+    await list("tags", 1).expect(200, {
+      names: ["v1.0"],
+      nextPage: null,
+      empty: false,
+      limited: false,
+    });
+    await list("branches", 4).expect(200, {
+      names: ["last"],
+      nextPage: null,
+      empty: false,
+      limited: true,
+    });
+    await list("branches", 5).expect(400);
+    await list("commits", 1).expect(400);
+    expect(upstream.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.github.com/repos/octocat/hello-world",
+      "https://api.github.com/repos/octocat/hello-world/branches?per_page=25&page=1",
+      "https://api.github.com/repos/octocat/hello-world/tags?per_page=25&page=1",
+      "https://api.github.com/repos/octocat/hello-world/branches?per_page=25&page=4",
+    ]);
+  });
+
+  it("distinguishes invalid and unavailable repositories from empty repositories and rate limits", async () => {
+    const repositoryUrl = "https://github.com/owner/empty";
+    const list = (namespace: string) =>
+      request(app).post(revisions).send({ repositoryUrl, namespace, page: 1 });
+    await request(app)
+      .post(repository)
+      .send({ repositoryUrl: "https://example.invalid/owner/repo" })
+      .expect(400)
+      .expect(/INVALID_REPOSITORY_URL/);
+    upstream.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    await request(app)
+      .post(repository)
+      .send({ repositoryUrl })
+      .expect(404)
+      .expect(/PUBLIC_REPOSITORY_UNAVAILABLE/);
+
+    upstream.mockResolvedValueOnce(Response.json({ ...publicMetadata, full_name: "owner/empty" }));
+    upstream.mockResolvedValueOnce(
+      Response.json({ message: "Git Repository is empty." }, { status: 409 }),
+    );
+    await list("branches").expect(200, { names: [], nextPage: null, empty: true, limited: false });
+    upstream.mockResolvedValueOnce(new Response(null, { status: 429 }));
+    await list("tags")
+      .expect(503)
+      .expect(/GITHUB_RATE_LIMITED/);
+    upstream.mockResolvedValueOnce(Response.json([]));
+    await list("tags").expect(200, { names: [], nextPage: null, empty: true, limited: false });
+  });
+});

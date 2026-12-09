@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { deleteAnalysis, isPending, rerunAnalysis } from "../../lib/analysis-client";
+import type { RevisionLabel } from "@impactlens/shared";
+
 import type { AnalysisJob } from "../../lib/analysis-client";
 import { comparisonSummary } from "../../lib/comparison-summary";
 import { readSavedReport } from "../../lib/impact-report";
@@ -65,8 +67,18 @@ export function RunDetails({ job, error, notFound, retry, onRerun, onDelete }: P
         {job && (
           <>
             <dl className="pin-grid">
-              <Pin role="Base" sha={job.baseSha} repositoryUrl={job.repositoryUrl} />
-              <Pin role="Head" sha={job.headSha} repositoryUrl={job.repositoryUrl} />
+              <Pin
+                role="Base"
+                sha={job.baseSha}
+                revision={job.baseRevision}
+                repositoryUrl={job.repositoryUrl}
+              />
+              <Pin
+                role="Head"
+                sha={job.headSha}
+                revision={job.headRevision}
+                repositoryUrl={job.repositoryUrl}
+              />
             </dl>
             <div className="run-meta">
               <span>
@@ -277,20 +289,34 @@ function RunActions({
   );
 }
 
-function Pin({ role, sha, repositoryUrl }: { role: string; sha: string; repositoryUrl: string }) {
+function Pin({
+  role,
+  sha,
+  repositoryUrl,
+  revision,
+}: {
+  role: string;
+  sha: string;
+  repositoryUrl: string;
+  revision?: RevisionLabel;
+}) {
   return (
     <div>
       <dt>
         <Icon name="branch" />
-        {role} commit
+        {role} {revision?.kind ?? "commit"}
       </dt>
       <dd>
-        <a href={`${repositoryUrl}/commit/${sha}`} className="commit-link">
-          <code>
-            {sha.slice(0, 20)}
-            <wbr />
-            {sha.slice(20)}
-          </code>
+        {revision && revision.kind !== "commit" && (
+          <span className="revision-label">{revision.label}</span>
+        )}
+        <a
+          href={`${repositoryUrl}/commit/${sha}`}
+          className="commit-link"
+          title={sha}
+          aria-label={`${role} commit ${sha}`}
+        >
+          <code>{sha.slice(0, 7)}</code>
         </a>
       </dd>
     </div>

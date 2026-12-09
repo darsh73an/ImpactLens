@@ -64,9 +64,12 @@ export async function readGitHub(
     if (response.status === 200 || response.status === 409) {
       const data = await readJson(response.body);
       signal.throwIfAborted();
-      if (response.status === 200) return { status: "ok", data } as const;
+      if (response.status === 200) {
+        const hasNext = /;\s*rel="next"/.test(response.headers.get("link") ?? "");
+        return { status: "ok", data, hasNext } as const;
+      }
       if (errorMessage(data) === "Git Repository is empty.") {
-        return { status: "missing" } as const;
+        return { status: "missing", empty: true } as const;
       }
       return { status: "bad_gateway" } as const;
     }

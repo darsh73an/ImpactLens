@@ -23,5 +23,6 @@ export async function checkPublicRepository(repository: GitHubRepository, signal
   if (metadata.data.private || metadata.data.visibility !== "public" || metadata.data.disabled) {
     return { status: "unavailable" } as const;
   }
-  return { status: "public", defaultBranch: metadata.data.default_branch } as const;
+  const [owner, name] = metadata.data.full_name.split("/");
+  return { status: "public", owner, name, defaultBranch: metadata.data.default_branch } as const;
 }

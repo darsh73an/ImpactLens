@@ -77,7 +77,22 @@ export async function proxyAnalysis(
     runIdPattern.test(segment) &&
     segments[1] === "rerun";
   const resolution = method === "POST" && segments.length === 1 && segment === "resolve";
-  if (!history && !detail && !deletion && !submission && !validation && !resolution && !rerun) {
+  const discovery =
+    method === "POST" &&
+    segments.length === 1 &&
+    (segment === "repository" || segment === "revisions");
+  const repositories = method === "GET" && segments.length === 1 && segment === "repositories";
+  if (
+    !history &&
+    !detail &&
+    !deletion &&
+    !submission &&
+    !validation &&
+    !resolution &&
+    !rerun &&
+    !discovery &&
+    !repositories
+  ) {
     return errorResponse(404, "NOT_FOUND", "Analysis route not found.");
   }
 

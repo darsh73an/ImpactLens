@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
+import type { HistoryFilters } from "@impactlens/shared";
+
 import {
   AnalysisRequestError,
   getAnalysis,
   getHistory,
+  getRecentRepositories,
   isPending,
   runIdPattern,
 } from "../../lib/analysis-client";
@@ -137,13 +140,31 @@ export function useRun(
 export function useHistory() {
   const [data, setData] = useState<AnalysisHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [request, setRequest] = useState<{ cursor: string | null }>(() => ({ cursor: null }));
+  const [request, setRequest] = useState<{ cursor: string | null; filters: HistoryFilters }>(
+    () => ({ cursor: null, filters: {} }),
+  );
+  const [repositoryRevision, setRepositoryRevision] = useState(0);
+  const [recentRepositories, setRecentRepositories] = useState<string[]>([]);
   const [completed, setCompleted] = useState<typeof request | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    const { cursor } = request;
-    void getHistory(cursor, controller.signal)
+    void getRecentRepositories(controller.signal)
+      .then((repositories) => {
+        if (!controller.signal.aborted) setRecentRepositories(repositories);
+      })
+      .catch(() => {
+        // History and manual repository entry are independently available.
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [repositoryRevision]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { cursor, filters } = request;
+    void getHistory(cursor, controller.signal, filters)
       .then((page) => {
         if (controller.signal.aborted) return;
         setData((previous) => {
@@ -198,22 +219,31 @@ export function useHistory() {
   );
 
   const busy = completed !== request;
+  function refresh() {
+    setRequest(({ filters }) => ({ cursor: null, filters }));
+    setRepositoryRevision((revision) => revision + 1);
+  }
+
   return {
+    recentRepositories,
+    filters: request.filters,
+    setFilters: (filters: HistoryFilters) => {
+      setData(null);
+      setRequest({ cursor: null, filters });
+    },
     updateJob,
     removeJob: (id: string) => {
       setData(
         (value) => value && { ...value, analyses: value.analyses.filter((job) => job.id !== id) },
       );
-      setRequest({ cursor: null });
+      refresh();
     },
     data,
     error: busy ? null : error,
     busy,
-    refresh: () => {
-      setRequest({ cursor: null });
-    },
+    refresh,
     more: () => {
-      if (data?.nextCursor) setRequest({ cursor: data.nextCursor });
+      if (data?.nextCursor) setRequest(({ filters }) => ({ cursor: data.nextCursor, filters }));
     },
   };
 }

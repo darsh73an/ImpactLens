@@ -388,10 +388,10 @@
   color: var(--subtle);
   pointer-events: none;
 }
-.field input {
+.field :is(input, select) {
   width: 100%;
   min-height: 2.55rem;
-  padding: 0.45rem 0.6rem 0.45rem 2.125rem;
+  padding: 0.45rem 0.6rem;
   color: var(--foreground);
   background: var(--background);
   border: 1px solid var(--input);
@@ -401,7 +401,10 @@
     border-color 120ms ease,
     background-color 120ms ease;
 }
-.field input:focus {
+.field-input input {
+  padding-left: 2.125rem;
+}
+.field :is(input, select):focus {
   background: var(--card);
   border-color: var(--ring);
 }
@@ -413,6 +416,30 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
+  align-items: start;
+}
+.revision-picker .field-help {
+  margin-top: 0;
+}
+.repository-actions {
+  justify-content: flex-start;
+}
+.repository-summary,
+.revision-label {
+  overflow-wrap: anywhere;
+}
+.reset-revisions {
+  justify-self: start;
+}
+.history-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+.history-filters .field {
+  flex: 0 1 15rem;
 }
 .field-help {
   color: var(--subtle);
@@ -632,8 +659,16 @@
   align-items: center;
   gap: 0.35rem;
   color: var(--subtle);
-  white-space: nowrap;
+  flex-wrap: wrap;
   font-size: 0.8125rem;
+}
+.short-pin {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.35rem;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 .short-pins code {
   background: var(--muted);
@@ -720,6 +755,10 @@
 }
 .pin-grid dd {
   margin-top: 0.25rem;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 .commit-link {
   color: var(--accent-foreground);
@@ -981,7 +1020,7 @@
   .history-date {
     display: none;
   }
-  .field input {
+  .field :is(input, select) {
     font-size: 1rem;
   }
 }

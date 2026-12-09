@@ -2,60 +2,145 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { submitComparison, validateComparison } from "../../lib/analysis-client";
-import type { AnalysisJob, ComparisonInput } from "../../lib/analysis-client";
+import type { RepositorySelection, RevisionNamespace } from "@impactlens/shared";
+
+import { getRepository, getRevisions, submitComparison } from "../../lib/analysis-client";
+import type { AnalysisJob } from "../../lib/analysis-client";
 import { Icon } from "./icons";
+import { RevisionPicker, revisionInput } from "./revision-picker";
+import type { RevisionChoice, RevisionList } from "./revision-picker";
 import { requestMessage } from "./use-dashboard";
 
-type Operation = "validate" | "submit";
-const initialInput: ComparisonInput = { repositoryUrl: "", base: "", head: "" };
+const initialList: RevisionList = {
+  names: [],
+  nextPage: 1,
+  limited: false,
+  empty: false,
+  loading: false,
+  error: null,
+};
+const initialLists = { branches: initialList, tags: initialList };
+const initialChoice: RevisionChoice = { kind: "branch", value: "" };
 
-export function ComparisonForm({ onSubmit }: { onSubmit: (job: AnalysisJob) => void }) {
-  const [input, setInput] = useState(initialInput);
-  const [operation, setOperation] = useState<Operation | null>(null);
+export function ComparisonForm({
+  onSubmit,
+  recentRepositories,
+}: {
+  onSubmit: (job: AnalysisJob) => void;
+  recentRepositories: string[];
+}) {
+  const [url, setUrl] = useState("");
+  const [repository, setRepository] = useState<RepositorySelection | null>(null);
+  const [lists, setLists] = useState(initialLists);
+  const [base, setBase] = useState(initialChoice);
+  const [head, setHead] = useState(initialChoice);
+  const [checking, setChecking] = useState(false);
+  const [revisionReset, setRevisionReset] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [validated, setValidated] = useState<string | null>(null);
-  const pending = useRef<AbortController | null>(null);
+  const active = useRef<AbortController | null>(null);
+  const loadingLists = useRef(new Set<RevisionNamespace>());
+  const urlInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => () => active.current?.abort(), []);
 
-  function update(field: keyof ComparisonInput, value: string) {
-    setInput((current) => ({ ...current, [field]: value }));
+  function reset(value = "") {
+    active.current?.abort();
+    active.current = null;
+    loadingLists.current.clear();
+    setUrl(value);
+    setRepository(null);
+    setLists(initialLists);
+    setBase(initialChoice);
+    setHead(initialChoice);
+    setChecking(false);
     setError(null);
-    setValidated(null);
   }
 
-  async function runOperation(operation: Operation) {
-    if (pending.current) return;
-    const checkOnly = operation === "validate";
-    const controller = new AbortController();
-    pending.current = controller;
-    setError(null);
-    setValidated(null);
-    setOperation(operation);
-
-    const comparison = {
-      repositoryUrl: input.repositoryUrl.trim(),
-      base: input.base.trim(),
-      head: input.head.trim(),
-    };
+  async function loadList(
+    namespace: RevisionNamespace,
+    page: number,
+    url: string,
+    controller: AbortController,
+  ) {
+    if (loadingLists.current.has(namespace)) return;
+    loadingLists.current.add(namespace);
+    setLists((current) => ({
+      ...current,
+      [namespace]: { ...current[namespace], loading: true, error: null },
+    }));
     try {
-      if (checkOnly) {
-        const url = await validateComparison(comparison, controller.signal);
-        if (!controller.signal.aborted) setValidated(url);
-      } else {
-        const job = await submitComparison(comparison, controller.signal);
-        if (!controller.signal.aborted) onSubmit(job);
-      }
+      const result = await getRevisions(url, namespace, page, controller.signal);
+      if (controller.signal.aborted) return;
+      setLists((current) => ({
+        ...current,
+        [namespace]: {
+          ...result,
+          names: [...new Set([...current[namespace].names, ...result.names])],
+          empty: page === 1 && result.empty,
+          loading: false,
+          error: null,
+        },
+      }));
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      setLists((current) => ({
+        ...current,
+        [namespace]: { ...current[namespace], loading: false, error: requestMessage(reason) },
+      }));
+    } finally {
+      if (!controller.signal.aborted) loadingLists.current.delete(namespace);
+    }
+  }
+
+  async function chooseRepository(value: string) {
+    reset(value);
+    const controller = new AbortController();
+    active.current = controller;
+    setChecking(true);
+    try {
+      const selected = await getRepository(value.trim(), controller.signal);
+      if (controller.signal.aborted) return;
+      setRepository(selected);
+      setUrl(selected.repositoryUrl);
+      void loadList("branches", 1, selected.repositoryUrl, controller);
+      void loadList("tags", 1, selected.repositoryUrl, controller);
     } catch (reason) {
       if (!controller.signal.aborted) setError(requestMessage(reason));
     } finally {
-      if (!controller.signal.aborted) {
-        pending.current = null;
-        setOperation(null);
-      }
+      if (!controller.signal.aborted) setChecking(false);
     }
   }
+
+  function more(namespace: RevisionNamespace, page: number) {
+    if (repository && active.current) {
+      void loadList(namespace, page, repository.repositoryUrl, active.current);
+    }
+  }
+
+  async function submit() {
+    const controller = active.current;
+    if (!repository || !controller || submitting) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const job = await submitComparison(
+        {
+          repositoryUrl: repository.repositoryUrl,
+          base: revisionInput(base),
+          head: revisionInput(head),
+        },
+        controller.signal,
+      );
+      if (!controller.signal.aborted) onSubmit(job);
+    } catch (reason) {
+      if (!controller.signal.aborted) setError(requestMessage(reason));
+    } finally {
+      if (!controller.signal.aborted) setSubmitting(false);
+    }
+  }
+
+  const empty = lists.branches.empty && lists.tags.empty;
 
   return (
     <section className="panel comparison-panel" aria-labelledby="configuration-title">
@@ -71,20 +156,42 @@ export function ComparisonForm({ onSubmit }: { onSubmit: (job: AnalysisJob) => v
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void runOperation("submit");
+          if (repository) void submit();
+          else if (!checking) void chooseRepository(url);
         }}
-        aria-busy={operation !== null}
+        aria-busy={checking || submitting}
       >
-        <fieldset disabled={operation !== null} className="comparison-fields">
+        <fieldset disabled={submitting} className="comparison-fields">
+          {recentRepositories.length > 0 && (
+            <div className="field">
+              <label htmlFor="recent-repository">Previously analyzed repositories</label>
+              <select
+                id="recent-repository"
+                value={recentRepositories.includes(url) ? url : ""}
+                onChange={(event) => {
+                  if (event.target.value) void chooseRepository(event.target.value);
+                  else reset();
+                }}
+              >
+                <option value="">Select a repository from history</option>
+                {recentRepositories.map((url) => (
+                  <option key={url} value={url}>
+                    {url.slice("https://github.com/".length)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="repository-url">Repository URL</label>
             <div className="field-input">
               <Icon name="github" />
               <input
                 id="repository-url"
-                value={input.repositoryUrl}
+                ref={urlInput}
+                value={url}
                 onChange={(event) => {
-                  update("repositoryUrl", event.target.value);
+                  reset(event.target.value);
                 }}
                 type="url"
                 placeholder="https://github.com/owner/repository"
@@ -96,97 +203,119 @@ export function ComparisonForm({ onSubmit }: { onSubmit: (job: AnalysisJob) => v
               />
             </div>
           </div>
-          <div className="revision-fields">
-            <div className="field">
-              <label htmlFor="base-revision">Base revision</label>
-              <div className="field-input">
-                <Icon name="branch" />
-                <input
-                  id="base-revision"
-                  value={input.base}
-                  onChange={(event) => {
-                    update("base", event.target.value);
-                  }}
-                  placeholder="e.g. main"
-                  required
-                  maxLength={512}
-                  spellCheck={false}
-                  autoCapitalize="none"
-                  autoComplete="off"
-                  aria-describedby="revision-help"
-                />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="head-revision">Head revision</label>
-              <div className="field-input">
-                <Icon name="branch" />
-                <input
-                  id="head-revision"
-                  value={input.head}
-                  onChange={(event) => {
-                    update("head", event.target.value);
-                  }}
-                  placeholder="e.g. feature/auth"
-                  required
-                  maxLength={512}
-                  spellCheck={false}
-                  autoCapitalize="none"
-                  autoComplete="off"
-                  aria-describedby="revision-help"
-                />
-              </div>
-            </div>
-          </div>
-          <p id="revision-help" className="field-help">
-            Use branch names, tags, or full commit SHAs.
-          </p>
-        </fieldset>
-        <div className="comparison-actions">
-          <div className="action-note" role="status">
-            <Icon name="lock" />
-            <span>
-              {operation === "submit"
-                ? "Resolving revisions and submitting…"
-                : operation === "validate"
-                  ? "Checking repository visibility…"
-                  : "Read-only GitHub access"}
-            </span>
-          </div>
-          <div className="action-buttons">
+          <div className="action-buttons repository-actions">
             <button
               type="button"
               className="button button-secondary"
-              disabled={operation !== null}
-              onClick={(event) => {
-                if (event.currentTarget.form?.reportValidity()) void runOperation("validate");
+              disabled={checking || !url || !!repository}
+              onClick={() => {
+                if (urlInput.current?.reportValidity()) void chooseRepository(url);
               }}
             >
-              <Icon
-                name={operation === "validate" ? "spinner" : "shield"}
-                spinning={operation === "validate"}
-              />
-              Validate
+              <Icon name={checking ? "spinner" : "shield"} spinning={checking} />
+              {checking ? "Checking repository…" : "Check repository"}
             </button>
-            <button type="submit" className="button button-primary" disabled={operation !== null}>
-              <Icon
-                name={operation === "submit" ? "spinner" : "run"}
-                spinning={operation === "submit"}
-              />
-              Run analysis
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={!url}
+              onClick={() => {
+                reset();
+                urlInput.current?.focus();
+              }}
+            >
+              Clear selection
             </button>
           </div>
-        </div>
+          {checking && (
+            <p className="sr-only" role="status">
+              Checking GitHub repository…
+            </p>
+          )}
+          {repository && (
+            <p className="notice notice-success repository-summary" role="status">
+              <Icon name="check" />
+              <span>
+                <strong>
+                  {repository.owner}/{repository.name}
+                </strong>{" "}
+                · Public repository
+                {repository.defaultBranch && (
+                  <>
+                    {" "}
+                    · Default branch <code>{repository.defaultBranch}</code>
+                  </>
+                )}
+              </span>
+            </p>
+          )}
+          {empty && (
+            <p className="notice notice-warning" role="status">
+              This repository has no commits to compare.
+            </p>
+          )}
+          {repository && !empty && (
+            <>
+              <div className="revision-fields">
+                <RevisionPicker
+                  key={`base-${String(revisionReset)}`}
+                  side="Base"
+                  choice={base}
+                  onChange={(choice) => {
+                    setBase(choice);
+                    setError(null);
+                  }}
+                  lists={lists}
+                  load={more}
+                />
+                <RevisionPicker
+                  key={`head-${String(revisionReset)}`}
+                  side="Head"
+                  choice={head}
+                  onChange={(choice) => {
+                    setHead(choice);
+                    setError(null);
+                  }}
+                  lists={lists}
+                  load={more}
+                />
+              </div>
+              <p className="field-help">
+                Branch and tag names resolve to exact commits when you run the analysis.
+              </p>
+              <button
+                type="button"
+                className="button button-secondary reset-revisions"
+                onClick={() => {
+                  setBase(initialChoice);
+                  setHead(initialChoice);
+                  setRevisionReset((value) => value + 1);
+                  setError(null);
+                }}
+              >
+                Reset revisions
+              </button>
+            </>
+          )}
+        </fieldset>
+        {repository && !empty && (
+          <div className="comparison-actions">
+            <span className="action-note" role="status">
+              {submitting ? "Resolving revisions and submitting…" : ""}
+            </span>
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={submitting || !base.value.trim() || !head.value.trim()}
+            >
+              <Icon name={submitting ? "spinner" : "run"} spinning={submitting} /> Run analysis
+            </button>
+          </div>
+        )}
         {error && (
           <p className="notice notice-danger form-notice" role="alert">
             <Icon name="warning" />
             {error}
-          </p>
-        )}
-        {validated && (
-          <p className="notice notice-success form-notice" role="status">
-            <Icon name="check" />
-            <span>Public repository verified. Revision availability is checked at submission.</span>
           </p>
         )}
       </form>

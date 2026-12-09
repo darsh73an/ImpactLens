@@ -58,6 +58,12 @@ enum AnalysisStatus {
   failed
 }
 
+enum RevisionKind {
+  branch
+  tag
+  commit
+}
+
 model AnalysisJob {
   id              String         @id
   ownerId         String?        @map("owner_id") @db.Uuid
@@ -65,6 +71,10 @@ model AnalysisJob {
   repositoryUrl   String         @map("repository_url")
   baseSha         String         @map("base_sha") @db.Char(40)
   headSha         String         @map("head_sha") @db.Char(40)
+  baseLabel       String?        @map("base_label")
+  baseKind        RevisionKind?  @map("base_kind")
+  headLabel       String?        @map("head_label")
+  headKind        RevisionKind?  @map("head_kind")
   analyzerVersion String         @map("analyzer_version")
   configHash      String         @map("config_hash") @db.Char(64)
   generation      Int            @default(1)

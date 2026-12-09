@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status** — The original 30-day local-first plan and corrective Days 31–33 are complete. Days 34–35 passed implementation and automated verification. Day 36 is ready to start. Live GitHub OAuth verification is deferred to Day 40. [Progress tracker](PROGRESS.md)
+**Status** — The original 30-day local-first plan and corrective Days 31–33 are complete. Days 34–36 passed implementation and verification. Live GitHub OAuth verification is deferred to Day 40. [Progress tracker](PROGRESS.md)
 
 ---
 

@@ -83,7 +83,7 @@ function Workspace() {
   const id = useSelectedRun();
   const [submitted, setSubmitted] = useState<AnalysisJob | null>(null);
   const [notice, setNotice] = useState("");
-  const { updateJob, removeJob, ...history } = useHistory();
+  const { updateJob, removeJob, recentRepositories, ...history } = useHistory();
   const { forget, ...run } = useRun(id, submitted, updateJob);
 
   useEffect(() => {
@@ -164,12 +164,17 @@ function Workspace() {
             <p>Trace the impact of code changes between two Git commits.</p>
           </div>
           <div className="setup-grid">
-            <ComparisonForm onSubmit={onSubmit} />
+            <ComparisonForm onSubmit={onSubmit} recentRepositories={recentRepositories} />
             <AnalysisScope />
           </div>
           {id && <RunDetails {...run} onRerun={onSubmit} onDelete={onDelete} />}
           <div role="status">{notice && <p className="notice">{notice}</p>}</div>
-          <History {...history} selectedId={id} selectedJob={run.job} />
+          <History
+            {...history}
+            repositories={recentRepositories}
+            selectedId={id}
+            selectedJob={run.job}
+          />
         </main>
       </div>
     </div>

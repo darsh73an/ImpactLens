@@ -1,8 +1,11 @@
+import type { AnalysisStatus, HistoryFilters, RevisionLabel } from "@impactlens/shared";
+
 import type { AnalysisHistory, AnalysisJob } from "../../lib/analysis-client";
 import { Icon } from "./icons";
 import { RunStatus } from "./run-status";
 import { runHref, selectRun } from "./use-dashboard";
 
+const analysisStatuses = ["queued", "processing", "completed", "failed"] satisfies AnalysisStatus[];
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 type Props = {
@@ -13,9 +16,30 @@ type Props = {
   more: () => void;
   selectedId: string | null;
   selectedJob: AnalysisJob | null;
+  repositories: string[];
+  filters: HistoryFilters;
+  setFilters: (filters: HistoryFilters) => void;
 };
 
-export function History({ data, error, busy, refresh, more, selectedId, selectedJob }: Props) {
+export function History({
+  data,
+  error,
+  busy,
+  refresh,
+  more,
+  selectedId,
+  selectedJob,
+  repositories,
+  filters,
+  setFilters,
+}: Props) {
+  const filtered = !!(filters.repositoryUrl || filters.status);
+  const analyses = (data?.analyses ?? [])
+    .map((job) => (selectedJob?.id === job.id ? selectedJob : job))
+    .filter((job) => !filters.status || job.status === filters.status);
+  const repositoryOptions = [
+    ...new Set([...repositories, ...(filters.repositoryUrl ? [filters.repositoryUrl] : [])]),
+  ];
   return (
     <section id="history" className="history-section" aria-labelledby="history-heading">
       <div className="section-heading">
@@ -32,6 +56,59 @@ export function History({ data, error, busy, refresh, more, selectedId, selected
           <Icon name={busy ? "spinner" : "refresh"} spinning={busy} /> Refresh
         </button>
       </div>
+      <div className="history-filters">
+        <div className="field">
+          <label htmlFor="history-repository">Repository</label>
+          <select
+            id="history-repository"
+            value={filters.repositoryUrl ?? ""}
+            onChange={(event) => {
+              setFilters({
+                ...filters,
+                repositoryUrl: event.target.value || undefined,
+              });
+            }}
+          >
+            <option value="">All repositories</option>
+            {repositoryOptions.map((url) => (
+              <option key={url} value={url}>
+                {url.slice("https://github.com/".length)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="history-status">Status</label>
+          <select
+            id="history-status"
+            value={filters.status ?? ""}
+            onChange={(event) => {
+              setFilters({
+                ...filters,
+                status: (event.target.value || undefined) as AnalysisStatus | undefined,
+              });
+            }}
+          >
+            <option value="">All statuses</option>
+            {analysisStatuses.map((status) => (
+              <option key={status} value={status}>
+                {status[0].toUpperCase() + status.slice(1)}
+              </option>
+            ))}
+          </select>
+        </div>
+        {filtered && (
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => {
+              setFilters({});
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
       <div className="panel history-panel" aria-busy={busy}>
         {error && (
           <div className="notice notice-danger history-notice" role="alert">
@@ -42,7 +119,7 @@ export function History({ data, error, busy, refresh, more, selectedId, selected
             </div>
           </div>
         )}
-        {data && data.analyses.length > 0 ? (
+        {analyses.length > 0 ? (
           <div className="table-wrap">
             <table className="history-table" aria-labelledby="history-heading">
               <thead>
@@ -58,8 +135,7 @@ export function History({ data, error, busy, refresh, more, selectedId, selected
                 </tr>
               </thead>
               <tbody>
-                {data.analyses.map((stored) => {
-                  const job = selectedJob?.id === stored.id ? selectedJob : stored;
+                {analyses.map((job) => {
                   const active = selectedId === job.id;
                   return (
                     <tr key={job.id} data-selected={active}>
@@ -109,8 +185,10 @@ export function History({ data, error, busy, refresh, more, selectedId, selected
             <span className="empty-icon">
               <Icon name="history" />
             </span>
-            <strong>No comparisons yet</strong>
-            <p>Run an analysis to see it here.</p>
+            <strong>
+              {filtered ? "No comparisons match these filters" : "No comparisons yet"}
+            </strong>
+            {!filtered && <p>Run an analysis to see it here.</p>}
           </div>
         ) : null}
         {data?.nextCursor && (
@@ -133,10 +211,24 @@ export function History({ data, error, busy, refresh, more, selectedId, selected
 function ShortPins({ job }: { job: AnalysisJob }) {
   return (
     <span className="short-pins">
-      <code title={job.baseSha}>{job.baseSha.slice(0, 7)}</code>
+      <ShortPin sha={job.baseSha} revision={job.baseRevision} />
       <span aria-hidden="true">→</span>
       <span className="sr-only"> to </span>
-      <code title={job.headSha}>{job.headSha.slice(0, 7)}</code>
+      <ShortPin sha={job.headSha} revision={job.headRevision} />
+    </span>
+  );
+}
+
+function ShortPin({ sha, revision }: { sha: string; revision?: RevisionLabel }) {
+  return (
+    <span className="short-pin">
+      {revision && revision.kind !== "commit" && (
+        <span>
+          {revision.kind} {revision.label}
+        </span>
+      )}
+      {revision?.kind === "commit" && <span>commit</span>}
+      <code title={sha}>{sha.slice(0, 7)}</code>
     </span>
   );
 }

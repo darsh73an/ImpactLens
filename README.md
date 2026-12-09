@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status** — The original local-first plan, corrective Days 31–33, Day 34 authentication implementation, and Day 35 account isolation and controls are complete. Live GitHub OAuth verification is deferred to Day 40. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
+> **Project status** — The original local-first plan and corrective Days 31–36 are complete. Live GitHub OAuth verification is deferred to Day 40. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
 
 ---
 
@@ -64,13 +64,21 @@ flowchart TD
 
 ---
 
+### Repository selection and history
+
+Enter a public GitHub repository URL and select **Check repository**, or choose from your 50 most recently analyzed repositories. The dashboard shows the repository owner, name and default branch. Choose a branch or tag for each revision and search the loaded results. **Load more** retrieves 25 results at a time, up to 100 branches and 100 tags per repository. For another supported revision, choose **Commit SHA** or **Enter a revision manually**. Discovery uses the public GitHub REST API with a short-lived cache for metadata and revision pages. [GitHub branches](https://docs.github.com/en/rest/branches/branches#list-branches) · [GitHub tags](https://docs.github.com/en/rest/repos/repos#list-repository-tags)
+
+Filter **Comparison history** by repository and status. History and report detail show saved revision types and labels with abbreviated commit SHAs. The commit links open the full pinned SHA on GitHub.
+
 ### Comparison identity and reruns
 
-The signed-in owner, canonical repository URL, ordered base/head SHAs, analyzer version and configuration hash identify a comparison. Ordinary submissions by one owner reuse the earliest surviving execution. Submitting the same comparison after deleting every execution creates a new generation and run ID. Each deliberate rerun adds a numbered execution under the same comparison with its own run ID, attempts, status and report. The owner can reopen saved executions through their links and History.
+The signed-in owner, canonical repository URL, ordered base/head SHAs, analyzer version and configuration hash identify a comparison. Ordinary submissions by one owner reuse the earliest surviving execution. Submitting the same comparison after deleting every execution creates a new generation and run ID. Each deliberate rerun adds a numbered execution under the same comparison with its own run ID, attempts, status and report. The owner can reopen saved executions through their links and History. New executions store the first accepted revision labels and kinds alongside the two exact pins. Repeated submissions that resolve to the same comparison return its saved labels. Reruns copy the source execution’s labels and use its stored pins.
 
 Select **Run again** on a completed or failed run to open its successor and follow its progress. **Retry loading** refreshes the selected run's status. Requests to `POST /api/v1/analyses/:id/rerun` with the same terminal source ID return its first surviving successor or create a new generation. Target the successor once it is terminal to create the next generation. Reruns use the stored pins and existing analyzer/configuration identity. Compatible snapshots can be reused for either revision. Missing, partial or invalid snapshots fall back to indexing.
 
 Migration `20261208010000_analysis_executions` assigns existing rows generation 1 and preserves their run IDs, reports and original Redis delivery IDs. The execution key adds the generation to the comparison fields. Apply it before starting the updated API and worker.
+
+Migration `20261209030000_analysis_revision_labels` adds nullable labels and kinds. Earlier executions display their saved SHAs.
 
 Migration `20261209010000_clerk_analysis_ownership` preserves existing reports as unowned rows. Signed-in history, detail and rerun requests can access only rows assigned to the requesting user.
 
@@ -240,11 +248,8 @@ npm run infra:down
 
 1. Start PostgreSQL, Redis, the built API (`127.0.0.1:3001`), the built worker, and the built Next.js dashboard (`http://127.0.0.1:3000`).
 2. Open `http://127.0.0.1:3000` in a browser and sign in.
-3. Enter:
-   - **Repository URL:** `https://github.com/jshttp/etag`
-   - **Base revision:** `v1.8.0`
-   - **Head revision:** `v1.8.1`
-4. Click **Validate** (confirms public visibility and ref syntax) and then **Compare revisions**.
+3. Enter `https://github.com/jshttp/etag` and select **Check repository**.
+4. Choose **Tag** for both revision types, select `v1.8.0` for base and `v1.8.1` for head, then select **Run analysis**.
 5. Observe the pinned immutable commits (`16979f788efa8c793c8d07543b4d6aef3d2bfff8` -> `9b1e3e41df31cda4080833c187120b91a7ce8327`), queue progression (`queued` -> `processing` -> `completed` in 1 attempt), and persisted run summary.
 6. Inspect the **Changes**, **Graph**, **Risk**, **Recommended tests**, and **Warnings** tabs, then reload the page and reopen the run from **History** to verify PostgreSQL persistence.
 

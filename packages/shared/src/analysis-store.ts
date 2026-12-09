@@ -10,7 +10,7 @@ import {
 } from "./analysis.js";
 import type { AnalysisErrorCode, PinnedComparison } from "./analysis.js";
 import type { Prisma, PrismaClient } from "./generated/prisma/client.js";
-import type { AnalysisJobResponse } from "./index.js";
+import type { AnalysisJobResponse, HistoryFilters, RevisionLabel } from "./index.js";
 
 const jobSummary = {
   id: true,
@@ -29,6 +29,19 @@ const jobSummary = {
   startedAt: true,
   finishedAt: true,
 } satisfies Prisma.AnalysisJobSelect;
+
+const revisionLabels = {
+  baseKind: true,
+  baseLabel: true,
+  headKind: true,
+  headLabel: true,
+} satisfies Prisma.AnalysisJobSelect;
+
+type StoredRevisions = Prisma.AnalysisJobGetPayload<{ select: typeof revisionLabels }>;
+type ComparisonSubmission = PinnedComparison & {
+  baseRevision?: RevisionLabel;
+  headRevision?: RevisionLabel;
+};
 
 type JobSummary = Prisma.AnalysisJobGetPayload<{ select: typeof jobSummary }>;
 
@@ -66,10 +79,18 @@ function unchanged(job: JobSnapshot): Prisma.AnalysisJobWhereInput {
 
 export function publicJob({
   errorCode,
+  baseKind,
+  baseLabel,
+  headKind,
+  headLabel,
   ownerId,
   previousRunId,
   ...job
-}: JobSummary & { result?: Prisma.JsonValue; previousRunId?: string | null }): AnalysisJobResponse {
+}: JobSummary &
+  Partial<StoredRevisions> & {
+    result?: Prisma.JsonValue;
+    previousRunId?: string | null;
+  }): AnalysisJobResponse {
   const code = errorCode && isAnalysisErrorCode(errorCode) ? errorCode : "ANALYSIS_UNAVAILABLE";
   const stored = job.result;
   const report: unknown =
@@ -81,6 +102,8 @@ export function publicJob({
       : stored;
   return {
     ...job,
+    ...(baseKind && baseLabel && { baseRevision: { kind: baseKind, label: baseLabel } }),
+    ...(headKind && headLabel && { headRevision: { kind: headKind, label: headLabel } }),
     previousRunId:
       previousRunId === undefined
         ? previousExecutionId({ ...job, errorCode, ownerId })
@@ -126,8 +149,9 @@ export function createAnalysisStore(database: PrismaClient) {
     tx: Prisma.TransactionClient,
     scope: ComparisonScope,
     generation: number,
+    labels: Partial<StoredRevisions>,
   ) {
-    const select = { ...jobSummary, deliveryToken: true };
+    const select = { ...jobSummary, ...revisionLabels, deliveryToken: true };
     const existing = await tx.analysisJob.findFirst({
       where: { ...scope, generation: { gte: generation }, deletedAt: null },
       orderBy: { generation: "asc" },
@@ -148,13 +172,13 @@ export function createAnalysisStore(database: PrismaClient) {
       last ? last.generation + 1 : generation,
       ownerId,
     );
-    return tx.analysisJob.create({ data: { ...execution, ownerId }, select });
+    return tx.analysisJob.create({ data: { ...execution, ...labels, ownerId }, select });
   }
 
   return {
     checkConnection: async () => {
       // Check that the operational schema is accessible, including the execution migration.
-      await database.$queryRaw`SELECT generation, delivery_token, owner_id, deleted_at FROM analysis_jobs LIMIT 1`;
+      await database.$queryRaw`SELECT generation, delivery_token, owner_id, deleted_at, base_kind, base_label, head_kind, head_label FROM analysis_jobs LIMIT 1`;
       await database.$queryRaw`SELECT clerk_issuer, clerk_subject, revoked_at FROM users LIMIT 1`;
     },
     async provisionUser(issuer: string, subject: string) {
@@ -167,10 +191,21 @@ export function createAnalysisStore(database: PrismaClient) {
       return database.user.findUniqueOrThrow({ where, select });
     },
 
-    async list(cursor?: string, ownerId: string | null = null) {
+    async listRepositories(ownerId: string) {
+      const repositories = await database.analysisJob.groupBy({
+        by: ["repositoryUrl"],
+        where: { ownerId, deletedAt: null },
+        orderBy: [{ _max: { createdAt: "desc" } }, { repositoryUrl: "asc" }],
+        take: 50,
+      });
+      return repositories.map(({ repositoryUrl }) => repositoryUrl);
+    },
+
+    async list(cursor?: string, ownerId: string | null = null, filters: HistoryFilters = {}) {
+      const scope = { ...filters, ownerId, deletedAt: null };
       const anchor = cursor
         ? await database.analysisJob.findUnique({
-            where: { id: cursor, ownerId, deletedAt: null },
+            where: { id: cursor, ownerId, deletedAt: null, repositoryUrl: filters.repositoryUrl },
             select: { id: true, createdAt: true },
           })
         : undefined;
@@ -178,8 +213,7 @@ export function createAnalysisStore(database: PrismaClient) {
 
       const jobs = await database.analysisJob.findMany({
         where: {
-          ownerId,
-          deletedAt: null,
+          ...scope,
           ...(anchor && {
             OR: [
               { createdAt: { lt: anchor.createdAt } },
@@ -189,7 +223,7 @@ export function createAnalysisStore(database: PrismaClient) {
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: analysisHistoryPageSize + 1,
-        select: jobSummary,
+        select: { ...jobSummary, ...revisionLabels },
       });
       const predecessors = jobs.map((job) => ({
         ...job,
@@ -211,15 +245,23 @@ export function createAnalysisStore(database: PrismaClient) {
       }));
     },
 
-    submit(comparison: PinnedComparison, ownerId: string | null = null) {
+    submit(comparison: ComparisonSubmission, ownerId: string | null = null) {
       const scope = comparisonScope(comparison, analysisVersion, analysisConfigHash, ownerId);
-      return withComparisonLock(scope, (tx) => nextExecution(tx, scope, 1));
+      const { baseRevision, headRevision } = comparison;
+      return withComparisonLock(scope, (tx) =>
+        nextExecution(tx, scope, 1, {
+          baseKind: baseRevision?.kind ?? null,
+          baseLabel: baseRevision?.label ?? null,
+          headKind: headRevision?.kind ?? null,
+          headLabel: headRevision?.label ?? null,
+        }),
+      );
     },
 
     async rerun(id: string, ownerId: string | null = null) {
       const source = await database.analysisJob.findUnique({
         where: { id, ownerId, deletedAt: null },
-        select: jobSummary,
+        select: { ...jobSummary, ...revisionLabels },
       });
       if (!source) return { status: "missing" } as const;
       if (source.status !== "completed" && source.status !== "failed")
@@ -232,7 +274,13 @@ export function createAnalysisStore(database: PrismaClient) {
           select: { id: true },
         });
         if (!live) return { status: "missing" } as const;
-        const job = await nextExecution(tx, scope, source.generation + 1);
+        const { baseKind, baseLabel, headKind, headLabel } = source;
+        const job = await nextExecution(tx, scope, source.generation + 1, {
+          baseKind,
+          baseLabel,
+          headKind,
+          headLabel,
+        });
         return { status: "accepted", job } as const;
       });
     },
@@ -263,7 +311,7 @@ export function createAnalysisStore(database: PrismaClient) {
     async get(id: string, ownerId: string | null = null) {
       const job = await database.analysisJob.findUnique({
         where: { id, ownerId, deletedAt: null },
-        select: { ...jobSummary, result: true },
+        select: { ...jobSummary, ...revisionLabels, result: true },
       });
       if (!job || job.generation === 1) return job;
       const previous = await database.analysisJob.findFirst({

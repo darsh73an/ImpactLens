@@ -30,6 +30,9 @@ describe("Clerk session authentication", () => {
 
   it.each([
     ["get", ""],
+    ["get", "/repositories"],
+    ["post", "/repository"],
+    ["post", "/revisions"],
     ["get", `/analysis-${"a".repeat(64)}`],
     ["post", ""],
     ["post", "/validate"],

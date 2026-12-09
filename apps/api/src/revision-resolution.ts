@@ -123,7 +123,8 @@ export function createRevisionResolver(
     ) {
       return { status: "bad_gateway" } as const;
     }
-    return { status: "found", object: parsed.data.object } as const;
+    const kind = namespace === "heads" ? "branch" : "tag";
+    return { status: "found", object: parsed.data.object, kind } as const;
   }
 
   async function findObject(revision: Revision) {
@@ -148,7 +149,10 @@ export function createRevisionResolver(
       if (!parsed.success || parsed.data.sha !== revision.value) {
         return { status: "bad_gateway" } as const;
       }
-      return verifyReachability(parsed.data.sha);
+      const reachable = await verifyReachability(parsed.data.sha);
+      return reachable.status === "resolved"
+        ? { ...reachable, kind: "commit" as const }
+        : reachable;
     }
 
     const result = await findObject(revision);
@@ -173,7 +177,7 @@ export function createRevisionResolver(
     }
 
     return object.type === "commit"
-      ? ({ status: "resolved", sha: object.sha } as const)
+      ? ({ status: "resolved", sha: object.sha, kind: result.kind } as const)
       : ({ status: "not_commit" } as const);
   };
 }

@@ -326,3 +326,152 @@ it.skipIf(!databaseUrl)(
     }
   },
 );
+
+it.skipIf(!databaseUrl)(
+  "keeps revision labels and pins stable across ref movement, deduplication and reruns",
+  async () => {
+    if (!databaseUrl) throw new Error("Missing integration database");
+    const database = createDatabase(databaseUrl);
+    const store = createAnalysisStore(database);
+    const queue = { enqueue: vi.fn().mockResolvedValue(undefined) } as unknown as AnalysisQueue;
+    const app = request(createApp(store, queue, verify));
+    const [alice, bob] = [`user_${randomUUID()}`, `user_${randomUUID()}`];
+    const repositoryUrl = `https://github.com/impactlens-fixture/refs-${randomUUID()}`;
+    const baseSha = "a".repeat(40);
+    const headSha = "b".repeat(40);
+    const movedSha = "c".repeat(40);
+    let moved = false;
+    const upstream = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const path = url.pathname.slice(new URL(repositoryUrl).pathname.length + "/repos".length);
+      if (path === "")
+        return Promise.resolve(
+          Response.json({
+            full_name: new URL(repositoryUrl).pathname.slice(1),
+            private: false,
+            visibility: "public",
+          }),
+        );
+      if (path === `/git/commits/${baseSha}`)
+        return Promise.resolve(Response.json({ sha: baseSha }));
+      if (path === "/branches") {
+        return Promise.resolve(Response.json([{ name: "release", commit: { sha: baseSha } }]));
+      }
+      const refs: Partial<Record<string, { ref: string; sha: string }>> = {
+        "/git/ref/heads/release": { ref: "refs/heads/release", sha: moved ? movedSha : baseSha },
+        "/git/ref/tags/release": { ref: "refs/tags/release", sha: moved ? movedSha : headSha },
+        "/git/ref/tags/alias": { ref: "refs/tags/alias", sha: headSha },
+      };
+      const entry = refs[path];
+      return Promise.resolve(
+        entry
+          ? Response.json({ ref: entry.ref, object: { type: "commit", sha: entry.sha } })
+          : new Response(null, { status: 404 }),
+      );
+    });
+
+    try {
+      const submit = (base: string, head: string, status = 202) =>
+        app
+          .post(endpoint)
+          .set("Authorization", token({ sub: alice }))
+          .send({ repositoryUrl, base, head })
+          .expect(status);
+      const first = (await submit("refs/heads/release", "refs/tags/release")).body as PublicJob;
+      const metadata = {
+        baseSha,
+        headSha,
+        baseRevision: { kind: "branch", label: "release" },
+        headRevision: { kind: "tag", label: "release" },
+      };
+      expect(first).toMatchObject(metadata);
+      expect((await submit(baseSha.toUpperCase(), "alias")).body).toMatchObject({
+        id: first.id,
+        ...metadata,
+      });
+
+      const explicit = (await submit(baseSha.toUpperCase(), "refs/heads/release"))
+        .body as PublicJob;
+      expect(explicit.baseRevision).toEqual({ kind: "commit", label: baseSha.toUpperCase() });
+      expect(explicit.headSha).toBe(baseSha);
+      const owner = await store.provisionUser(issuer, alice);
+      const bobOwner = await store.provisionUser(issuer, bob);
+      const otherRepo = `${repositoryUrl}-other-owner`;
+      await store.submit({ repositoryUrl: otherRepo, baseSha, headSha }, bobOwner.id);
+      // Include a run with no revision labels, as produced by earlier versions.
+      const legacyRepo = `${repositoryUrl}-legacy`;
+      const legacy = await store.submit({ repositoryUrl: legacyRepo, baseSha, headSha }, owner.id);
+      expect(publicJob(legacy)).not.toHaveProperty("baseRevision");
+
+      const saved = { historical: true };
+      await database.analysisJob.update({
+        where: { id: first.id },
+        data: {
+          status: "completed",
+          result: saved,
+          finishedAt: new Date(),
+          startedAt: new Date(),
+          attempts: 1,
+        },
+      });
+      moved = true;
+      const fresh = (await submit("refs/heads/release", "refs/tags/release")).body as PublicJob;
+      expect(fresh).toMatchObject({ baseSha: movedSha, headSha: movedSha, generation: 1 });
+      expect(fresh.id).not.toBe(first.id);
+      const fetchCount = upstream.mock.calls.length;
+      const rerun = await app
+        .post(`${endpoint}/${first.id}/rerun`)
+        .set("Authorization", token({ sub: alice }))
+        .send({})
+        .expect(202);
+      expect(rerun.body).toMatchObject({ ...metadata, generation: 2, previousRunId: first.id });
+      expect(upstream).toHaveBeenCalledTimes(fetchCount);
+      const detail = await app
+        .get(`${endpoint}/${first.id}`)
+        .set("Authorization", token({ sub: alice }))
+        .expect(200);
+      expect(detail.body).toMatchObject({ ...metadata, result: saved });
+
+      await app
+        .get(`${endpoint}/repositories`)
+        .set("Authorization", token({ sub: alice }))
+        .expect(200)
+        .expect(({ body }) => {
+          expect((body as { repositories: string[] }).repositories.sort()).toEqual(
+            [repositoryUrl, legacyRepo].sort(),
+          );
+        });
+      await app
+        .get(`${endpoint}/repositories`)
+        .set("Authorization", token({ sub: bob }))
+        .expect(200, { repositories: [otherRepo] });
+      await app
+        .get(endpoint)
+        .set("Authorization", token({ sub: alice }))
+        .query({ repositoryUrl, status: "completed" })
+        .expect(200)
+        .expect(({ body }) => {
+          expect((body as { analyses: PublicJob[] }).analyses).toMatchObject([
+            { id: first.id, ...metadata },
+          ]);
+        });
+      await app
+        .get(endpoint)
+        .set("Authorization", token({ sub: bob }))
+        .query({ repositoryUrl, status: "completed", cursor: first.id })
+        .expect(200, { analyses: [], nextCursor: null });
+      await app
+        .get(endpoint)
+        .set("Authorization", token({ sub: alice }))
+        .query({ status: "unknown" })
+        .expect(400)
+        .expect(/INVALID_HISTORY_FILTER/);
+    } finally {
+      await database.analysisJob.deleteMany({
+        where: { repositoryUrl: { startsWith: repositoryUrl } },
+      });
+      await database.user.deleteMany({ where: { clerkSubject: { in: [alice, bob] } } });
+      await database.$disconnect();
+    }
+  },
+);

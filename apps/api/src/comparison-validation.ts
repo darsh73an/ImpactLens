@@ -1,6 +1,9 @@
 import { json, Router } from "express";
 import type { ErrorRequestHandler, Request, RequestHandler, Response } from "express";
 import type { ParamsDictionary } from "express-serve-static-core";
+import { z } from "zod";
+
+import type { RevisionLabel } from "@impactlens/shared";
 
 import { analysisDeliveryId, analysisIdPattern } from "@impactlens/shared/analysis";
 import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
@@ -9,11 +12,16 @@ import type { AnalysisStore } from "@impactlens/shared/analysis-store";
 
 import type { VerifySession } from "./authentication.js";
 import { limitAnalysisRequests } from "./analysis-admission.js";
-import { comparisonInputSchema } from "./comparison-input.js";
+import { comparisonInputSchema, repositoryUrlSchema } from "./comparison-input.js";
 import type { ComparisonInput } from "./comparison-input.js";
 import { githubDeadline } from "./github-api.js";
 import { checkPublicRepository } from "./public-repository.js";
 import { createRevisionResolver } from "./revision-resolution.js";
+import {
+  createRepositoryDiscovery,
+  repositoryInput,
+  revisionPageInput,
+} from "./repository-discovery.js";
 
 const inputMessages = {
   repositoryUrl:
@@ -104,7 +112,7 @@ const handleJsonError: ErrorRequestHandler = (error: unknown, _request, response
 type AnalysisLocals = { ownerId: string };
 type AnalysisResponse = Response<unknown, AnalysisLocals>;
 type PinnedHandler = (
-  comparison: PinnedComparison,
+  comparison: PinnedComparison & { baseRevision: RevisionLabel; headRevision: RevisionLabel },
   response: AnalysisResponse,
 ) => void | Promise<void>;
 
@@ -134,7 +142,9 @@ function checkComparison(
     };
     response.once("close", onClose);
     try {
-      await verifyComparison(parsed.data, response, disconnect.signal, onPinned);
+      // The schema has already accepted exactly these string fields.
+      const { base, head } = request.body as z.input<typeof comparisonInputSchema>;
+      await verifyComparison(parsed.data, { base, head }, response, disconnect.signal, onPinned);
     } catch (error) {
       if (!disconnect.signal.aborted) throw error;
     } finally {
@@ -145,6 +155,7 @@ function checkComparison(
 
 async function verifyComparison(
   { repositoryUrl, base, head }: ComparisonInput,
+  labels: { base: string; head: string },
   response: AnalysisResponse,
   disconnect: AbortSignal,
   onPinned?: PinnedHandler,
@@ -179,7 +190,19 @@ async function verifyComparison(
   }
 
   await onPinned(
-    { repositoryUrl: repositoryUrl.url, baseSha: pinnedBase.sha, headSha: pinnedHead.sha },
+    {
+      repositoryUrl: repositoryUrl.url,
+      baseSha: pinnedBase.sha,
+      headSha: pinnedHead.sha,
+      baseRevision: {
+        kind: pinnedBase.kind,
+        label: pinnedBase.kind === "commit" ? labels.base : base.value,
+      },
+      headRevision: {
+        kind: pinnedHead.kind,
+        label: pinnedHead.kind === "commit" ? labels.head : head.value,
+      },
+    },
     response,
   );
 }
@@ -223,6 +246,29 @@ function sendRevisionError(response: Response, field: "base" | "head", reason: R
 }
 
 const analysesPath = "/api/v1/analyses";
+const historyFilters = z.object({
+  repositoryUrl: repositoryUrlSchema.optional(),
+  status: z.enum(["queued", "processing", "completed", "failed"]).optional(),
+});
+
+async function browseRepository<T>(response: Response, read: (signal: AbortSignal) => Promise<T>) {
+  const disconnect = new AbortController();
+  const onClose = () => {
+    disconnect.abort();
+  };
+  response.once("close", onClose);
+  try {
+    const result = await read(AbortSignal.any([githubDeadline(), disconnect.signal]));
+    if (!disconnect.signal.aborted) return result;
+  } finally {
+    response.off("close", onClose);
+  }
+}
+
+function sendRepositoryError(response: Response, reason: keyof typeof repositoryErrors) {
+  const [status, code, message] = repositoryErrors[reason];
+  sendError(response, status, code, message);
+}
 
 const analysisUnavailable: RequestHandler = (_request, response) => {
   sendAnalysisUnavailable(response);
@@ -240,6 +286,7 @@ export function createComparisonRouter(
   const router = Router();
   const writeLimit = limitAnalysisRequests(60, 16);
   const readLimit = limitAnalysisRequests(180, 8);
+  const discovery = createRepositoryDiscovery();
 
   router.use(
     analysesPath,
@@ -295,13 +342,69 @@ export function createComparisonRouter(
       .status(pending ? 202 : 200)
       .json(publicJob({ ...job, previousRunId }));
   }
+  router.post(
+    `${analysesPath}/repository`,
+    requireJsonIfPresent,
+    parseJson,
+    handleJsonError,
+    async (request: Request, response: Response) => {
+      const parsed = repositoryInput.safeParse(request.body);
+      if (!parsed.success) {
+        sendError(response, 400, "INVALID_REPOSITORY_URL", inputMessages.repositoryUrl);
+        return;
+      }
+      const result = await browseRepository(response, (signal) =>
+        discovery.metadata(parsed.data.repositoryUrl, signal),
+      );
+      if (!result) return;
+      if (result.status !== "public") {
+        sendRepositoryError(response, result.status);
+        return;
+      }
+      response.json({
+        repositoryUrl: parsed.data.repositoryUrl.url,
+        owner: result.owner,
+        name: result.name,
+        defaultBranch: result.defaultBranch ?? null,
+      });
+    },
+  );
+
+  router.post(
+    `${analysesPath}/revisions`,
+    requireJsonIfPresent,
+    parseJson,
+    handleJsonError,
+    async (request: Request, response: Response) => {
+      const parsed = revisionPageInput.safeParse(request.body);
+      if (!parsed.success) {
+        sendError(
+          response,
+          400,
+          "INVALID_REVISION_PAGE",
+          "Use a valid GitHub repository URL and branch or tag page.",
+        );
+        return;
+      }
+      const result = await browseRepository(response, (signal) =>
+        discovery.revisions(parsed.data, signal),
+      );
+      if (!result) return;
+      if (result.status !== "listed") {
+        sendRepositoryError(response, result.status);
+        return;
+      }
+      response.json(result.data);
+    },
+  );
+
   router.post(`${analysesPath}/validate`, parseJson, handleJsonError, checkComparison());
   router.post(
     `${analysesPath}/resolve`,
     parseJson,
     handleJsonError,
-    checkComparison((comparison, response) => {
-      response.json(comparison);
+    checkComparison(({ repositoryUrl, baseSha, headSha }, response) => {
+      response.json({ repositoryUrl, baseSha, headSha });
     }),
   );
 
@@ -359,6 +462,17 @@ export function createComparisonRouter(
     },
   );
 
+  router.get(`${analysesPath}/repositories`, async (_request, response: AnalysisResponse) => {
+    const repositories = await store
+      ?.listRepositories(response.locals.ownerId)
+      .catch(() => undefined);
+    if (!repositories) {
+      sendAnalysisUnavailable(response);
+      return;
+    }
+    response.json({ repositories });
+  });
+
   router.get(analysesPath, async (request, response: AnalysisResponse) => {
     const { cursor } = request.query;
     if (cursor !== undefined && (typeof cursor !== "string" || !analysisIdPattern.test(cursor))) {
@@ -370,7 +484,23 @@ export function createComparisonRouter(
       );
       return;
     }
-    const jobs = await store?.list(cursor, response.locals.ownerId).catch(() => undefined);
+    const filters = historyFilters.safeParse(request.query);
+    if (!filters.success) {
+      sendError(
+        response,
+        400,
+        "INVALID_HISTORY_FILTER",
+        "Use a GitHub repository URL or an analysis status.",
+      );
+      return;
+    }
+    const { repositoryUrl, status } = filters.data;
+    const jobs = await store
+      ?.list(cursor, response.locals.ownerId, {
+        repositoryUrl: repositoryUrl?.url,
+        status,
+      })
+      .catch(() => undefined);
     if (!jobs) {
       sendAnalysisUnavailable(response);
       return;
