@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
 import { parserLimits, selectCompilerFiles, supportedSource } from "./repository-files.js";
-import { SourceParseError } from "./types.js";
+import { sourceLimit, SourceParseError } from "./types.js";
 import type {
   CompilerReply,
   CompilerRequest,
@@ -104,7 +104,7 @@ async function analyze(
   try {
     const selected = selectCompilerFiles(files);
     if (additionalRootPaths && additionalRootPaths.length > parserLimits.maxFiles) {
-      throw new SourceParseError("PARSER_LIMIT");
+      sourceLimit("source-files", additionalRootPaths.length, parserLimits.maxFiles);
     }
     if (!additionalRootPaths?.length)
       return await runCompiler({ files: selected, revision, operation });

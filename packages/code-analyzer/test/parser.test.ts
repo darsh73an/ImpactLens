@@ -239,7 +239,7 @@ describe("compiler safety and resource limits", { timeout: testTimeout }, () => 
     }
   });
 
-  it("treats scripts, plugins, and source as text and skips project references", async () => {
+  it("treats scripts, plugins and source as text and follows local project references", async () => {
     const directory = mkdtempSync(join(tmpdir(), "impactlens-parser-test-"));
     try {
       const marker = join(directory, "executed");
@@ -262,10 +262,13 @@ describe("compiler safety and resource limits", { timeout: testTimeout }, () => 
         { path: "sub/tsconfig.json", text: '{ "files": ["nested.ts"] }' },
         { path: "sub/nested.ts", text: "export const nested = true;" },
       ]);
-      expect(result.files.map(({ path }) => path)).toEqual(["main.js"]);
-      expect(result.diagnostics).toEqual([
-        { phase: "configuration", code: "PROJECT_REFERENCES_IGNORED", severity: "warning" },
-      ]);
+      expect(result.files.map(({ path }) => path)).toEqual(["main.js", "sub/nested.ts"]);
+      expect(result.diagnostics).toContainEqual({
+        phase: "configuration",
+        code: "COMPILER_PLUGINS_IGNORED",
+        severity: "warning",
+        path: "tsconfig.json",
+      });
       expect(existsSync(marker)).toBe(false);
     } finally {
       rmSync(directory, { recursive: true, force: true });
@@ -351,4 +354,41 @@ describe("compiler safety and resource limits", { timeout: testTimeout }, () => 
     }
     await expect(parse([])).resolves.toMatchObject({ files: [] });
   });
+});
+
+it("bounds nested config selection and diagnoses unsafe aliases and project references", async () => {
+  const files = [
+    {
+      path: "tsconfig.json",
+      text: '{"files":[],"references":[{"path":"./pkg00"},{"path":"../repository/pkg31"},{"path":"./missing"}]}',
+    },
+    ...Array.from({ length: 34 }, (_, index) => {
+      const dir = `pkg${String(index).padStart(2, "0")}`;
+      return [
+        {
+          path: `${dir}/tsconfig.json`,
+          text:
+            index === 0
+              ? '{"include":["a.ts"],"references":[{"path":".."}],"compilerOptions":{"paths":{"@escape":["../../outside"]}}}'
+              : '{"include":["a.ts"]}',
+        },
+        { path: `${dir}/a.ts`, text: "export {};" },
+      ];
+    }).flat(),
+  ];
+  const result = await parse(files);
+  expect(result.files).toHaveLength(31);
+  expect(result.files.some(({ path }) => path.startsWith("pkg31/"))).toBe(false);
+  expect(result.diagnostics).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ code: "PROJECT_SELECTION_LIMIT" }),
+      expect.objectContaining({ code: "PROJECT_REFERENCE_CYCLE", path: "tsconfig.json" }),
+      expect.objectContaining({ code: "PROJECT_REFERENCE_UNAVAILABLE", path: "tsconfig.json" }),
+      expect.objectContaining({
+        code: "PROJECT_ALIAS_OUTSIDE_REPOSITORY",
+        path: "pkg00/tsconfig.json",
+      }),
+    ]),
+  );
+  expect(await parse([...files].reverse())).toEqual(result);
 });

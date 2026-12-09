@@ -1,3 +1,4 @@
+import type { CompilerResolutionHost } from "./compiler-bindings.js";
 import type ts from "typescript";
 
 import { collectExpressRoutes } from "./express-routes.js";
@@ -11,7 +12,7 @@ const routeAnalyzerVersion = "typescript-routes-v3";
 
 export function prepareTypeScriptRoutes(
   program: ts.Program,
-  host: ts.ModuleResolutionHost,
+  host: CompilerResolutionHost,
   sources: ReadonlyMap<ts.SourceFile, string>,
   files: readonly RepositoryFile[],
 ) {

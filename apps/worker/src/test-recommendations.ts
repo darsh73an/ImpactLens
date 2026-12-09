@@ -63,6 +63,12 @@ function compareDependencies(a: GraphEdge, b: GraphEdge) {
   );
 }
 
+function discoveryIncomplete(input: ReportRevision) {
+  return input.diagnostics.some(
+    ({ code }) => typeof code === "string" && code.startsWith("TEST_DISCOVERY_"),
+  );
+}
+
 function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: ReportRevision) {
   const graph = "graph" in input ? input.graph : undefined;
   const modules = new Map<string, Extract<GraphNode, { kind: "module" }>>();
@@ -228,7 +234,7 @@ function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: Repor
   for (const [path, file] of index) {
     if (file.status !== "indexed") continue;
     const matches = [...(candidates.get(path)?.values() ?? [])].sort(compareEvidence);
-    const finding = stems.get(testSourceStem(path) ?? "");
+    const finding = stems.get(input.testStems?.[path] ?? testSourceStem(path) ?? "");
     if (!matches.length && finding)
       matches.push({ kind: "same-file-stem", relationship: "heuristic", finding });
     if (matches.length) byPath.set(path, matches);
@@ -245,13 +251,16 @@ function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: Repor
   for (const { sourceId, status } of graph?.uncertain ?? []) {
     if (index.has(graph?.nodes.get(sourceId)?.path ?? "")) observations[status]++;
   }
+  const discoveryComplete = !discoveryIncomplete(input) && (!!input.testFiles || revision.complete);
   const complete =
+    discoveryComplete &&
     revision.complete &&
     paths.every((path) => index.get(path)?.status === "indexed") &&
     observations.unresolved + observations.dynamic + observations.ambiguous === 0;
   return {
     summary: {
       complete,
+      ...(input.testFiles && { discoveryComplete }),
       discovered: paths.length,
       indexed: [...index.values()].filter(({ status }) => status === "indexed").length,
       files: [...index.values()],
@@ -261,6 +270,7 @@ function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: Repor
       ),
     },
     byPath,
+    discoveryComplete,
     gapTargets,
     linked: linkedSymbols.size,
   };
@@ -295,10 +305,7 @@ export function recommendRegressionTests(
   const recommendations = candidates.map(({ path, headStatus, matches, best }, index) => ({
     path,
     rank: index + 1,
-    headStatus:
-      headStatus === "absent" && !inputs.head.testFiles && !head.summary.complete
-        ? "unknown"
-        : headStatus,
+    headStatus: headStatus === "absent" && !head.discoveryComplete ? "unknown" : headStatus,
     relationship: best.relationship,
     reasons: matches.map((match) => {
       const explanation = reasons[match.kind];

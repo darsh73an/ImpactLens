@@ -1,6 +1,11 @@
 import { timeStage } from "./analysis-timing.js";
 import type { AnalysisTimings } from "./analysis-timing.js";
-import type { ParseResult, RouteIndex } from "@impactlens/code-analyzer";
+import type {
+  DependencyIndex,
+  ParseResult,
+  RouteIndex,
+  SourceParseError,
+} from "@impactlens/code-analyzer";
 import { buildDependencyGraph, impactLimits } from "@impactlens/graph-engine";
 import type {
   DependencyGraph,
@@ -13,6 +18,8 @@ import {
   analysisIdentity,
   analysisVersion,
   impactReportVersion,
+  labelledImpactAnalysisVersion,
+  labelledImpactReportVersion,
   testImpactReportVersion,
   previousImpactReportVersion,
   testImpactAnalysisVersion,
@@ -33,6 +40,9 @@ type RevisionFailure = "PARSER_LIMIT" | "PARSER_TIMEOUT" | "GRAPH_LIMIT";
 export type ReportRevision = {
   inputs: Omit<RevisionSources, "files"> & { selectedFiles: number };
   testFiles?: readonly string[];
+  testStems?: Readonly<Record<string, string>>;
+  parserLimit?: SourceParseError["limit"];
+  dependencyEvidence?: DependencyIndex["dependencyEvidence"];
   skipped: readonly { path: string; reason: "syntax-error" | "not-indexed" }[];
   diagnostics: ParseResult["diagnostics"];
   diagnosticsTruncated: boolean;
@@ -48,6 +58,7 @@ export function coverageComplete(revision: ReportRevision) {
     !revision.inputs.omissions.length &&
     !revision.skipped.length &&
     !revision.diagnosticsTruncated &&
+    !revision.dependencyEvidence?.omitted &&
     !revision.diagnostics.some(({ severity }) => severity === "error" || severity === "warning")
   );
 }
@@ -207,6 +218,8 @@ function reportRevision(
     graph: graph ? { id: graph.id, contentHash: graph.contentHash, scope: graph.scope } : null,
     routeAnalyzerVersion: "routes" in revision ? revision.routes.routeAnalyzerVersion : null,
     unavailable: "unavailable" in revision ? revision.unavailable : null,
+    ...(revision.parserLimit && { parserLimit: revision.parserLimit }),
+    ...(revision.dependencyEvidence && { dependencyEvidence: revision.dependencyEvidence }),
     inputs: revision.inputs,
     skipped: revision.skipped,
     diagnostics: revision.diagnostics,
@@ -349,6 +362,7 @@ export function buildImpactReport(
   const complete = revisions.base.complete && revisions.head.complete;
   const testRecommendations =
     version === analysisVersion ||
+    version === labelledImpactAnalysisVersion ||
     version === testImpactAnalysisVersion ||
     version === dependencyImpactAnalysisVersion
       ? recommendRegressionTests(revisions, { base, head })
@@ -402,9 +416,11 @@ export function buildImpactReport(
     reportVersion:
       version === analysisVersion
         ? impactReportVersion
-        : testRecommendations
-          ? testImpactReportVersion
-          : previousImpactReportVersion,
+        : version === labelledImpactAnalysisVersion
+          ? labelledImpactReportVersion
+          : testRecommendations
+            ? testImpactReportVersion
+            : previousImpactReportVersion,
     runId,
     repositoryUrl,
     baseSha,

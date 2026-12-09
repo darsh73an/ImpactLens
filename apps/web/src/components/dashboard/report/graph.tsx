@@ -15,6 +15,8 @@ import {
 
 import {
   graphLimits,
+  graphWitness,
+  indexGraphFindings,
   selectGraphEvidence,
   type GraphFilter,
   type GraphFocus,
@@ -151,17 +153,13 @@ export function DependencyGraph({
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState(initialFocus);
   const [isolate, setIsolate] = useState(initialFocus?.witness !== undefined);
-  const [runtime, setRuntime] = useState(false);
   const findingById = useMemo(() => {
     const findings = mode === "symbols" ? revision.affectedSymbols : revision.affectedFiles;
-    return new Map(findings.map((finding) => [finding.shortestPath.nodeId, finding]));
-  }, [mode, revision]);
+    return indexGraphFindings(findings, evidence);
+  }, [mode, revision, evidence]);
   const finding = focus && findingById.get(focus.nodeId);
   const witness =
-    focus?.witness ??
-    (runtime || usage === "runtime"
-      ? (finding?.runtimePath ?? finding?.shortestPath)
-      : finding?.shortestPath);
+    focus && (focus.witness ?? graphWitness(finding, focus.nodeId, usage === "runtime"));
   const selection = focus ? { ...focus, witness } : undefined;
   const graph = selectGraphEvidence(revision, evidence, {
     mode,
@@ -196,9 +194,7 @@ export function DependencyGraph({
         const affectedPath =
           id === focus?.nodeId && witness
             ? witness
-            : usage === "runtime"
-              ? (affected?.runtimePath ?? affected?.shortestPath)
-              : affected?.shortestPath;
+            : graphWitness(affected, id, usage === "runtime");
         const spread = row - (ids.length - 1) / 2;
         const status = changed
           ? "Changed"
@@ -255,7 +251,6 @@ export function DependencyGraph({
 
   function clearFocus() {
     setFocus(undefined);
-    setRuntime(false);
     setIsolate(false);
   }
 
@@ -422,13 +417,14 @@ export function DependencyGraph({
               {graph.changed.has(selectedNode.id) && <Tag tone="changed">Changed · 0 hops</Tag>}
             </div>
             <Declaration node={selectedNode} pins={pins} side={side} />
-            {!focus.witness && finding?.runtimePath && usage !== "runtime" && (
+            {finding?.runtimePath && (
               <label className="report-check">
                 <input
                   type="checkbox"
-                  checked={runtime}
-                  onChange={(event) => {
-                    setRuntime(event.target.checked);
+                  checked={witness === finding.runtimePath}
+                  onChange={({ target }) => {
+                    const path = target.checked ? finding.runtimePath : finding.shortestPath;
+                    if (path) setFocus({ mode, nodeId: path.nodeId, witness: path });
                   }}
                 />{" "}
                 Show shortest all-runtime path
@@ -437,9 +433,8 @@ export function DependencyGraph({
             {witness && (
               <>
                 <h4>
-                  {runtime ||
-                  usage === "runtime" ||
-                  (focus.witness && focus.witness === finding?.runtimePath)
+                  {witness === finding?.runtimePath ||
+                  (usage === "runtime" && witness.usage === "runtime")
                     ? "Shortest runtime path"
                     : "Shortest impact path"}
                 </h4>

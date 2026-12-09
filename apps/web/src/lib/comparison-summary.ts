@@ -31,7 +31,8 @@ export function comparisonSummary(job: AnalysisJob) {
   const impact =
     (result.reportVersion === "impact-report-v1" ||
       result.reportVersion === "impact-report-v2" ||
-      result.reportVersion === "impact-report-v3") &&
+      result.reportVersion === "impact-report-v3" ||
+      result.reportVersion === "impact-report-v4") &&
     result.runId === job.id &&
     result.analyzerVersion === job.analyzerVersion &&
     result.configHash === job.configHash &&

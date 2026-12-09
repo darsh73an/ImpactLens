@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { graphLimits, selectGraphEvidence } from "./impact-graph";
+import { graphLimits, graphWitness, indexGraphFindings, selectGraphEvidence } from "./impact-graph";
 import {
   indexEvidence,
   sourceHref,
@@ -186,4 +186,45 @@ describe("pinned source links", () => {
     expect(sourceHref(revisionPins, "base", "../escape.ts")).toBeNull();
     expect(sourceHref(revisionPins, "base", "src/\ud800.ts")).toBeNull();
   });
+});
+
+it("finds the selected runtime endpoint when a file has two witnesses", () => {
+  const shortcut = step("short", "root", "type-only");
+  const runtime = [step("middle", "root"), step("runtime-end", "middle")];
+  const hit = { ...finding([shortcut]), runtimePath: finding(runtime).shortestPath };
+  const { revision, index } = fixture(
+    ["root", "short", "middle", "runtime-end"],
+    [shortcut, ...runtime],
+    [hit],
+  );
+  const endpoint = hit.runtimePath.nodeId;
+  index.nodes.set(endpoint, {
+    id: endpoint,
+    kind: "symbol",
+    key: endpoint,
+    path: hit.path,
+    language: "typescript",
+    symbol: {
+      name: endpoint,
+      kind: "function",
+      scope: null,
+      range: { start: location, end: location },
+      exports: [],
+    },
+  });
+  expect(
+    selectGraphEvidence(revision, index, {
+      ...filters,
+      usage: "runtime",
+      query: endpoint,
+    }).nodes.has(endpoint),
+  ).toBe(true);
+  expect(
+    selectGraphEvidence(revision, index, { ...filters, usage: "runtime" }).nodes.has(endpoint),
+  ).toBe(true);
+  const findings = indexGraphFindings(revision.affectedFiles, index);
+  expect(findings.get("short")).toBe(hit);
+  expect(findings.get(endpoint)).toBe(hit);
+  expect(graphWitness(findings.get(endpoint), endpoint, false)).toBe(hit.runtimePath);
+  expect(graphWitness(findings.get("short"), "short", true)).toBe(hit.shortestPath);
 });

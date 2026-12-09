@@ -52,7 +52,11 @@ export const reportFixture = {
   head: [...shared, { path: "logic.ts", text: headLogic }],
 };
 
-export function emptyReportRevision(repositoryId: string, commitSha: string): ReportRevision {
+export function emptyReportRevision(
+  repositoryId: string,
+  commitSha: string,
+  configHash = analysisConfigHash,
+): ReportRevision {
   const revision = { repositoryId, commitSha };
   const index = {
     revision,
@@ -75,7 +79,7 @@ export function emptyReportRevision(repositoryId: string, commitSha: string): Re
     graph: buildDependencyGraph(
       {
         ...revision,
-        configHash: analysisConfigHash,
+        configHash,
         symbolAnalyzerVersion: index.analyzerVersion,
         dependencyAnalyzerVersion: index.dependencyAnalyzerVersion,
       },

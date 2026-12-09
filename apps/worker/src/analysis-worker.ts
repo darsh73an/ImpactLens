@@ -6,7 +6,7 @@ import { Redis } from "ioredis";
 
 import {
   analysisAttempts,
-  analysisConfigHash,
+  analysisConfigurationHash,
   analysisDeliveryId,
   analysisExecution,
   analysisIdentity,
@@ -18,6 +18,8 @@ import {
   dependencyImpactAnalysisVersion,
   factorImpactAnalysisVersion,
   impactReportVersion,
+  labelledImpactAnalysisVersion,
+  labelledImpactReportVersion,
   testImpactReportVersion,
   isAnalysisErrorCode,
   legacyAnalysisVersion,
@@ -122,18 +124,21 @@ export function startAnalysisWorker({
     const scoringImpact = analyzerVersion === scoringImpactAnalysisVersion;
     const testImpact =
       analyzerVersion === analysisVersion ||
+      analyzerVersion === labelledImpactAnalysisVersion ||
       analyzerVersion === dependencyImpactAnalysisVersion ||
       analyzerVersion === testImpactAnalysisVersion;
     const expectedReportVersion =
       analyzerVersion === analysisVersion
         ? impactReportVersion
-        : testImpact
-          ? testImpactReportVersion
-          : previousImpactReportVersion;
+        : analyzerVersion === labelledImpactAnalysisVersion
+          ? labelledImpactReportVersion
+          : testImpact
+            ? testImpactReportVersion
+            : previousImpactReportVersion;
     let failure: AnalysisErrorCode | undefined;
     if (
       (!legacy && !previousImpact && !factorImpact && !scoringImpact && !testImpact) ||
-      configHash !== analysisConfigHash
+      configHash !== analysisConfigurationHash(analyzerVersion)
     ) {
       failure = "ANALYSIS_VERSION_UNAVAILABLE";
     } else if (

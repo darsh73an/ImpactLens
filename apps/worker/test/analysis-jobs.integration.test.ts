@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import {
   analysisConfigHash,
+  analysisConfigurationHash,
   analysisDeliveryId,
   analysisExecution,
   analysisVersion,
@@ -22,6 +23,8 @@ import {
   dependencyImpactAnalysisVersion,
   factorImpactAnalysisVersion,
   impactReportVersion,
+  labelledImpactAnalysisVersion,
+  labelledImpactReportVersion,
   legacyAnalysisVersion,
   previousImpactAnalysisVersion,
   previousImpactReportVersion,
@@ -166,7 +169,10 @@ async function setup(
   const store = createAnalysisStore(database);
   const { id: ownerId } = await store.provisionUser(fixtureIssuer, prefix);
   function ownedIdentity(comparison: PinnedComparison, version = analysisVersion) {
-    return { ...analysisExecution(comparison, version, analysisConfigHash, 1, ownerId), ownerId };
+    return {
+      ...analysisExecution(comparison, version, analysisConfigurationHash(version), 1, ownerId),
+      ownerId,
+    };
   }
   const id = ownedIdentity({ repositoryUrl, ...pins }).id;
   const queue = createAnalysisQueue(redisUrl, { prefix, retryDelayMs });
@@ -382,6 +388,106 @@ describe.skipIf(!databaseUrl || !redisUrl)("analysis jobs with PostgreSQL and Re
     expect((await f.post()).status).toBe(202);
     return (await f.atStatus("completed")).result as ImpactReport;
   }
+
+  it("publishes precise changes and separate shortest and runtime evidence from pinned workspace trees", async () => {
+    const logic = "packages/lib/src/logic.ts";
+    const siblings = "packages/app/src/siblings.ts";
+    const entry = "packages/app/src/entry.ts";
+    const head = {
+      "package.json": '{"workspaces":["packages/*"]}',
+      "tsconfig.json": '{"files":[],"references":[{"path":"./packages/lib"}]}',
+      "packages/lib/package.json": '{"name":"@fixture/lib","main":"src/logic.ts"}',
+      "packages/lib/tsconfig.json": '{"include":["src"]}',
+      "packages/app/jsconfig.json":
+        '{"include":["src","__tests__/helpers"],"compilerOptions":{"paths":{"@logic":["../lib/src/logic"]}}}',
+      "impactlens.tests.json": '{"suffixes":[".verify"]}',
+      [logic]: "export class Changed { value = 2; } export const stable = 4;\n",
+      [siblings]: "{ const item = 1; }\n",
+      "packages/app/src/bridge.ts":
+        'import { Changed } from "@fixture/lib"; export function run() { return new Changed(); }\n',
+      [entry]:
+        'import { run } from "./bridge"; export type Short = import("@logic").Changed; export function Runtime() { return run(); }\n',
+      "packages/app/src/consumer.cjs":
+        'const logic = require("@logic"); require("../../../../repository/packages/lib/src/logic");\n',
+      "packages/app/__tests__/logic.ts": 'import { Changed } from "@logic"; new Changed();\n',
+      "packages/app/__tests__/helpers/db.ts": 'import { Changed } from "@logic"; new Changed();\n',
+      "packages/app/tests/logic.integration-test.ts": "export {};\n",
+      "packages/app/tests/logic.verify.ts": 'import { Changed } from "@logic"; new Changed();\n',
+    };
+    const base = {
+      ...head,
+      [logic]: head[logic].replace("value = 2", "value = 1"),
+      [siblings]: head[siblings].repeat(2),
+    };
+    const asFiles = (tree: Record<string, string>) =>
+      Object.entries(tree).map(([path, text]) => ({ path, text }));
+    const pins = await prepareGitFixture(cleanup, { base: asFiles(base), head: asFiles(head) });
+    const f = await setup(cleanup, 80, pins);
+    const comparison = { ...pins, repositoryUrl: f.repositoryUrl };
+    const snapshots = createRevisionSnapshotStore(f.database);
+    f.startWorker((pinned, version) =>
+      preparePinnedImpact(pinned, typeScriptAnalyzer, version, { snapshots }),
+    );
+    expect((await f.post()).status).toBe(202);
+    const saved = await f.atStatus("completed");
+    const report = saved.result as ImpactReport;
+    const fresh = await preparePinnedImpact(comparison, typeScriptAnalyzer);
+    expect(report).toEqual({ ...fresh.report, runId: f.id });
+    const timings: AnalysisTimings = {};
+    const replay = await preparePinnedImpact(comparison, typeScriptAnalyzer, analysisVersion, {
+      snapshots,
+      timings,
+    });
+    expect(timings.snapshotHits).toBe(2);
+    expect(timings.compilerRequests).toBeUndefined();
+    expect(JSON.stringify(replay.report)).toBe(JSON.stringify(fresh.report));
+    expect(replay.graphs).toEqual(fresh.graphs);
+    const revision = report.revisions.head;
+    const nodes = new Map(revision.evidence.nodes.map((node) => [node.id, node]));
+    expect(
+      revision.changedSymbols
+        .map(({ id }) => nodes.get(id))
+        .map((node) => node?.kind === "symbol" && node.symbol.name)
+        .sort(),
+    ).toEqual(["Changed", "value"]);
+    expect(report.revisions.base.mappingOmissions).toContainEqual(
+      expect.objectContaining({ path: siblings, reason: "ambiguous-declaration" }),
+    );
+    const hit = revision.affectedFiles.find(({ path }) => path === entry);
+    expect(hit).toMatchObject({
+      shortestPath: { usage: "type-only", distance: 1 },
+      runtimePath: { usage: "runtime", distance: 2 },
+    });
+    expect(hit?.shortestPath.nodeId).not.toBe(hit?.runtimePath?.nodeId);
+    for (const witness of [hit?.shortestPath, hit?.runtimePath]) {
+      expect(witness && nodes.get(witness.nodeId)?.path).toBe(entry);
+    }
+    expect(revision.affectedFiles).toContainEqual(
+      expect.objectContaining({ path: "packages/app/src/consumer.cjs", usage: "runtime" }),
+    );
+    expect(
+      revision.observations.unresolved.flatMap((item) =>
+        item.kind === "dependency" ? [[item.sourcePath, item.observation.reason]] : [],
+      ),
+    ).toContainEqual(["packages/app/src/consumer.cjs", "outside-repository"]);
+    expect(report.testRecommendations?.revisions.head.files.map(({ path }) => path)).toEqual([
+      "packages/app/__tests__/logic.ts",
+      "packages/app/tests/logic.integration-test.ts",
+      "packages/app/tests/logic.verify.ts",
+    ]);
+    expect(report.testRecommendations?.recommendations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "packages/app/__tests__/logic.ts",
+          relationship: "confirmed",
+        }),
+        expect.objectContaining({
+          path: "packages/app/tests/logic.verify.ts",
+          relationship: "confirmed",
+        }),
+      ]),
+    );
+  }, 20_000);
 
   const nextPackage = '{"dependencies":{"next":"16.0.0"}}';
   const get = "export function GET() { return 1; }\n";
@@ -678,7 +784,7 @@ app.get("/erased", erased);
     expect(result).toEqual({ ...reused.report, runId: f.id });
   }, 20_000);
 
-  it("keeps historical v4 and v5 graphs and reports readable while v6 fully indexes the same pins", async () => {
+  it("keeps historical v4 through v6 graphs and reports readable while the current analyzer fully indexes the same pins", async () => {
     const initial = (value: number) => [
       {
         path: "entry.ts",
@@ -694,11 +800,14 @@ app.get("/erased", erased);
     const timings: AnalysisTimings = {};
     const oldIdentity = f.ownedIdentity(comparison, testImpactAnalysisVersion);
     const v5Identity = f.ownedIdentity(comparison, dependencyImpactAnalysisVersion);
-    await f.database.analysisJob.createMany({ data: [oldIdentity, v5Identity] });
+    const v6Identity = f.ownedIdentity(comparison, labelledImpactAnalysisVersion);
+    await f.database.analysisJob.createMany({ data: [oldIdentity, v5Identity, v6Identity] });
     f.startWorker(async (pinned, version) => {
-      if (version !== testImpactAnalysisVersion && version !== dependencyImpactAnalysisVersion)
+      if (version === analysisVersion)
         return preparePinnedImpact(pinned, typeScriptAnalyzer, version, { snapshots, timings });
       const v4 = version === testImpactAnalysisVersion;
+      const v6 = version === labelledImpactAnalysisVersion;
+      const symbolVersion = v6 ? "typescript-route-symbols-v2" : "typescript-route-symbols-v1";
       const oldIndexes = new Map<
         string,
         Awaited<ReturnType<typeof typeScriptAnalyzer.identifyRoutes>>
@@ -710,16 +819,21 @@ app.get("/erased", erased);
           const resolved = await typeScriptAnalyzer.identifyRoutes(...args);
           const index = {
             ...resolved,
-            analyzerVersion: "typescript-route-symbols-v1",
+            analyzerVersion: symbolVersion,
             symbols: resolved.symbols.map((symbol) => {
-              const legacy = { ...symbol, analyzerVersion: "typescript-route-symbols-v1" };
-              delete legacy.declarationSpace;
+              const legacy = { ...symbol, analyzerVersion: symbolVersion };
+              delete legacy.correspondence;
+              if (!v6) delete legacy.declarationSpace;
               return legacy;
             }),
             dependencyAnalyzerVersion: v4
               ? "typescript-dependencies-v3"
               : "typescript-dependencies-v4",
-            routeAnalyzerVersion: v4 ? "typescript-routes-v1" : "typescript-routes-v2",
+            routeAnalyzerVersion: v4
+              ? "typescript-routes-v1"
+              : v6
+                ? "typescript-routes-v3"
+                : "typescript-routes-v2",
           };
           oldIndexes.set(index.revision.commitSha, index);
           return index;
@@ -761,8 +875,14 @@ app.get("/erased", erased);
     });
     await f.queue.enqueue(oldIdentity.id);
     await f.queue.enqueue(v5Identity.id);
+    await f.queue.enqueue(v6Identity.id);
     const historical = await f.atStatus("completed", oldIdentity.id);
     const v5Report = await f.atStatus("completed", v5Identity.id);
+    const v6Report = await f.atStatus("completed", v6Identity.id);
+    expect(v6Report.result).toMatchObject({
+      analyzerVersion: labelledImpactAnalysisVersion,
+      reportVersion: labelledImpactReportVersion,
+    });
     expect(historical.result).toMatchObject({
       analyzerVersion: testImpactAnalysisVersion,
       reportVersion: testImpactReportVersion,
@@ -771,7 +891,7 @@ app.get("/erased", erased);
       analyzerVersion: dependencyImpactAnalysisVersion,
       reportVersion: testImpactReportVersion,
     });
-    const historicalRuns = [historical, v5Report].map((run) => {
+    const historicalRuns = [historical, v5Report, v6Report].map((run) => {
       if (typeof run.analyzerVersion !== "string") throw new Error("Missing analyzer version");
       const graph = (run.result as ImpactReport).revisions.head.graph;
       if (!graph) throw new Error("Missing historical graph");
@@ -991,7 +1111,7 @@ app.get("/erased", erased);
           .filter(({ commitSha }) => commitSha === sha)
           .map(({ dependencyAnalyzerVersion }) => dependencyAnalyzerVersion)
           .sort(),
-      ).toEqual(["typescript-dependencies-v4", "typescript-dependencies-v4-test-roots-v1"]);
+      ).toEqual(["typescript-dependencies-v5", "typescript-dependencies-v5-test-roots-v2"]);
     }
     const raw = await f.database.analysisJob.findUniqueOrThrow({ where: { id: f.id } });
     expect(raw.result).toEqual({ reportJson: JSON.stringify(completed.result) });

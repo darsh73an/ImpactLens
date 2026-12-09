@@ -58,7 +58,7 @@ export type SymbolKind =
 export type SourceSymbol = SourceRevision & {
   analyzerVersion: string;
   id: string;
-  /** Declaration key that can be compared across revisions of the same repository. */
+  /** Revision-local declaration key. Use correspondence evidence for repeated declarations. */
   key: string;
   path: string;
   language: string;
@@ -71,6 +71,8 @@ export type SourceSymbol = SourceRevision & {
   /** Half-open declaration span, excluding leading trivia. */
   range: SourceRange;
   nameRange?: SourceRange;
+  /** An ordinal-free lexical family and a digest of the bounded declaration span. */
+  correspondence?: { group: string; content?: string };
   exports: readonly { name: string; typeOnly: boolean }[];
 };
 
@@ -126,7 +128,9 @@ export type DependencyUncertainty =
         | "unindexed-target"
         | "type-only-binding"
         | "incompatible-call-target"
-        | "unsupported-syntax";
+        | "unsupported-syntax"
+        | "outside-repository"
+        | "unsupported-resolution";
     }
   | { status: "external"; reason: "external-module" }
   | { status: "dynamic"; reason: "runtime-expression" }
@@ -144,6 +148,13 @@ export type StaticDependency = {
 export type DependencyIndex = {
   dependencyAnalyzerVersion: string;
   dependencies: readonly StaticDependency[];
+  dependencyEvidence?: {
+    confirmed: number;
+    uncertain: number;
+    omitted: number;
+    maxUncertainRecords: number;
+    maxUncertainBytes: number;
+  };
 };
 
 export interface DependencyAnalyzer<
@@ -245,7 +256,23 @@ export class SourceParseError extends Error {
   constructor(
     readonly code: keyof typeof errorMessages,
     readonly limit?: {
-      resource: "dependency-records" | "dependency-bytes";
+      resource:
+        | "dependency-records"
+        | "dependency-bytes"
+        | "source-files"
+        | "source-path-length"
+        | "source-path-bytes"
+        | "source-path-segments"
+        | "source-file-length"
+        | "source-file-bytes"
+        | "source-tree-bytes"
+        | "symbol-records"
+        | "symbol-bytes"
+        | "binding-steps"
+        | "route-records"
+        | "route-bytes"
+        | "route-path-length"
+        | "route-mount-depth";
       observed: number;
       maximum: number;
     },
@@ -253,6 +280,14 @@ export class SourceParseError extends Error {
     super(errorMessages[code]);
     this.name = "SourceParseError";
   }
+}
+
+export function sourceLimit(
+  resource: NonNullable<SourceParseError["limit"]>["resource"],
+  observed: number,
+  maximum: number,
+): never {
+  throw new SourceParseError("PARSER_LIMIT", { resource, observed, maximum });
 }
 
 export type CompilerRequest = {

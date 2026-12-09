@@ -11,6 +11,25 @@ export type GraphMode = "symbols" | "files";
 export type GraphFilter = "all" | Finding["usage"];
 export type GraphFocus = { nodeId: string; witness?: Witness; mode: GraphMode };
 
+export function indexGraphFindings(findings: readonly Finding[], evidence: EvidenceIndex) {
+  const byEndpoint = new Map<string, Finding>();
+  for (const finding of findings) {
+    for (const witness of [finding.shortestPath, finding.runtimePath]) {
+      if (witness && evidence.nodes.get(witness.nodeId)?.path === finding.path)
+        byEndpoint.set(witness.nodeId, finding);
+    }
+  }
+  return byEndpoint;
+}
+
+export function graphWitness(finding: Finding | undefined, nodeId: string, preferRuntime: boolean) {
+  if (!finding) return;
+  const { shortestPath, runtimePath } = finding;
+  if (runtimePath?.nodeId === nodeId && (preferRuntime || shortestPath.nodeId !== nodeId))
+    return runtimePath;
+  if (shortestPath.nodeId === nodeId) return shortestPath;
+}
+
 export function selectGraphEvidence(
   revision: Pick<
     ImpactRevision,
@@ -40,10 +59,15 @@ export function selectGraphEvidence(
     );
   }
 
-  const candidates = findings.filter(
-    ({ shortestPath, usage: findingUsage }) =>
-      (usage === "all" || usage === findingUsage) && matches(shortestPath.nodeId),
-  );
+  const candidates = findings.flatMap(({ shortestPath, runtimePath, usage: findingUsage }) => {
+    if (usage !== "all" && usage !== findingUsage) return [];
+    if (usage === "runtime") {
+      const witness = runtimePath ?? shortestPath;
+      return matches(witness.nodeId) ? [witness] : [];
+    }
+    if (matches(shortestPath.nodeId)) return [shortestPath];
+    return usage === "all" && runtimePath && matches(runtimePath.nodeId) ? [runtimePath] : [];
+  });
   const matchingRoots = eligibleRoots.filter(({ id }) => matches(id));
   const shownNodes = new Map<string, number>();
   const shownEdges = new Set<string>();
@@ -79,12 +103,8 @@ export function selectGraphEvidence(
   const focused = focus ? add(focus.nodeId, focus.witness) : false;
   let included = 0;
   if (!isolate) {
-    const ordered = [...candidates].sort(
-      (a, b) => a.shortestPath.distance - b.shortestPath.distance,
-    );
-    for (const finding of ordered) {
-      const witness =
-        usage === "runtime" ? (finding.runtimePath ?? finding.shortestPath) : finding.shortestPath;
+    const ordered = [...candidates].sort((a, b) => a.distance - b.distance);
+    for (const witness of ordered) {
       if (add(witness.nodeId, witness)) included++;
     }
     for (const { id } of matchingRoots) {

@@ -1,8 +1,10 @@
 import ts from "typescript";
 
+import { matchesModulePattern } from "./compiler-config.js";
+import type { createTypeScriptProject } from "./compiler-project.js";
 import { unwrapExpression } from "./compiler-symbols.js";
-import { parserLimits, repositoryPath, repositoryRoot } from "./repository-files.js";
-import { SourceParseError } from "./types.js";
+import { parserLimits, repositoryPath } from "./repository-files.js";
+import { sourceLimit } from "./types.js";
 import type { DependencyUncertainty } from "./types.js";
 
 export const missingSymbol = { status: "unresolved", reason: "missing-symbol" } as const;
@@ -11,10 +13,22 @@ export const unindexed = { status: "unresolved", reason: "unindexed-target" } as
 export const dynamic = { status: "dynamic", reason: "runtime-expression" } as const;
 export const ambiguous = { status: "ambiguous", reason: "multiple-targets" } as const;
 
+export type CompilerResolutionHost = ReturnType<typeof createTypeScriptProject>["host"];
+
+export function isCommonJsRequire(callee: ts.Expression, checker: ts.TypeChecker) {
+  const expression = unwrapExpression(callee);
+  // The checker can synthesize a CommonJS require symbol without a declaration.
+  return (
+    ts.isIdentifier(expression) &&
+    expression.text === "require" &&
+    !checker.getSymbolAtLocation(expression)?.declarations?.length
+  );
+}
+
 type Lookup =
   | { symbol: ts.Symbol }
   | { source: ts.SourceFile; name?: string }
-  | { specifier: ts.StringLiteralLike; name?: string };
+  | { specifier: ts.StringLiteralLike; name?: string; commonjs?: boolean };
 
 type NamedExport = { declaration: ts.ExportSpecifier; typeOnly: boolean };
 type Binding = { status: "resolved"; typeOnly: boolean; namedExports?: readonly NamedExport[] } & (
@@ -81,28 +95,16 @@ function isLocalSpecifier(name: string, options: ts.CompilerOptions): boolean {
     return true;
   }
   if (/^[a-z][a-z\d+.-]*:/iu.test(name)) return false;
-  return Object.keys(options.paths ?? {}).some((pattern) => {
-    const wildcard = pattern.indexOf("*");
-    if (wildcard < 0) return name === pattern;
-    const prefix = pattern.slice(0, wildcard);
-    const suffix = pattern.slice(wildcard + 1);
-    return (
-      name.length >= prefix.length + suffix.length &&
-      name.startsWith(prefix) &&
-      name.endsWith(suffix)
-    );
-  });
+  return Object.keys(options.paths ?? {}).some((pattern) => matchesModulePattern(name, pattern));
 }
 
 export function createBindingResolver(
   program: ts.Program,
-  host: ts.ModuleResolutionHost,
+  host: CompilerResolutionHost,
   sources: ReadonlyMap<ts.SourceFile, string>,
   trackNamedExports = false,
 ) {
   const checker = program.getTypeChecker();
-  const options = program.getCompilerOptions();
-  const moduleCache = ts.createModuleResolutionCache(repositoryRoot, (path) => path, options);
   const modules = new WeakMap<ts.StringLiteralLike, ModuleResult>();
   const stars = new WeakMap<ts.SourceFile, readonly ExportStar[]>();
   const commonJsExports = new WeakMap<ts.SymbolTable, boolean>();
@@ -111,7 +113,8 @@ export function createBindingResolver(
 
   function countStep() {
     steps += 1;
-    if (steps > parserLimits.maxBindingSteps) throw new SourceParseError("PARSER_LIMIT");
+    if (steps > parserLimits.maxBindingSteps)
+      sourceLimit("binding-steps", steps, parserLimits.maxBindingSteps);
   }
 
   function hasCommonJsExports(exports: ts.SymbolTable): boolean {
@@ -129,29 +132,29 @@ export function createBindingResolver(
     return found;
   }
 
-  function resolveModule(specifier: ts.StringLiteralLike): ModuleResult {
+  function resolveModule(specifier: ts.StringLiteralLike, commonjs = false): ModuleResult {
     const cached = modules.get(specifier);
     if (cached) return cached;
     const source = specifier.getSourceFile();
-    const { resolvedModule } = ts.resolveModuleName(
+    const { options, resolution, failure } = host.resolveRepositoryModule(
       specifier.text,
       source.fileName,
-      options,
-      host,
-      moduleCache,
-      undefined,
-      program.getModeForUsageLocation(source, specifier),
+      commonjs ? ts.ModuleKind.CommonJS : host.moduleMode(source, specifier),
     );
-    const path = resolvedModule?.resolvedFileName;
+    const path = resolution.resolvedModule?.resolvedFileName;
     const target = path && repositoryPath(path) ? program.getSourceFile(path) : undefined;
     const result: ModuleResult =
-      target && sources.has(target)
-        ? target
-        : path
-          ? unindexed
-          : isLocalSpecifier(specifier.text, options)
-            ? { status: "unresolved", reason: "missing-module" }
-            : { status: "external", reason: "external-module" };
+      target && commonjs && target.isDeclarationFile
+        ? { status: "unresolved", reason: "unsupported-resolution" }
+        : target && sources.has(target)
+          ? target
+          : failure
+            ? { status: "unresolved", reason: failure }
+            : path
+              ? unindexed
+              : isLocalSpecifier(specifier.text, options)
+                ? { status: "unresolved", reason: "missing-module" }
+                : { status: "external", reason: "external-module" };
     modules.set(specifier, result);
     return result;
   }
@@ -249,7 +252,8 @@ export function createBindingResolver(
         continue;
       }
 
-      const source = "source" in lookup ? lookup.source : resolveModule(lookup.specifier);
+      const source =
+        "source" in lookup ? lookup.source : resolveModule(lookup.specifier, lookup.commonjs);
       if ("status" in source) {
         unavailable ??= source;
         continue;

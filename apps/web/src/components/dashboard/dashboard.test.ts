@@ -2,7 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
+  analysisConfigurationHash,
   dependencyImpactAnalysisVersion,
+  labelledImpactAnalysisVersion,
   analysisVersion,
   testImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
@@ -111,15 +113,28 @@ describe("dashboard state rendering", () => {
     expect(html).not.toContain(text);
   });
 
-  it.each([testImpactAnalysisVersion, dependencyImpactAnalysisVersion, analysisVersion])(
+  it.each([
+    testImpactAnalysisVersion,
+    dependencyImpactAnalysisVersion,
+    labelledImpactAnalysisVersion,
+    analysisVersion,
+  ])(
     "renders a backend-generated %s report and keeps exact-diff history browsable",
     (analyzerVersion) => {
       const { baseSha, headSha, repositoryUrl } = job;
       const result = buildImpactReport(
         { baseSha, headSha, repositoryUrl, complete: true, files: [] },
         {
-          base: emptyReportRevision(repositoryUrl, baseSha),
-          head: emptyReportRevision(repositoryUrl, headSha),
+          base: emptyReportRevision(
+            repositoryUrl,
+            baseSha,
+            analysisConfigurationHash(analyzerVersion),
+          ),
+          head: emptyReportRevision(
+            repositoryUrl,
+            headSha,
+            analysisConfigurationHash(analyzerVersion),
+          ),
         },
         undefined,
         analyzerVersion,

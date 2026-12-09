@@ -15,7 +15,14 @@ export type RevisionSnapshotKey = SourceRevision & { analyzerVersion: string; co
 type CompleteRevision = Extract<ReportRevision, { graph: DependencyGraph }>;
 type SnapshotMetadata = Pick<
   CompleteRevision,
-  "inputs" | "testFiles" | "skipped" | "diagnostics" | "diagnosticsTruncated" | "routes"
+  | "inputs"
+  | "testFiles"
+  | "testStems"
+  | "dependencyEvidence"
+  | "skipped"
+  | "diagnostics"
+  | "diagnosticsTruncated"
+  | "routes"
 >;
 type SnapshotRow = RevisionSnapshotKey & {
   graphId: string;

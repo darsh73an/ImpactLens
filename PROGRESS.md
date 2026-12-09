@@ -6,9 +6,9 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 37 of 40, COMPLETED
-- **Current milestone** — Resource limits, queue isolation, retention and operational safety (H7, M8, M11, M13, M15)
-- **Next action** — Day 38 is ready and remains NOT STARTED. Live GitHub OAuth verification is deferred to Day 40.
+- **Current day** — Day 38 of 40, COMPLETED
+- **Current milestone** — Analyzer accuracy and dashboard evidence (M4–M7, M14)
+- **Next action** — Day 39 is ready and remains NOT STARTED. Live GitHub OAuth verification is deferred to Day 40.
 - **Last updated:** 2026-12-09
 
 Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
@@ -154,7 +154,7 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 35 | User ownership, isolated history and account controls | H6 | COMPLETED |
 | 36 | Repository selection, branch/tag selection and history filters | M12 | COMPLETED |
 | 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | COMPLETED |
-| 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | NOT STARTED |
+| 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | COMPLETED |
 | 39 | Benchmark verification and documentation corrections | D1–D7 | NOT STARTED |
 | 40 | Final security, integration and release audit | — | NOT STARTED |
 
@@ -849,3 +849,40 @@ Warm submit-to-commit latency in milliseconds, shown as median / nearest-rank p9
 - `packages/shared/src/analysis.ts`
 - `prisma/migrations/20261209040000_operational_limits/migration.sql`
 - `prisma/schema.prisma`
+
+
+### Day 38 analyzer accuracy and dashboard evidence
+
+The Day 37 baseline was 550 passing tests across 41 files, including 57 service-backed tests. All five findings were reproduced before the affected behavior changed.
+
+| Finding | Root cause and original observation | Day 38 behavior |
+| --- | --- | --- |
+| M4 | Whole-line overlap selected declarations and an ordinal-bearing key joined them across revisions. A same-line edit marked `a`, untouched `b` and the surviving `item` from a removed equivalent sibling as changed. The report had no ambiguity warning. | Compare bounded declaration fingerprints within lexical families and use Git hunks to locate evidence. Skip unchanged same-line declarations. Preserve distinguishable removals on the base graph and report ambiguous sibling correspondence at file level. Existing eager initializer and named re-export checks still apply. |
+| M5 | Only `.test` and `.spec` markers were recognized. The fixture found neither `__tests__/logic.ts` nor `client.integration-test.ts`. | Add directory and integration conventions, helper exclusions, and bounded literal additions from a pinned JSON file. Report discovery, indexing and static-link coverage separately. |
+| M6 | The compiler selected only the root config and ignored project references. The workspace fixture indexed neither referenced project and produced zero dependencies. A literal local `require` reported unsupported syntax. | Select bounded nested configs and local references. Use per-source resolution settings, supported workspaces, aliases and literal local CommonJS module evidence. Report unsupported cases through the virtual repository boundary. |
+| M7 | Uncertain observations spent the confirmed edge budget. A sequence of 20,001 uncertain calls caused `PARSER_LIMIT`. The report dropped the recorded resource, count and maximum. | Give confirmed edges priority within the existing aggregate limits. Deduplicate identical observations, bound uncertainty independently and show omissions. Preserve quantified parser-limit diagnostics in reports. |
+| M14 | Graph selection indexed only the shortest witness endpoint. The runtime-endpoint fixture could not select a valid runtime path. | Index both endpoints for the pinned revision and change the selected node with the path. Both witnesses remain available in the Changes and Graph tabs. |
+
+**Compatibility.** New comparisons use `impact-analysis-v7` and `impact-report-v4`. Graph identities carry `typescript-route-symbols-v3` or `typescript-symbols-v3`, and `typescript-dependencies-v5` with the v2 test-root suffix where applicable. Test-discovery defaults are included in the analysis configuration hash. Repository-specific settings are captured by the Git pins. Historical report versions, IDs, graphs and snapshots retain their keys. The serializer and checksum formats stay at v1 because the metadata extension is additive and incompatible indexes have distinct versioned keys. Migration `20261209050000_dependency_resolution_reasons` extends the unresolved-reason constraint while retaining graph rows and endpoint constraints. The supported matrix is in [README.md](README.md#static-analysis-coverage).
+
+**Express replay.** The Day 37 v6 run preserved the 101-path exact diff, reached the base dependency limit at 20,001 of 20,000 records and returned 4,192 confirmed and 14,623 uncertain head records. Day 38 v7 preserved the exact diff and retained both graphs. It indexed 152 base and 142 head source files, with 4,954 and 4,351 confirmed dependency records respectively. Each revision retained 4,000 uncertain observations. The base omitted 11,662 and the head omitted 10,452. The report remained partial. Measured compiler stages across the two revisions took 3,004 ms in the baseline v6 invocation and 3,848 ms in the v7 invocation. GNU time reported 344,384 KiB peak RSS for the full post-change diagnostic process, which ran two comparison modes. These are single replays of the pinned commits.
+
+**Browser verification.** Headless Chromium 159.0.8154.6 exercised the production report components with real analyzer output. Opening the runtime path from Changes, toggling the two graph paths, reading the pinned source link and selecting the runtime endpoint after filtering all passed.
+
+**Files created.** `packages/code-analyzer/src/compiler-config.ts` and `prisma/migrations/20261209050000_dependency_resolution_reasons/migration.sql`.
+
+**Files updated.**
+
+- `packages/code-analyzer/src/` — `compiler-bindings.ts`, `compiler-dependencies.ts`, `compiler-project.ts`, `compiler-routes.ts`, `compiler-symbols.ts`, `express-routes.ts`, `index.ts`, `repository-files.ts`, `route-context.ts` and `types.ts`. Fixtures and tests in `packages/code-analyzer/test/` — `day14-fixture.ts`, `dependencies.test.ts` and `parser.test.ts`.
+- `packages/graph-engine/src/model.ts` and `packages/shared/src/analysis.ts` carry graph metadata and versioned configuration identity.
+- `apps/worker/src/` — `analysis-pipeline.ts`, `analysis-worker.ts`, `comparison-impact.ts`, `impact-report.ts`, `revision-snapshot-store.ts`, `revision-sources.ts`, `test-discovery.ts` and `test-recommendations.ts`. Fixtures and tests in `apps/worker/test/` — `analysis-jobs.integration.test.ts`, `impact-report-fixture.ts`, `impact-report.test.ts` and `test-recommendations.test.ts`.
+- `apps/web/src/components/dashboard/` — `dashboard.test.ts`, `report/graph.tsx`, `report/report.tsx`, `report/tests.tsx` and `report/warnings.tsx`. Report readers and graph-selection code in `apps/web/src/lib/` — `comparison-summary.ts`, `impact-graph.ts` and `impact-graph.test.ts`.
+- `README.md`, `PLAN.md` and `PROGRESS.md`.
+
+**Remaining limits.** Equal sibling declarations can remain ambiguous. Nested compiler projects share one checker context. Unsupported workspace export maps and deeper excluded TypeScript require chains can stay unresolved. Tests provide static evidence only. The Express report remains partial because uncertainty exceeded its independent budget and some changed paths fell outside source mapping.
+
+**Verification.** On Node v22.23.5, `npm test -- --maxWorkers=1` passed **561 tests across 41 files**, including **58 service-backed integration tests across seven files**, with **0 failures and 0 skips**. A repeat with a per-file reporter confirmed the totals. The suite used three migrated disposable databases on UTC PostgreSQL 18.6 and isolated Redis 8.0.5. The UTC setting matches the Docker installation and resolved an initial fixture failure when PostgreSQL inherited Asia/Kolkata. The real Git, queue and PostgreSQL fixtures verified owner-scoped reports, stable historical v4–v6 execution IDs and report reads, conservative runtime test-gap eligibility, and the two graph witnesses for one affected file. Compatible two-hit snapshot replay made zero compiler requests and produced byte-identical report JSON and identical graphs. The test services and Chromium harness were cleaned up.
+
+**Quality gates.** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build` and `git diff --check` passed.
+
+**Handoff.** Day 39 is ready and remains NOT STARTED. Live GitHub OAuth verification remains on Day 40. Suggested commit message is `feat: improve analyzer accuracy and dashboard evidence`.

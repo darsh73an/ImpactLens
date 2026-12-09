@@ -88,21 +88,25 @@ const symbolData = z
       .nullable(),
     range,
     nameRange: range.optional(),
+    correspondence: z.object({ group: hex, content: hex.optional() }).optional(),
     exports: z
       .array(z.object({ name: symbolName, typeOnly: z.boolean() }))
       .max(graphLimits.maxSymbols),
   })
-  .transform(({ name, kind, declarationSpace, scope, range, nameRange, exports }) => ({
-    name,
-    kind,
-    ...(declarationSpace && { declarationSpace }),
-    scope,
-    range,
-    ...(nameRange ? { nameRange } : {}),
-    exports: exports.sort(
-      (a, b) => compareText(a.name, b.name) || Number(a.typeOnly) - Number(b.typeOnly),
-    ),
-  }));
+  .transform(
+    ({ name, kind, declarationSpace, scope, range, nameRange, correspondence, exports }) => ({
+      name,
+      kind,
+      ...(declarationSpace && { declarationSpace }),
+      scope,
+      range,
+      ...(nameRange ? { nameRange } : {}),
+      ...(correspondence && { correspondence }),
+      exports: exports.sort(
+        (a, b) => compareText(a.name, b.name) || Number(a.typeOnly) - Number(b.typeOnly),
+      ),
+    }),
+  );
 
 const node = { id: hex, key: hex, ...sourceFile.shape };
 export const nodeSchema = z.discriminatedUnion("kind", [
@@ -144,6 +148,8 @@ const uncertainty = [
       "type-only-binding",
       "incompatible-call-target",
       "unsupported-syntax",
+      "outside-repository",
+      "unsupported-resolution",
     ]),
   },
   { status: z.literal("external"), reason: z.literal("external-module") },

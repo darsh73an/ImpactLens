@@ -3,7 +3,7 @@ import ts from "typescript";
 import { isConst, isInlineHandler, visitRouteNodes } from "./route-context.js";
 import type { RouteContext, RouteDeclarations } from "./route-context.js";
 import { unwrapExpression } from "./compiler-symbols.js";
-import { SourceParseError } from "./types.js";
+import { sourceLimit } from "./types.js";
 import type { ApiRoute, RouteObservation } from "./types.js";
 
 const framework = "express";
@@ -53,7 +53,7 @@ function topLevelBinding(node: ts.VariableDeclaration) {
 function pathTemplate(node: ts.Expression) {
   const value = unwrapExpression(node);
   if (!ts.isStringLiteralLike(value)) return;
-  if (value.text.length > 4_096) throw new SourceParseError("PARSER_LIMIT");
+  if (value.text.length > 4_096) sourceLimit("route-path-length", value.text.length, 4_096);
   // Support plain segments and simple named parameters across Express versions.
   if (
     /^\/(?:[a-zA-Z0-9_.~%-]+|:[a-zA-Z_][a-zA-Z_0-9]*)(?:\/(?:[a-zA-Z0-9_.~%-]+|:[a-zA-Z_][a-zA-Z_0-9]*))*\/?$/u.test(
@@ -67,7 +67,7 @@ function pathTemplate(node: ts.Expression) {
 
 function joinPath(prefix: string, path: string) {
   const joined = prefix.replace(/\/$/u, "") + (path === "/" && prefix !== "/" ? "" : path);
-  if (joined.length > 4_096) throw new SourceParseError("PARSER_LIMIT");
+  if (joined.length > 4_096) sourceLimit("route-path-length", joined.length, 4_096);
   return joined || "/";
 }
 
@@ -89,7 +89,7 @@ export function collectExpressRoutes(context: RouteContext) {
   const { checker, countStep, resolve, bindingAt, sources, sourceOf } = context;
   const routers = new Map<ts.VariableDeclaration, Router>();
   const mounted = new Set<Router>();
-  const callbacks = new Set<ts.Node>();
+  const callbacks = new Map<ts.Node, string | undefined>();
 
   function observe(
     node: ts.Node,
@@ -195,7 +195,16 @@ export function collectExpressRoutes(context: RouteContext) {
 
   function trackCallback(argument: ts.Expression) {
     const expression = unwrapExpression(argument);
-    if (isInlineHandler(expression)) callbacks.add(expression);
+    if (!isInlineHandler(expression)) return;
+    const call = argument.parent;
+    const path =
+      ts.isCallExpression(call) && call.arguments.length && pathTemplate(call.arguments[0]);
+    const callee = ts.isCallExpression(call) && call.expression;
+    const anchor =
+      path && callee && ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)
+        ? JSON.stringify([callee.expression.text, callee.name.text, path])
+        : undefined;
+    callbacks.set(expression, anchor);
   }
 
   function use(owner: Router, call: ts.CallExpression) {
@@ -412,7 +421,7 @@ export function collectExpressRoutes(context: RouteContext) {
             observe(mount.call, "ambiguous", "mount-cycle");
             continue;
           }
-          if (chain.length >= 32) throw new SourceParseError("PARSER_LIMIT");
+          if (chain.length >= 32) sourceLimit("route-mount-depth", chain.length + 1, 32);
           pending.push({
             router: mount.child,
             prefix: joinPath(prefix, mount.path),

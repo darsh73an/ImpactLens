@@ -53,6 +53,20 @@ export function EvidenceWarnings({ report, pins }: { report: SavedImpactReport; 
                   <Icon name="warning" /> Analyzer stage unavailable · <code>{unavailable}</code>
                 </p>
               )}
+              {revision.parserLimit && (
+                <p className="report-muted">
+                  {humanize(revision.parserLimit.resource)} reached{" "}
+                  {revision.parserLimit.observed.toLocaleString()}. The configured maximum is{" "}
+                  {revision.parserLimit.maximum.toLocaleString()}.
+                </p>
+              )}
+              {!!revision.dependencyEvidence?.omitted && (
+                <p className="notice notice-warning">
+                  <Icon name="warning" /> The analyzer omitted{" "}
+                  {revision.dependencyEvidence.omitted.toLocaleString()} uncertain dependency
+                  observations at its evidence limits. Confirmed dependencies remain available.
+                </p>
+              )}
               {traversal && (
                 <p className="report-muted">
                   Traversal visited {traversal.visitedNodes} nodes and examined{" "}

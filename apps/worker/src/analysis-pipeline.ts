@@ -1,11 +1,12 @@
-import { SourceParseError, typeScriptAnalyzer } from "@impactlens/code-analyzer";
+import { parserLimits, SourceParseError, typeScriptAnalyzer } from "@impactlens/code-analyzer";
 import type { RouteAnalyzer, SourceRevision } from "@impactlens/code-analyzer";
 import { buildDependencyGraph, DependencyGraphError } from "@impactlens/graph-engine";
 import type { ImpactOptions } from "@impactlens/graph-engine";
 import {
-  analysisConfigHash,
+  analysisConfigurationHash,
   analysisVersion,
   dependencyImpactAnalysisVersion,
+  labelledImpactAnalysisVersion,
   testImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 import { performance } from "node:perf_hooks";
@@ -24,25 +25,48 @@ import type {
   SnapshotLookup,
   SnapshotPublication,
 } from "./revision-snapshot-store.js";
-import { testSourceStem } from "./test-discovery.js";
+import {
+  previousTestDiscovery,
+  readTestDiscovery,
+  testDiscoveryConfigPath,
+  testSourceStem,
+} from "./test-discovery.js";
 
 async function analyzeRevision(
-  { files, omissions, otherFiles }: RevisionSources,
+  sources: RevisionSources,
   revision: SourceRevision,
   analyzer: RouteAnalyzer,
   indexTests: boolean,
+  version: string,
   timings?: AnalysisTimings,
 ): Promise<ReportRevision> {
+  const { files, omissions, otherFiles } = sources;
   const inputs = { selectedFiles: files.length, omissions, otherFiles };
-  const testRoots = indexTests
-    ? files.filter(({ path }) => testSourceStem(path)).map(({ path }) => path)
+  const discovery =
+    version === analysisVersion
+      ? readTestDiscovery(sources)
+      : { patterns: previousTestDiscovery, issue: undefined };
+  const testStems = indexTests
+    ? Object.fromEntries(
+        [...files, ...omissions].flatMap(({ path }) => {
+          const stem = testSourceStem(path, discovery.patterns);
+          return stem ? [[path, stem] as const] : [];
+        }),
+      )
     : undefined;
-  const testFiles =
-    testRoots &&
-    [
-      ...testRoots,
-      ...omissions.filter(({ path }) => testSourceStem(path)).map(({ path }) => path),
-    ].sort();
+  const testRoots =
+    testStems && files.filter(({ path }) => Object.hasOwn(testStems, path)).map(({ path }) => path);
+  const testFiles = testStems && Object.keys(testStems).sort();
+  const discoveryDiagnostics = discovery.issue
+    ? [
+        {
+          code: discovery.issue,
+          path: testDiscoveryConfigPath,
+          phase: "configuration" as const,
+          severity: "warning" as const,
+        },
+      ]
+    : [];
   let analysis;
   const compilerStarted = timings ? performance.now() : 0;
   if (timings) timings.compilerRequests = (timings.compilerRequests ?? 0) + 1;
@@ -51,7 +75,7 @@ async function analyzeRevision(
     analysis = indexTests
       ? {
           ...indexed,
-          dependencyAnalyzerVersion: `${indexed.dependencyAnalyzerVersion}-test-roots-v1`,
+          dependencyAnalyzerVersion: `${indexed.dependencyAnalyzerVersion}-test-roots-${version === analysisVersion ? "v2" : "v1"}`,
         }
       : indexed;
   } catch (error) {
@@ -62,8 +86,10 @@ async function analyzeRevision(
       return {
         inputs,
         testFiles,
+        testStems,
+        parserLimit: error.limit,
         skipped: [],
-        diagnostics: [],
+        diagnostics: discoveryDiagnostics,
         diagnosticsTruncated: false,
         unavailable: error.code,
       };
@@ -84,16 +110,23 @@ async function analyzeRevision(
   const coverage = {
     inputs,
     testFiles,
+    testStems,
     skipped,
-    diagnostics: analysis.diagnostics,
-    diagnosticsTruncated: analysis.diagnosticsTruncated,
+    diagnostics: [...discoveryDiagnostics, ...analysis.diagnostics].slice(
+      0,
+      parserLimits.maxDiagnostics,
+    ),
+    diagnosticsTruncated:
+      analysis.diagnosticsTruncated ||
+      discoveryDiagnostics.length + analysis.diagnostics.length > parserLimits.maxDiagnostics,
+    dependencyEvidence: analysis.dependencyEvidence,
   };
   try {
     const graph = timeStage(timings, "graph", () =>
       buildDependencyGraph(
         {
           ...revision,
-          configHash: analysisConfigHash,
+          configHash: analysisConfigurationHash(version),
           symbolAnalyzerVersion: analysis.analyzerVersion,
           dependencyAnalyzerVersion: analysis.dependencyAnalyzerVersion,
         },
@@ -157,6 +190,7 @@ export async function analyzeComparisonSources(
     { repositoryId, commitSha: diff.baseSha },
     analyzer,
     true,
+    analysisVersion,
   );
   const head =
     diff.baseSha === diff.headSha
@@ -166,6 +200,7 @@ export async function analyzeComparisonSources(
           { repositoryId, commitSha: diff.headSha },
           analyzer,
           true,
+          analysisVersion,
         );
   return prepareComparisonImpact(diff, base, head, options).report;
 }
@@ -216,6 +251,7 @@ export async function preparePinnedImpact(
   const equal = baseSha === headSha;
   const indexTests =
     version === analysisVersion ||
+    version === labelledImpactAnalysisVersion ||
     version === dependencyImpactAnalysisVersion ||
     version === testImpactAnalysisVersion;
   const snapshotStore = version === analysisVersion ? snapshots : undefined;
@@ -223,7 +259,7 @@ export async function preparePinnedImpact(
     repositoryId,
     commitSha: baseSha,
     analyzerVersion: version,
-    configHash: analysisConfigHash,
+    configHash: analysisConfigurationHash(version),
   };
   const headKey = { ...baseKey, commitSha: headSha };
   const baseLookup = await lookupSnapshot(snapshotStore, baseKey, timings);
@@ -264,6 +300,7 @@ export async function preparePinnedImpact(
       { repositoryId, commitSha },
       analyzer,
       indexTests,
+      version,
       timings,
     );
     if (snapshotStore && lookup.status !== "unavailable") {

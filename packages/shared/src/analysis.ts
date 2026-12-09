@@ -15,11 +15,31 @@ export const factorImpactAnalysisVersion = "impact-analysis-v2";
 export const scoringImpactAnalysisVersion = "impact-analysis-v3";
 export const testImpactAnalysisVersion = "impact-analysis-v4";
 export const dependencyImpactAnalysisVersion = "impact-analysis-v5";
-export const analysisVersion = "impact-analysis-v6";
+export const labelledImpactAnalysisVersion = "impact-analysis-v6";
+export const analysisVersion = "impact-analysis-v7";
 export const previousImpactReportVersion = "impact-report-v1";
 export const testImpactReportVersion = "impact-report-v2";
-export const impactReportVersion = "impact-report-v3";
-export const analysisConfigHash = sha256(JSON.stringify({}));
+export const labelledImpactReportVersion = "impact-report-v3";
+export const impactReportVersion = "impact-report-v4";
+export const defaultTestDiscovery = {
+  suffixes: [
+    ".integration.test",
+    ".integration.spec",
+    ".integration-test",
+    ".integration-spec",
+    "-integration-test",
+    "-integration-spec",
+    ".test",
+    ".spec",
+  ],
+  directories: ["__tests__"],
+} as const;
+const legacyAnalysisConfigHash = sha256(JSON.stringify({}));
+export const analysisConfigHash = sha256(JSON.stringify({ testDiscovery: defaultTestDiscovery }));
+
+export function analysisConfigurationHash(version: string) {
+  return version === analysisVersion ? analysisConfigHash : legacyAnalysisConfigHash;
+}
 export const analysisIdPattern = /^analysis-[0-9a-f]{64}(?![\s\S])/;
 export const analysisQueueName = "analysis";
 export const maxReportBytes = 32 * 1024 * 1024;
@@ -64,7 +84,7 @@ function sha256(value: string) {
 export function analysisIdentity(
   { repositoryUrl, baseSha, headSha }: PinnedComparison,
   analyzerVersion = analysisVersion,
-  configHash = analysisConfigHash,
+  configHash = analysisConfigurationHash(analyzerVersion),
 ) {
   const id = `analysis-${sha256(JSON.stringify([repositoryUrl, baseSha, headSha, analyzerVersion, configHash]))}`;
   return { id, repositoryUrl, baseSha, headSha, analyzerVersion, configHash };

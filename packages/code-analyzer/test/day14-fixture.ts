@@ -101,13 +101,13 @@ export const expectedEdges = [
   'react/badge.jsx:1 IMPORTS/export-binding "formatLabel as format" -> core/format.js:5 formatLabel',
   'react/badge.jsx:4 Badge CALLS/call "format" -> core/format.js:1 format',
   'react/badge.jsx:4 Badge REFERENCES/export-binding "format" -> core/format.js:5 formatLabel',
+  String.raw`legacy.cjs:1 model IMPORTS/commonjs "require(\"./core/model\")" -> core/model.ts`,
 ];
 
 export const expectedUncertainties = [
   'express/server.js:1 IMPORTS/import "express" -> external/external-module',
   'express/server.js:4 app CALLS/call "express" -> external/external-module',
   'express/server.js:5 CALLS/call "app.get" -> dynamic/runtime-expression',
-  String.raw`legacy.cjs:1 model IMPORTS/commonjs "require(\"./core/model\")" -> unresolved/unsupported-syntax`,
   'uncertain.ts:1 IMPORTS/import "broken" -> unresolved/unindexed-target',
   'uncertain.ts:2 IMPORTS/import "ghost" -> unresolved/missing-module',
   'uncertain.ts:3 IMPORTS/import "absent" -> unresolved/missing-symbol',

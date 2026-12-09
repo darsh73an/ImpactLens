@@ -24,7 +24,11 @@ export async function readRevisionSources(
   const ordered = [...tree.values()].sort((a, b) => {
     // Keep conventional compiler and module configuration ahead of source and auxiliary JSON.
     const priority = (path: string) =>
-      /(?:^|\/)(?:tsconfig|jsconfig|package)\.json$/u.test(path) ? 0 : supports(path) ? 1 : 2;
+      /(?:^|\/)(?:tsconfig|jsconfig|package|impactlens\.tests)\.json$/u.test(path)
+        ? 0
+        : supports(path)
+          ? 1
+          : 2;
     return priority(a.path) - priority(b.path) || (a.path < b.path ? -1 : 1);
   });
 

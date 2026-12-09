@@ -1,16 +1,19 @@
 import ts from "typescript";
 
+import type { CompilerResolutionHost } from "./compiler-bindings.js";
+
 import {
   ambiguous,
   createBindingResolver,
   dynamic,
+  isCommonJsRequire,
   missingSymbol,
   unindexed,
   unsupported,
 } from "./compiler-bindings.js";
 import { sourceRange, unwrapExpression } from "./compiler-symbols.js";
 import { parserLimits } from "./repository-files.js";
-import { SourceParseError } from "./types.js";
+import { sourceLimit } from "./types.js";
 import type {
   DependencyEvidence,
   DependencyIndex,
@@ -117,7 +120,7 @@ function hasDeclareModifier(node: ts.ClassLikeDeclaration) {
 
 export function resolveTypeScriptDependencies(
   program: ts.Program,
-  host: ts.ModuleResolutionHost,
+  host: CompilerResolutionHost,
   declarations: ReadonlyMap<ts.Node, SourceSymbol>,
   sources: ReadonlyMap<ts.SourceFile, string>,
 ): DependencyIndex {
@@ -128,8 +131,12 @@ export function resolveTypeScriptDependencies(
     true,
   );
   const dependencies: StaticDependency[] = [];
+  const uncertainSizes: number[] = [];
   const expressions = new WeakMap<ts.Node, BindingResult>();
-  let outputBytes = 0;
+  let confirmed = 0;
+  let confirmedBytes = 0;
+  let uncertainBytes = 0;
+  let omitted = 0;
 
   function symbolAt(node: ts.Node) {
     return ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
@@ -183,22 +190,30 @@ export function resolveTypeScriptDependencies(
   function addFile(source: ts.SourceFile, path: string) {
     const covered = new Set<ts.Node>();
 
+    // An observation's location and role are evidence. Coalesce only identical records.
+    const seen = new Set<string>();
     function append(dependency: StaticDependency) {
-      outputBytes += Buffer.byteLength(JSON.stringify(dependency));
-      if (dependencies.length >= parserLimits.maxDependencies) {
-        throw new SourceParseError("PARSER_LIMIT", {
-          resource: "dependency-records",
-          observed: dependencies.length + 1,
-          maximum: parserLimits.maxDependencies,
-        });
+      const key = JSON.stringify(dependency);
+      if (seen.has(key)) return;
+      const bytes = Buffer.byteLength(key);
+      if (dependency.status === "resolved") {
+        if (++confirmed > parserLimits.maxDependencies)
+          sourceLimit("dependency-records", confirmed, parserLimits.maxDependencies);
+        confirmedBytes += bytes;
+        if (confirmedBytes > parserLimits.maxDependencyBytes)
+          sourceLimit("dependency-bytes", confirmedBytes, parserLimits.maxDependencyBytes);
+      } else {
+        if (
+          uncertainSizes.length >= parserLimits.maxUncertainDependencies ||
+          uncertainBytes + bytes > parserLimits.maxUncertainDependencyBytes
+        ) {
+          omitted++;
+          return;
+        }
+        uncertainSizes.push(bytes);
+        uncertainBytes += bytes;
       }
-      if (outputBytes > parserLimits.maxDependencyBytes) {
-        throw new SourceParseError("PARSER_LIMIT", {
-          resource: "dependency-bytes",
-          observed: outputBytes,
-          maximum: parserLimits.maxDependencyBytes,
-        });
-      }
+      seen.add(key);
       dependencies.push(dependency);
     }
 
@@ -268,7 +283,8 @@ export function resolveTypeScriptDependencies(
         ...endpoint,
       };
       append(dependency);
-      if (binding.status !== "resolved" || (!typeOnly && isTypeOnlyBinding(binding))) return;
+      if (binding.status !== "resolved" || (!typeOnly && isTypeOnlyBinding(binding)))
+        return dependency;
       for (const alias of binding.namedExports ?? []) {
         const target = declarations.get(alias.declaration);
         if (!target || target === owner) continue;
@@ -283,6 +299,7 @@ export function resolveTypeScriptDependencies(
           target: { path: target.path, symbolId: target.id },
         });
       }
+      return dependency;
     }
 
     function moduleEdge(
@@ -292,7 +309,14 @@ export function resolveTypeScriptDependencies(
       typeOnly: boolean,
       lookup: Lookup | undefined,
     ) {
-      record(node, owner, "IMPORTS", evidence, typeOnly, lookup ? resolve(lookup) : unsupported);
+      return record(
+        node,
+        owner,
+        "IMPORTS",
+        evidence,
+        typeOnly,
+        lookup ? resolve(lookup) : unsupported,
+      );
     }
 
     function use(
@@ -352,9 +376,9 @@ export function resolveTypeScriptDependencies(
           for (const binding of exportClause.elements) {
             const specifierTypeOnly = isTypeOnly || binding.isTypeOnly;
             const bindingOwner = declarations.get(binding) ?? owner;
-            const primaryIndex = dependencies.length;
+            let primary;
             if (moduleSpecifier) {
-              moduleEdge(
+              primary = moduleEdge(
                 binding,
                 bindingOwner,
                 "re-export",
@@ -369,13 +393,20 @@ export function resolveTypeScriptDependencies(
             } else {
               const symbol = checker.getExportSpecifierLocalTargetSymbol(binding);
               const result = symbol ? resolve({ symbol }) : missingSymbol;
-              record(binding, bindingOwner, "REFERENCES", "export", specifierTypeOnly, result);
+              primary = record(
+                binding,
+                bindingOwner,
+                "REFERENCES",
+                "export",
+                specifierTypeOnly,
+                result,
+              );
             }
             if (bindingOwner !== owner) {
               // Preserve the original module-level relationship for consumers that
               // import the barrel as a module, including side-effect-only imports.
               append({
-                ...dependencies[primaryIndex],
+                ...primary,
                 source: owner ? { path, symbolId: owner.id } : { path },
               });
             }
@@ -446,23 +477,12 @@ export function resolveTypeScriptDependencies(
         const expression = unwrapExpression(callee);
         if (expression.kind === ts.SyntaxKind.ImportKeyword) {
           record(node, owner, "IMPORTS", "dynamic-import", false, dynamic);
-        } else if (
-          ts.isCallExpression(node) &&
-          ts.isIdentifier(expression) &&
-          expression.text === "require" &&
-          // The checker can synthesize a CommonJS require symbol without a declaration.
-          !symbolAt(expression)?.declarations?.length
-        ) {
+        } else if (ts.isCallExpression(node) && isCommonJsRequire(expression, checker)) {
           covered.add(expression);
           const argument = node.arguments.at(0);
-          record(
-            node,
-            owner,
-            "IMPORTS",
-            "commonjs",
-            false,
-            argument && ts.isStringLiteralLike(argument) ? unsupported : dynamic,
-          );
+          if (argument && ts.isStringLiteralLike(argument) && node.arguments.length === 1)
+            moduleEdge(node, owner, "commonjs", false, { specifier: argument, commonjs: true });
+          else record(node, owner, "IMPORTS", "commonjs", false, dynamic);
         } else use(callee, owner, "CALLS", ts.isNewExpression(node) ? "construct" : "call", false);
       } else if (ts.isJsxOpeningLikeElement(node)) {
         const { tagName } = node;
@@ -591,5 +611,31 @@ export function resolveTypeScriptDependencies(
   }
 
   for (const [source, path] of sources) addFile(source, path);
-  return { dependencyAnalyzerVersion: "typescript-dependencies-v4", dependencies };
+  // Confirmed records have priority within the existing graph and transfer ceilings.
+  let uncertain = 0;
+  let outputBytes = confirmedBytes;
+  const retained = dependencies.filter(({ status }) => {
+    if (status === "resolved") return true;
+    const bytes = uncertainSizes[uncertain++];
+    if (
+      confirmed + uncertain > parserLimits.maxDependencies ||
+      outputBytes + bytes > parserLimits.maxDependencyBytes
+    ) {
+      omitted++;
+      return false;
+    }
+    outputBytes += bytes;
+    return true;
+  });
+  return {
+    dependencyAnalyzerVersion: "typescript-dependencies-v5",
+    dependencies: retained,
+    dependencyEvidence: {
+      confirmed,
+      uncertain: retained.length - confirmed,
+      omitted,
+      maxUncertainRecords: parserLimits.maxUncertainDependencies,
+      maxUncertainBytes: parserLimits.maxUncertainDependencyBytes,
+    },
+  };
 }

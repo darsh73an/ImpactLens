@@ -206,7 +206,7 @@ export function Tests({
             <details key={side} className="report-disclosure">
               <summary>
                 {humanize(side)} test discovery · {revision.indexed} of {revision.discovered}{" "}
-                indexed
+                indexed{revision.discoveryComplete === false ? " · Incomplete discovery" : ""}
               </summary>
               <div className="report-row-detail">
                 <p className="report-muted">

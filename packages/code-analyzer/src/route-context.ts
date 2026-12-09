@@ -1,8 +1,10 @@
 import ts from "typescript";
 
+import type { CompilerResolutionHost } from "./compiler-bindings.js";
+
 import { createBindingResolver } from "./compiler-bindings.js";
 import { sourceRange, unwrapExpression } from "./compiler-symbols.js";
-import { SourceParseError } from "./types.js";
+import { sourceLimit } from "./types.js";
 import type { ApiRoute, RouteObservation, RouteSource, SourceSymbol } from "./types.js";
 
 const maxRecords = 4_000;
@@ -38,7 +40,7 @@ export function isInlineHandler(node: ts.Node): node is ts.ArrowFunction | ts.Fu
 
 export function createRouteContext(
   program: ts.Program,
-  host: ts.ModuleResolutionHost,
+  host: CompilerResolutionHost,
   sources: ReadonlyMap<ts.SourceFile, string>,
 ) {
   const bindings = createBindingResolver(program, host, sources, true);
@@ -192,9 +194,9 @@ export function createRouteContext(
   let bytes = 0;
   function record<T>(collection: T[], entry: T) {
     bytes += Buffer.byteLength(JSON.stringify(entry));
-    if (routes.length + routeObservations.length >= maxRecords || bytes > maxBytes) {
-      throw new SourceParseError("PARSER_LIMIT");
-    }
+    const count = routes.length + routeObservations.length + 1;
+    if (count > maxRecords) sourceLimit("route-records", count, maxRecords);
+    if (bytes > maxBytes) sourceLimit("route-bytes", bytes, maxBytes);
     collection.push(entry);
   }
   return {

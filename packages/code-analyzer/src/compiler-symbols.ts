@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import ts from "typescript";
 
 import { parserLimits } from "./repository-files.js";
-import { SourceParseError } from "./types.js";
+import { sourceLimit } from "./types.js";
 import type {
   ParsedSource,
   SourceRange,
@@ -20,7 +20,8 @@ type Declaration = {
   span?: ts.Node;
   modifierOwner?: ts.Node;
 };
-type Scope = SourceSymbol["scope"];
+type Scope = NonNullable<SourceSymbol["scope"]>;
+type LexicalScope = { identity: Scope; family: string };
 type ExportName = SourceSymbol["exports"][number];
 
 export function unwrapExpression(expression: ts.Expression): ts.Expression;
@@ -236,14 +237,16 @@ export function createSymbolIndex(
   program: ts.Program,
   revision: SourceRevision,
   trackNodes = false,
-  routeCallbacks?: ReadonlySet<ts.Node>,
+  routeCallbacks?: ReadonlyMap<ts.Node, string | undefined>,
 ) {
-  const analyzerVersion = routeCallbacks ? "typescript-route-symbols-v2" : "typescript-symbols-v2";
+  const analyzerVersion = routeCallbacks ? "typescript-route-symbols-v3" : "typescript-symbols-v3";
   const symbols: SourceSymbol[] = [];
   const declarations = new Map<ts.Node, SourceSymbol>();
   const symbolFilesSkipped: string[] = [];
   const result: SymbolIndex = { revision, analyzerVersion, symbols, symbolFilesSkipped };
   let outputBytes = 0;
+  // Nested spans overlap. Cap total hashing work even for deeply nested declarations.
+  let remainingSpanUnits = 2 * parserLimits.maxTreeBytes;
 
   function addFile(source: ts.SourceFile, { path, language }: ParsedSource) {
     const checker = program.getTypeChecker();
@@ -257,7 +260,11 @@ export function createSymbolIndex(
       return previous === 0 ? group : hash([group, previous]);
     }
 
-    function visit(node: ts.Node, scope: Scope, erased: boolean): Scope {
+    function visit(
+      node: ts.Node,
+      scope: LexicalScope | null,
+      erased: boolean,
+    ): LexicalScope | null {
       const modifiers = modifiersOf(node);
       const candidate =
         describeDeclaration(node, modifiers) ??
@@ -268,15 +275,22 @@ export function createSymbolIndex(
         const kind = unnamedScope(node);
         if (!kind) return scope;
         return {
-          key: keyFor([scope?.key ?? null, "scope", kind]),
-          kind,
-          symbolKey: scope?.symbolKey,
+          identity: {
+            key: keyFor([scope?.identity.key ?? null, "scope", kind]),
+            kind,
+            symbolKey: scope?.identity.symbolKey,
+          },
+          family: hash([scope?.family ?? null, "scope", kind]),
         };
       }
 
       const { kind } = candidate;
       const isStatic = modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword);
-      const key = keyFor([scope?.key ?? null, kind, name, discriminator(node, source, isStatic)]);
+      const declaration = discriminator(node, source, isStatic);
+      const registration = routeCallbacks?.get(node);
+      const signature = registration ? hash([declaration, registration]) : declaration;
+      const key = keyFor([scope?.identity.key ?? null, kind, name, signature]);
+      const family = hash([scope?.family ?? null, kind, name, signature]);
       const declarationModifiers = candidate.modifierOwner
         ? modifiersOf(candidate.modifierOwner)
         : modifiers;
@@ -306,6 +320,24 @@ export function createSymbolIndex(
       if (ts.isExportSpecifier(node)) {
         addExport(name, ts.isTypeOnlyImportOrExportDeclaration(node));
       }
+      const span = candidate.span ?? node;
+      // Named bindings have their own source text even when the report displays the whole clause.
+      const textSpan = ts.isExportSpecifier(node) ? node : span;
+      const start = textSpan.getStart(source);
+      const end = textSpan.getEnd();
+      const shared = ts.isExportSpecifier(node) ? node.parent.parent.moduleSpecifier : undefined;
+      const cost = end - start + (shared ? shared.end - shared.pos : 0);
+      const content =
+        cost <= remainingSpanUnits
+          ? hash([
+              source.text.slice(start, end),
+              ...(shared ? [shared.getText(source)] : []),
+              ts.isExportSpecifier(node) && node.parent.parent.isTypeOnly ? "export-type" : null,
+              ...declarationModifiers.map(({ kind }) => kind),
+              ts.isVariableDeclaration(span) ? span.parent.flags & ts.NodeFlags.BlockScoped : null,
+            ])
+          : undefined;
+      if (content) remainingSpanUnits -= cost;
       const symbol: SourceSymbol = {
         ...revision,
         analyzerVersion,
@@ -315,7 +347,8 @@ export function createSymbolIndex(
         language,
         name,
         kind,
-        scope,
+        scope: scope?.identity ?? null,
+        correspondence: { group: family, ...(content && { content }) },
         declarationSpace: declarationSpace(
           node,
           checker,
@@ -323,24 +356,29 @@ export function createSymbolIndex(
             (ts.isPropertyDeclaration(node) &&
               modifiers.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword)),
         ),
-        range: sourceRange(source, candidate.span ?? node),
+        range: sourceRange(source, span),
         nameRange: nameNode ? sourceRange(source, nameNode) : undefined,
         exports: [...exports.values()],
       };
       outputBytes += Buffer.byteLength(JSON.stringify(symbol));
-      if (symbols.length >= parserLimits.maxSymbols || outputBytes > parserLimits.maxSymbolBytes) {
-        throw new SourceParseError("PARSER_LIMIT");
-      }
+      if (symbols.length >= parserLimits.maxSymbols)
+        sourceLimit("symbol-records", symbols.length + 1, parserLimits.maxSymbols);
+      if (outputBytes > parserLimits.maxSymbolBytes)
+        sourceLimit("symbol-bytes", outputBytes, parserLimits.maxSymbolBytes);
       symbols.push(symbol);
       if (trackNodes) declarations.set(node, symbol);
-      return { key, kind, symbolKey: key };
+      return { identity: { key, kind, symbolKey: key }, family };
     }
 
     const options = program.getCompilerOptions();
     const preserveConstEnums =
       options.preserveConstEnums ?? (options.isolatedModules || options.verbatimModuleSyntax);
     const pending = [
-      { node: source as ts.Node, scope: null as Scope, erased: source.isDeclarationFile },
+      {
+        node: source as ts.Node,
+        scope: null as LexicalScope | null,
+        erased: source.isDeclarationFile,
+      },
     ];
     while (pending.length) {
       const current = pending.pop();

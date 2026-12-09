@@ -216,7 +216,7 @@ export function Report({
         )}
         {section === "graph" && report && indexes && (
           <Graph
-            key={`${side}/${focus?.nodeId ?? ""}`}
+            key={`${side}/${report.revisions[side].commitSha}/${focus?.nodeId ?? ""}/${focus?.witness?.steps.join() ?? ""}`}
             revision={report.revisions[side]}
             evidence={indexes[side]}
             side={side}

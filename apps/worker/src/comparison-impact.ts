@@ -19,7 +19,9 @@ type MappingOmission = {
   reason:
     | Extract<ChangedFile["analysis"], { status: "skipped" }>["reason"]
     | "not-indexed"
-    | "index-skipped";
+    | "index-skipped"
+    | "ambiguous-declaration"
+    | "declaration-evidence-unavailable";
 };
 
 function compareText(a: string, b: string) {
@@ -28,7 +30,6 @@ function compareText(a: string, b: string) {
 
 function fileIndex(graph: DependencyGraph) {
   const files = new Map<string, IndexedFile>();
-  const symbolsByKey = new Map<string, SymbolNode>();
   for (const node of graph.nodes.values()) {
     let file = files.get(node.path);
     if (!file) {
@@ -39,10 +40,9 @@ function fileIndex(graph: DependencyGraph) {
       file.module = node;
     } else {
       file.symbols.push(node);
-      symbolsByKey.set(node.key, node);
     }
   }
-  return { files, symbolsByKey };
+  return files;
 }
 
 function overlappingRange({ symbol }: SymbolNode, ranges: readonly LineRange[]) {
@@ -60,6 +60,54 @@ function overlappingRange({ symbol }: SymbolNode, ranges: readonly LineRange[]) 
   }
   const first = ranges.at(low);
   return first && first.start <= lastLine ? first : undefined;
+}
+
+function declarationCorrespondence(base: readonly SymbolNode[], head: readonly SymbolNode[]) {
+  const groups = new Map<string, Record<Side, SymbolNode[]>>();
+  for (const [side, nodes] of [
+    ["base", base],
+    ["head", head],
+  ] as const) {
+    for (const node of nodes) {
+      const group = node.symbol.correspondence?.group ?? node.key;
+      const entry = groups.get(group) ?? { base: [], head: [] };
+      if (!groups.has(group)) groups.set(group, entry);
+      entry[side].push(node);
+    }
+  }
+
+  const pairs = new Map<string, SymbolNode>();
+  const ambiguous = new Set<string>();
+  function pair(before: SymbolNode, after: SymbolNode) {
+    pairs.set(before.id, after);
+    pairs.set(after.id, before);
+  }
+  for (const group of groups.values()) {
+    if (!group.base.length || !group.head.length) continue;
+    if (group.base.length === 1 && group.head.length === 1) {
+      pair(group.base[0], group.head[0]);
+      continue;
+    }
+    const exact = new Map<string, Record<Side, SymbolNode[]>>();
+    for (const side of ["base", "head"] as const) {
+      for (const node of group[side]) {
+        const content = node.symbol.correspondence?.content;
+        if (!content) continue;
+        const entry = exact.get(content) ?? { base: [], head: [] };
+        if (!exact.has(content)) exact.set(content, entry);
+        entry[side].push(node);
+      }
+    }
+    for (const { base, head } of exact.values()) {
+      if (base.length === 1 && head.length === 1) pair(base[0], head[0]);
+    }
+    const unmatchedBase = group.base.filter(({ id }) => !pairs.has(id));
+    const unmatchedHead = group.head.filter(({ id }) => !pairs.has(id));
+    if (unmatchedBase.length && unmatchedHead.length) {
+      for (const { id } of [...unmatchedBase, ...unmatchedHead]) ambiguous.add(id);
+    }
+  }
+  return { pairs, ambiguous };
 }
 
 function bindingTarget(graph: DependencyGraph, node: SymbolNode) {
@@ -101,7 +149,7 @@ export function analyzeComparisonImpact(
   }
 
   function indexed(side: Side, path: string) {
-    const file = indexes[side].files.get(path);
+    const file = indexes[side].get(path);
     if (file?.module && !file.module.skipped) return { ...file, module: file.module };
     omissions.push({ side, path, reason: file ? "index-skipped" : "not-indexed" });
     return undefined;
@@ -161,27 +209,60 @@ export function analyzeComparisonImpact(
 
     const path = change.new.path;
     const next = indexed("head", path);
+    const previous = oldRanges.length
+      ? indexed("base", path)
+      : indexes.base.get(path)?.module?.skipped === false
+        ? indexes.base.get(path)
+        : undefined;
     if (next) {
       // Confirmed module-level imports also carry file impact for textual changes.
       if (oldRanges[0]) record("head", next.module, "base", { path, range: oldRanges[0] });
       if (newRanges[0]) record("head", next.module, "head", { path, range: newRanges[0] });
-      for (const node of next.symbols) {
-        const range = overlappingRange(node, newRanges);
-        // Git supplies line ranges. Multiple named bindings can share an edited line
-        // or a multiline export clause. Keep only the bindings whose resolution changed.
-        if (range && !unchangedExportBinding(node, indexes.base.symbolsByKey.get(node.key)))
-          record("head", node, "head", { path, range });
-      }
     }
-    if (!oldRanges.length) continue;
-    const previous = indexed("base", path);
-    if (!previous) continue;
-    for (const node of previous.symbols) {
-      const range = overlappingRange(node, oldRanges);
+    const { pairs, ambiguous } = declarationCorrespondence(
+      previous?.symbols ?? [],
+      next?.symbols ?? [],
+    );
+    const issues = {
+      base: new Set<MappingOmission["reason"]>(),
+      head: new Set<MappingOmission["reason"]>(),
+    };
+    function changedRange(side: Side, node: SymbolNode, ranges: readonly LineRange[]) {
+      const range = overlappingRange(node, ranges);
+      if (!range) return;
+      if (ambiguous.has(node.id)) {
+        issues[side].add("ambiguous-declaration");
+        return;
+      }
+      const peer = pairs.get(node.id);
+      if (!peer) return range;
+      const [before, after] = side === "base" ? [node, peer] : [peer, node];
+      if (unchangedExportBinding(after, before)) return;
+      const beforeText = before.symbol.correspondence?.content;
+      const afterText = after.symbol.correspondence?.content;
+      if (beforeText && afterText) {
+        if (beforeText !== afterText) return range;
+        if (before.symbol.kind !== "export") return;
+        const beforeBinding = bindingTarget(base, before);
+        const afterBinding = bindingTarget(head, after);
+        if (beforeBinding && afterBinding) return range;
+        if (beforeBinding || afterBinding) issues[side].add("declaration-evidence-unavailable");
+        return;
+      }
+      // Historical graph fixtures predate correspondence data.
+      if (!before.symbol.correspondence && !after.symbol.correspondence) return range;
+      issues[side].add("declaration-evidence-unavailable");
+    }
+
+    for (const node of next?.symbols ?? []) {
+      const range = changedRange("head", node, newRanges);
+      if (range) record("head", node, "head", { path, range });
+    }
+    for (const node of previous?.symbols ?? []) {
+      const range = changedRange("base", node, oldRanges);
       if (!range) continue;
-      const surviving = indexes.head.symbolsByKey.get(node.key);
+      const surviving = pairs.get(node.id);
       if (surviving) {
-        if (unchangedExportBinding(surviving, node)) continue;
         record("head", surviving, "base", { path, range });
         // The base graph still owns any reference whose binding disappeared or became type-only.
         const before = bindingTarget(base, node);
@@ -189,6 +270,9 @@ export function analyzeComparisonImpact(
         if (before && (!after || (before.usage === "runtime" && after.usage === "type-only")))
           record("base", node, "base", { path, range });
       } else record("base", node, "base", { path, range });
+    }
+    for (const side of ["base", "head"] as const) {
+      for (const reason of issues[side]) omissions.push({ side, path, reason });
     }
   }
 

@@ -344,7 +344,13 @@ it("preserves base evidence when head parsing exceeds a resource limit", async (
     ...typeScriptAnalyzer,
     identifyRoutes: (files, revision) => {
       if (revision.commitSha === headSha)
-        return Promise.reject(new SourceParseError("PARSER_LIMIT"));
+        return Promise.reject(
+          new SourceParseError("PARSER_LIMIT", {
+            resource: "dependency-records",
+            observed: 20_001,
+            maximum: 20_000,
+          }),
+        );
       return typeScriptAnalyzer.identifyRoutes(files, revision);
     },
   });
@@ -352,6 +358,7 @@ it("preserves base evidence when head parsing exceeds a resource limit", async (
   expect(partial.revisions.head).toMatchObject({
     complete: false,
     unavailable: "PARSER_LIMIT",
+    parserLimit: { resource: "dependency-records", observed: 20_001, maximum: 20_000 },
     graph: null,
     traversal: null,
     mappingOmissions: [{ path: "logic.ts", reason: "not-indexed" }],
@@ -874,4 +881,111 @@ it("withholds confirmed endpoint removal when routing configuration is omitted o
     { path: "/gone", confirmed: false },
   ]);
   expect(result.riskAssessment.severityFloors).toEqual([]);
+});
+
+it("maps same-line edits and reports ambiguous sibling removal", async () => {
+  const path = "siblings.ts";
+  const input = (text: string) => ({ files: [{ path, text }], omissions: [], otherFiles: 0 });
+  const result = await analyzeComparisonSources(
+    {
+      ...diff,
+      files: [
+        changedFile(
+          { kind: "modified", old: fileVersion(path, "1"), new: fileVersion(path, "2") },
+          [
+            { old: { start: 1, count: 1 }, new: { start: 1, count: 1 } },
+            { old: { start: 2, count: 1 }, new: { start: 1, count: 0 } },
+          ],
+        ),
+      ],
+    },
+    {
+      base: input("export const a = 1, b = 2;\n{ const item = 1; }\n{ const item = 1; }\n"),
+      head: input("export const a = 3, b = 2;\n{ const item = 1; }\n"),
+    },
+    typeScriptAnalyzer,
+  );
+  expect
+    .soft(result.revisions.head.changedSymbols.map(({ id }) => name(result.revisions.head, id)))
+    .toEqual(["a"]);
+  expect.soft(result.revisions.base.changedSymbols).toEqual([]);
+  expect
+    .soft(result.revisions.base.mappingOmissions)
+    .toContainEqual(expect.objectContaining({ path, reason: "ambiguous-declaration" }));
+});
+
+it("discovers directory and integration tests while excluding helpers", async () => {
+  const input = {
+    files: [
+      "src/logic.ts",
+      "__tests__/logic.ts",
+      "__tests__/helpers/db.ts",
+      "__tests__/setup.ts",
+      "specs/client.integration-test.ts",
+      "src/contest.ts",
+    ].map((path) => ({
+      path,
+      text: "export {};",
+    })),
+    omissions: [],
+    otherFiles: 0,
+  };
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [] },
+    { base: input, head: input },
+    typeScriptAnalyzer,
+  );
+  expect(result.testRecommendations?.revisions.head.files.map(({ path }) => path)).toEqual([
+    "__tests__/logic.ts",
+    "specs/client.integration-test.ts",
+  ]);
+});
+
+it("maps a removed distinct sibling to the base declaration and leaves the surviving sibling alone", async () => {
+  const path = "siblings.ts";
+  const input = (text: string) => ({ files: [{ path, text }], omissions: [], otherFiles: 0 });
+  const { revisions } = await analyzeComparisonSources(
+    {
+      ...diff,
+      files: [
+        changedFile(
+          { kind: "modified", old: fileVersion(path, "1"), new: fileVersion(path, "2") },
+          [{ old: { start: 1, count: 1 }, new: { start: 0, count: 0 } }],
+        ),
+      ],
+    },
+    {
+      base: input("{ const item = 1; }\n{ const item = 2; }\n"),
+      head: input("{ const item = 2; }\n"),
+    },
+    typeScriptAnalyzer,
+  );
+  expect(revisions.head.changedSymbols).toEqual([]);
+  expect(revisions.base.mappingOmissions).toEqual([]);
+  expect(revisions.base.changedSymbols).toEqual([
+    expect.objectContaining({ evidence: { base: { path, range: { start: 1, count: 1 } } } }),
+  ]);
+});
+
+it("reports incomplete test discovery when its pinned configuration is invalid", async () => {
+  const input = sourceFiles([{ path: "module.ts", text: "export {};" }]);
+  const invalid = {
+    ...input,
+    files: [...input.files, { path: "impactlens.tests.json", text: '{"suffixes":["**/*.test"]}' }],
+  };
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [] },
+    { base: input, head: invalid },
+    typeScriptAnalyzer,
+  );
+  expect(result.testRecommendations).toMatchObject({
+    status: "incomplete",
+    revisions: {
+      base: { discoveryComplete: true, discovered: 0 },
+      head: { discoveryComplete: false, discovered: 0 },
+    },
+  });
+  expect(result.revisions.head.diagnostics).toContainEqual(
+    expect.objectContaining({ code: "TEST_DISCOVERY_CONFIG_UNSUPPORTED" }),
+  );
 });

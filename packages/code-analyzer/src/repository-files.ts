@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 
-import { SourceParseError } from "./types.js";
+import { sourceLimit, SourceParseError } from "./types.js";
 import type { RepositoryFile } from "./types.js";
 
 export const parserLimits = {
@@ -15,6 +15,8 @@ export const parserLimits = {
   maxSymbolBytes: 16 * 1_024 * 1_024,
   maxDependencies: 20_000,
   maxDependencyBytes: 8 * 1_024 * 1_024,
+  maxUncertainDependencies: 4_000,
+  maxUncertainDependencyBytes: 2 * 1_024 * 1_024,
   maxBindingSteps: 200_000,
   timeoutMs: 5_000,
 } as const;
@@ -32,7 +34,8 @@ function jsonFile(path: string): boolean {
 /** Apply the input budget before copying any repository data to the compiler worker. */
 export function selectCompilerFiles(files: unknown): RepositoryFile[] {
   if (!Array.isArray(files)) throw new SourceParseError("INVALID_SOURCE_TREE");
-  if (files.length > parserLimits.maxFiles) throw new SourceParseError("PARSER_LIMIT");
+  if (files.length > parserLimits.maxFiles)
+    sourceLimit("source-files", files.length, parserLimits.maxFiles);
 
   const inputs: readonly unknown[] = files;
   const selected: RepositoryFile[] = [];
@@ -50,12 +53,11 @@ export function selectCompilerFiles(files: unknown): RepositoryFile[] {
       throw new SourceParseError("INVALID_SOURCE_TREE");
     }
     const { path, text } = input;
-    if (
-      path.length > parserLimits.maxPathBytes ||
-      Buffer.byteLength(path) > parserLimits.maxPathBytes
-    ) {
-      throw new SourceParseError("PARSER_LIMIT");
-    }
+    if (path.length > parserLimits.maxPathBytes)
+      sourceLimit("source-path-length", path.length, parserLimits.maxPathBytes);
+    const pathBytes = Buffer.byteLength(path);
+    if (pathBytes > parserLimits.maxPathBytes)
+      sourceLimit("source-path-bytes", pathBytes, parserLimits.maxPathBytes);
     const segments = path.split("/");
     // TypeScript also recognizes drive paths, URL schemes and backslashes. Git paths here are POSIX.
     if (
@@ -65,7 +67,8 @@ export function selectCompilerFiles(files: unknown): RepositoryFile[] {
     ) {
       throw new SourceParseError("INVALID_SOURCE_TREE");
     }
-    if (segments.length > parserLimits.maxPathSegments) throw new SourceParseError("PARSER_LIMIT");
+    if (segments.length > parserLimits.maxPathSegments)
+      sourceLimit("source-path-segments", segments.length, parserLimits.maxPathSegments);
     if (paths.has(path)) throw new SourceParseError("INVALID_SOURCE_TREE");
     paths.add(path);
 
@@ -73,12 +76,12 @@ export function selectCompilerFiles(files: unknown): RepositoryFile[] {
     const isJson = jsonFile(path);
     if (!isJson && !supportedSource(path)) continue;
     const maxBytes = isJson ? parserLimits.maxJsonBytes : parserLimits.maxFileBytes;
-    if (text.length > maxBytes) throw new SourceParseError("PARSER_LIMIT");
+    if (text.length > maxBytes) sourceLimit("source-file-length", text.length, maxBytes);
     const bytes = Buffer.byteLength(text);
     totalBytes += bytes;
-    if (bytes > maxBytes || totalBytes > parserLimits.maxTreeBytes) {
-      throw new SourceParseError("PARSER_LIMIT");
-    }
+    if (bytes > maxBytes) sourceLimit("source-file-bytes", bytes, maxBytes);
+    if (totalBytes > parserLimits.maxTreeBytes)
+      sourceLimit("source-tree-bytes", totalBytes, parserLimits.maxTreeBytes);
     if (text.includes("\0")) throw new SourceParseError("INVALID_SOURCE_TREE");
     selected.push({ path, text });
   }

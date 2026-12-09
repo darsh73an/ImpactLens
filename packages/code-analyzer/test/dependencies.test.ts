@@ -70,7 +70,7 @@ export const count = 1;`,
     const index = await analyzer.indexSymbols(files(sources), revision);
     expect(result.symbols).toEqual(index.symbols);
     expect(result.revision).toEqual(revision);
-    expect(result.dependencyAnalyzerVersion).toBe("typescript-dependencies-v4");
+    expect(result.dependencyAnalyzerVersion).toBe("typescript-dependencies-v5");
   });
 
   it("resolves path aliases, namespace members and re-exports through excluded roots", async () => {
@@ -293,7 +293,7 @@ x(); absent(); bad(); local(); escape(); pkg(); fs.readFile(); unknownCall();`,
       "missing-symbol",
       "unindexed-target",
       "missing-module",
-      "missing-module",
+      "outside-repository",
       "external-module",
       "external-module",
     ]);
@@ -336,7 +336,7 @@ export function caller(fn: () => void) {
       "dynamic",
     ]);
     expect(result.sites("main.ts", "commonjs").map(({ target }) => target)).toEqual([
-      "unresolved",
+      "a.ts",
       "dynamic",
     ]);
     expect(
@@ -492,7 +492,7 @@ writeFileSync(${JSON.stringify(marker)}, "executed");`,
     await expect(
       analyzer.resolveDependencies(
         files({
-          "calls.ts": "unknown();\n".repeat(parserLimits.maxDependencies + 1),
+          "x.ts": `function x() {}\n${"x();".repeat(parserLimits.maxDependencies + 1)}`,
         }),
         revision,
       ),
@@ -520,4 +520,83 @@ writeFileSync(${JSON.stringify(marker)}, "executed");`,
       dependencies: [],
     });
   });
+});
+
+it("resolves workspace references, nested aliases and literal local require without scripts", async () => {
+  const result = await analyzer.resolveDependencies(
+    files({
+      "tsconfig.json":
+        '{"files":[],"references":[{"path":"./packages/app"},{"path":"./packages/lib/tsconfig.build.json"}]}',
+      "packages/app/package.json": '{"name":"app"}',
+      "packages/app/tsconfig.json":
+        '{"include":["src"],"compilerOptions":{"paths":{"@lib/*":["../lib/src/*"]}}}',
+      "packages/app/src/main.ts":
+        'import { work } from "@lib/work"; work(); require("../../lib/src/work");',
+      "packages/lib/tsconfig.build.json": '{"include":["src"]}',
+      "packages/lib/src/work.ts": "export function work() {}",
+    }),
+    revision,
+  );
+  expect
+    .soft(result.files.map(({ path }) => path))
+    .toEqual(["packages/app/src/main.ts", "packages/lib/src/work.ts"]);
+  expect(
+    result.dependencies
+      .filter((dependency) => dependency.status === "resolved")
+      .map(({ kind, evidence, target }) => [kind, evidence.kind, target.path]),
+  ).toContainEqual(["CALLS", "call", "packages/lib/src/work.ts"]);
+  expect(
+    result.dependencies
+      .filter((dependency) => dependency.status === "resolved")
+      .map(({ evidence, target }) => [evidence.kind, target]),
+  ).toContainEqual(["commonjs", { path: "packages/lib/src/work.ts" }]);
+});
+
+it("keeps confirmed edges when repetitive uncertain sites exceed the old parser limit", async () => {
+  const result = await analyzer.resolveDependencies(
+    files({
+      "calls.ts": `function local() {}\nlocal();\n${"unknown();\n".repeat(parserLimits.maxDependencies + 1)}`,
+    }),
+    revision,
+  );
+  expect(result.dependencies).toEqual(
+    expect.arrayContaining([expect.objectContaining({ status: "resolved", kind: "CALLS" })]),
+  );
+  expect(result.dependencyEvidence).toMatchObject({
+    confirmed: 1,
+    uncertain: parserLimits.maxUncertainDependencies,
+    omitted: parserLimits.maxDependencies + 1 - parserLimits.maxUncertainDependencies,
+  });
+});
+
+it("loads a literal require target for a TypeScript root and respects shadowing and the repository boundary", async () => {
+  const result = await analyze({
+    "tsconfig.json": '{"files":["pkg/entry.cts"]}',
+    "pkg/entry.cts": `
+require("../live");
+require("../types");
+require("../../repository/live");
+require("/repository/live");
+require(name);
+function shadow(require: (value: string) => void) { require("../hidden"); }
+`,
+    "live.ts": "export const live = 1;",
+    "types.d.ts": "export declare const erased: number;",
+    "hidden.ts": "export const hidden = 1;",
+  });
+  expect(result.files).toEqual(
+    expect.arrayContaining([expect.objectContaining({ path: "live.ts", root: false })]),
+  );
+  expect(result.files.map(({ path }) => path)).not.toContain("hidden.ts");
+  expect(
+    result
+      .sites("pkg/entry.cts", "commonjs")
+      .map(({ target, dep }) => (dep.status === "unresolved" ? dep.reason : target)),
+  ).toEqual([
+    "live.ts",
+    "unsupported-resolution",
+    "outside-repository",
+    "outside-repository",
+    "dynamic",
+  ]);
 });

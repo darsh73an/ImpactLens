@@ -46,8 +46,12 @@ it("discovers literal test and spec markers across supported JS and TS extension
     ".git/a.test.js",
   ])
     expect(testSourceStem(path)).toBeUndefined();
-  expect(testSourceStem("src/a.integration.ts", ["integration"])).toBe("src/a");
-  expect(testSourceStem("src/a.test.ts", ["integration"])).toBeUndefined();
+  expect(
+    testSourceStem("src/a.integration.ts", { suffixes: [".integration"], directories: [] }),
+  ).toBe("src/a");
+  expect(
+    testSourceStem("src/a.test.ts", { suffixes: [".integration"], directories: [] }),
+  ).toBeUndefined();
 });
 
 it("ranks direct links ahead of indirect candidates and puts filename matches last", () => {

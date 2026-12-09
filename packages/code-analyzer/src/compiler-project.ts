@@ -1,5 +1,9 @@
+import { posix } from "node:path";
+
 import ts from "typescript";
 
+import { isCommonJsRequire } from "./compiler-bindings.js";
+import { readCompilerProjects, withinRepository } from "./compiler-config.js";
 import { resolveTypeScriptDependencies } from "./compiler-dependencies.js";
 import { prepareTypeScriptRoutes } from "./compiler-routes.js";
 import { createSymbolIndex } from "./compiler-symbols.js";
@@ -19,93 +23,81 @@ import type {
   TypeScriptParseResult,
 } from "./types.js";
 
-type RepositoryHost = ReturnType<typeof createRepositoryHost>;
-
-// The pinned compiler uses this matcher for ts.sys.readDirectory. Reuse its glob semantics
-// with our own directory listing so config discovery never needs ts.sys or a checkout.
-const { matchFiles } = ts as typeof ts & {
-  matchFiles: (
-    path: string,
-    extensions: readonly string[],
-    excludes: readonly string[] | undefined,
-    includes: readonly string[],
-    useCaseSensitiveFileNames: boolean,
-    currentDirectory: string,
-    depth: number | undefined,
-    getEntries: RepositoryHost["getFileSystemEntries"],
-    realpath: RepositoryHost["realpath"],
-  ) => string[];
-};
-
-function readProjectConfig(host: RepositoryHost) {
-  const configPath = ["tsconfig.json", "jsconfig.json"].find((path) => host.fileExists(path));
-  if (!configPath) return { config: null };
-
-  const fileName = host.realpath(configPath);
-  const { error } = ts.readConfigFile(fileName, host.readFile);
-  const diagnostics: ts.Diagnostic[] = error ? [error] : [];
-  const jsonHost: ts.ParseConfigFileHost = {
-    ...host,
-    useCaseSensitiveFileNames: true,
-    readDirectory: (path, extensions, excludes, includes, depth) =>
-      matchFiles(
-        path,
-        extensions,
-        excludes,
-        includes,
-        true,
-        repositoryRoot,
-        depth,
-        host.getFileSystemEntries,
-        host.realpath,
-      ),
-    onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-      diagnostics.push(diagnostic);
-    },
-  };
-  const parsed = error
-    ? undefined
-    : ts.getParsedCommandLineOfConfigFile(fileName, { allowJs: true }, jsonHost, new Map());
-
-  return {
-    config: { path: configPath, status: parsed ? ("loaded" as const) : ("fallback" as const) },
-    parsed,
-    diagnostics,
-  };
-}
-
 /** Runs inside the compiler worker. Keep the Program here for subsequent AST work. */
 export function createTypeScriptProject(
   files: readonly RepositoryFile[],
   additionalRootPaths: readonly string[] = [],
 ) {
-  const host = createRepositoryHost(files);
-  const { config, parsed, diagnostics = [] } = readProjectConfig(host);
-  const rootNames = parsed
-    ? additionalRootPaths.length
-      ? [...new Set([...parsed.fileNames, ...additionalRootPaths.map(host.realpath).sort()])]
-      : parsed.fileNames
-    : files
-        .filter(({ path }) => supportedSource(path))
-        .map(({ path }) => host.realpath(path))
-        .sort();
-  const options = Object.assign(parsed?.options ?? {}, {
-    allowJs: true,
-    noEmit: true,
-    noLib: true,
-    lib: undefined,
-    types: [],
-    typeRoots: [],
-    plugins: undefined,
-    traceResolution: false,
-    maxNodeModuleJsDepth: 0,
-  } satisfies ts.CompilerOptions);
+  const tree = createRepositoryHost(files);
+  const project = readCompilerProjects(tree, files);
+  const { options, optionsFor, packages } = project;
+  const caches = new Map<ts.CompilerOptions, ts.ModuleResolutionCache>();
+
+  function resolveModule(name: string, from: string, mode: ts.ResolutionMode) {
+    const localOptions = optionsFor(from);
+    const relative = ts.isExternalModuleNameRelative(name);
+    if (
+      (relative && !withinRepository(posix.dirname(from), name)) ||
+      project.blocksAlias(from, name)
+    ) {
+      return {
+        options: localOptions,
+        failure: "outside-repository" as const,
+        resolution: { resolvedModule: undefined },
+      };
+    }
+    let cache = caches.get(localOptions);
+    if (!cache) {
+      cache = ts.createModuleResolutionCache(repositoryRoot, (path) => path, localOptions);
+      caches.set(localOptions, cache);
+    }
+    const resolution = ts.resolveModuleName(name, from, localOptions, tree, cache, undefined, mode);
+    if (resolution.resolvedModule) return { options: localOptions, resolution };
+
+    const packageMatch = packages.size ? /^(?:@[^/]+\/)?[^/]+/u.exec(name)?.[0] : undefined;
+    if (packageMatch && packages.has(packageMatch)) {
+      const workspace = packages.get(packageMatch);
+      if (name === packageMatch && workspace) {
+        const local = ts.resolveModuleName(
+          workspace,
+          from,
+          localOptions,
+          tree,
+          cache,
+          undefined,
+          mode,
+        );
+        if (local.resolvedModule) {
+          // The internal lookup may end in .ts even when the actual specifier does not.
+          const resolvedModule = { ...local.resolvedModule, resolvedUsingTsExtension: false };
+          return { options: localOptions, resolution: { ...local, resolvedModule } };
+        }
+      }
+      return { options: localOptions, failure: "unsupported-resolution" as const, resolution };
+    }
+    return {
+      options: localOptions,
+      failure: name.startsWith("#") ? ("unsupported-resolution" as const) : undefined,
+      resolution,
+    };
+  }
+
+  const host = {
+    ...tree,
+    resolveRepositoryModule: resolveModule,
+    moduleMode: (source: ts.SourceFile, literal: ts.StringLiteralLike) =>
+      ts.getModeForUsageLocation(source, literal, optionsFor(source.fileName)),
+  };
   const compilerHost: ts.CompilerHost = {
     ...host,
     getSourceFile: (path, target) => {
       const source = host.readFile(path);
       return source === undefined ? undefined : ts.createSourceFile(path, source, target, true);
     },
+    resolveModuleNameLiterals: (literals, from, _reference, _options, source) =>
+      literals.map(
+        (literal) => resolveModule(literal.text, from, host.moduleMode(source, literal)).resolution,
+      ),
     getDefaultLibFileName: () => "",
     getNewLine: () => "\n",
     useCaseSensitiveFileNames: () => true,
@@ -114,8 +106,56 @@ export function createTypeScriptProject(
       throw new Error("The compiler host is read-only.");
     },
   };
-  const program = ts.createProgram({ rootNames, options, host: compilerHost });
-  return { program, host, config, parsed, diagnostics, files };
+  const rootNames = [
+    ...new Set([...project.rootNames, ...additionalRootPaths.map(host.realpath)]),
+  ].sort();
+  let program = ts.createProgram({ rootNames, options, host: compilerHost });
+  const requireRoots = new Set<string>();
+  // TypeScript already follows JavaScript require calls. Supply one bounded pass of
+  // additional roots for literal requires in indexed TypeScript source.
+  for (const source of program.getSourceFiles()) {
+    if (
+      source.isDeclarationFile ||
+      !/\.[cm]?tsx?$/u.test(source.fileName) ||
+      !source.text.includes("require")
+    )
+      continue;
+    const checker = program.getTypeChecker();
+    const pending: ts.Node[] = [source];
+    while (pending.length) {
+      const node = pending.pop();
+      if (!node) break;
+      if (
+        ts.isCallExpression(node) &&
+        isCommonJsRequire(node.expression, checker) &&
+        node.arguments.length === 1
+      ) {
+        const argument = node.arguments[0];
+        if (ts.isStringLiteralLike(argument)) {
+          const { resolvedModule } = resolveModule(
+            argument.text,
+            source.fileName,
+            ts.ModuleKind.CommonJS,
+          ).resolution;
+          const path = resolvedModule?.resolvedFileName;
+          if (path && repositoryPath(path) && supportedSource(path) && !program.getSourceFile(path))
+            requireRoots.add(path);
+        }
+      }
+      node.forEachChild((child) => {
+        pending.push(child);
+      });
+    }
+  }
+  if (requireRoots.size) {
+    program = ts.createProgram({
+      rootNames: [...rootNames, ...[...requireRoots].sort()],
+      options,
+      host: compilerHost,
+      oldProgram: program,
+    });
+  }
+  return { program, host, project, files, rootNames };
 }
 
 const severities = {
@@ -150,10 +190,11 @@ export function describeTypeScriptProject(
   revision?: SourceRevision,
   operation?: CompilerRequest["operation"],
 ): CompilerResult {
-  const { program, config, parsed } = project;
+  const { program, project: configs } = project;
+  const { config } = configs;
   const skipped: string[] = [];
   const indexedFiles: [ts.SourceFile, TypeScriptParseResult["files"][number]][] = [];
-  const roots = new Set(program.getRootFileNames());
+  const roots = new Set(project.rootNames);
   const sources = program
     .getSourceFiles()
     .filter((source) => supportedSource(source.fileName))
@@ -169,16 +210,9 @@ export function describeTypeScriptProject(
     return values.length > remaining;
   }
 
-  if (parsed?.projectReferences?.length) {
-    diagnostics.push({
-      phase: "configuration",
-      code: "PROJECT_REFERENCES_IGNORED",
-      severity: "warning",
-    });
-  }
-  let diagnosticsTruncated = addDiagnostics(project.diagnostics, "configuration");
-  diagnosticsTruncated =
-    addDiagnostics(parsed?.errors ?? [], "configuration") || diagnosticsTruncated;
+  diagnostics.push(...configs.warnings);
+  let diagnosticsTruncated =
+    addDiagnostics(configs.diagnostics, "configuration") || configs.warningsTruncated;
   diagnosticsTruncated =
     addDiagnostics(program.getOptionsDiagnostics(), "configuration") || diagnosticsTruncated;
 
