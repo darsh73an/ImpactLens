@@ -6,9 +6,9 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 39 of 40, COMPLETED
-- **Current milestone** — Benchmark verification and documentation corrections (D1–D7)
-- **Next action** — Day 40 is ready and remains NOT STARTED. Live GitHub OAuth verification is scheduled for that milestone.
+- **Current day** — Day 40 of 40, IN PROGRESS
+- **Current milestone** — Final security, integration and release verification
+- **Next action** — Configure the Clerk development instance and complete manual GitHub consent, callback, sign-out and isolation checks with two real accounts. [Owner acceptance steps](README.md#verify-github-sign-in)
 - **Last updated:** 2026-12-09
 
 Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
@@ -156,7 +156,7 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | COMPLETED |
 | 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | COMPLETED |
 | 39 | Benchmark verification and documentation corrections | D1–D7 | COMPLETED |
-| 40 | Final security, integration and release audit | — | NOT STARTED |
+| 40 | Final security, integration and release audit | — | IN PROGRESS. Signed-session and public-repository checks recorded. Genuine GitHub OAuth and live two-account acceptance pending. |
 
 ---
 
@@ -906,3 +906,13 @@ The Day 37 baseline was 550 passing tests across 41 files, including 57 service-
 **Quality.** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test -- --maxWorkers=1`, `npm run build` and `git diff --check` passed. The per-file test report counted **561 passed across 41 files**, including **58 service-backed integration tests across seven files**, with **zero failures, skips or todos**. All eleven migrations applied on the disposable PostgreSQL cluster. Negative preflight checks rejected an ordinary database name, a test database passed as a benchmark target, an unmarked benchmark database and an unmarked Redis instance. The final benchmark smoke completed all six measured jobs and left zero benchmark runs, graphs and snapshots plus only the guard marker in Redis. The disposable processes stopped and their verified temporary data was removed. Historical raw measurements and development records were preserved.
 
 **Handoff.** Three resume bullets, traceable metrics and interview limitations are recorded in the evidence report. Day 40 is ready and remains NOT STARTED. Live Clerk GitHub consent, callback, sign-out and two-account checks are pending. Suggested commit message is `docs: verify Day 39 benchmarks and correct ImpactLens documentation`. [Resume evidence](docs/day39-verification.md#resume-and-interview-evidence)
+
+### Day 40 checkpoint — IN PROGRESS
+
+- **Release blocker corrected.** The compiled Next.js bridge saw an empty stream on a bodyless DELETE and rejected it before Express could enforce ownership. The bridge now reads through its existing bounded body guard, accepts an empty confirmed DELETE and rejects payload bytes. Added a regression reproducing Next.js's empty stream, preserving explicit confirmation and server-side session forwarding.
+- **Local environment.** Verified Node 22.23.5 at `/home/darshan/.local/opt/impactlens/node-v22.23.5-linux-x64/bin` with npm 10.9.9. Engine-strict clean install added 466 packages and preserved the lockfile. Prisma generation and production build passed. All 11 migrations applied on marked disposable databases. The Compose application schema validated, migration history was up to date and drift was zero.
+- **Current evidence.** `npm test -- --maxWorkers=1` passed in 113.31 seconds. The full serial suite and the per-file report each counted **562 tests across 41 files**, including **58 service-backed integration tests across seven files**, with **0 failures, 0 skips and 0 todos**. The initial run with PostgreSQL 18 client tools against a PostgreSQL 16 restore target failed only the restore fixture. Retesting used a marked PostgreSQL 18.6 backup instance and matching client tools, plus Compose PostgreSQL 16.16 and Redis 7.4.12 for application and regular integration checks. The restore fixture starts Redis 8.0.5 for the RDB replay. Typecheck, lint, format check, production build and Git whitespace checks passed. The verified temporary processes, services, volumes and scratch were removed.
+- **Public comparisons.** Compiled Next.js, Express and worker used live GitHub metadata and HTTPS Git with signed Clerk fixture sessions. The `jshttp/etag` manual-pin comparison produced a complete one-file report with 70% evidence coverage. `jonschlinkert/is-number` retained its exact two-file diff and both graphs with ambiguous declaration mapping in `test.js`. Through the corrected build, two fixture identities passed history filtering and cross-owner denial, and an owner reran and deleted the successor while preserving the original. Existing v7 fixtures verified alternate path selection, ranked static test recommendations, snapshot parity, worker interruption, service recovery and historical reports. [Public results and regressions](docs/day40-release-verification.md#authentication-and-end-to-end-results)
+- **Security and benchmark evidence.** Production-only npm audit reported zero advisories. Full audit reported one low-severity lint-only `minimatch` advisory. The audit reconciles all 29 corrective IDs and records the local revocation, quota, anonymous API and tombstone limitations. Recalculated the v7 and v4 sample totals and percentages from raw evidence. No timed benchmark was rerun. [Reconciliation](docs/day40-release-verification.md#audit-reconciliation) · [Benchmark integrity](docs/day40-release-verification.md#verified-benchmark-integrity)
+- **Owner checkpoint.** Clerk development credentials were absent. The owner must configure the GitHub connection with Clerk's shared development credentials, install matching keys in the ignored frontend and backend files, and run the manual acceptance sequence. Record genuine GitHub consent, correct callback and dashboard profile, an analysis per account with distinct run IDs, history and cross-owner 404s, owner deletion and sign-out access loss. Record expiry or invalid-session rejection. Keep Day 40 IN PROGRESS until the live checks pass. [Setup and acceptance](README.md#verify-github-sign-in)
+- **Release decision.** College presentation and portfolio **GO**. Live interview demo and reliable local developer use **CONDITIONAL GO**. Public multi-user deployment **NO-GO**. Suggested commit message `fix(web): restore analysis deletion and record Day 40 verification`. [Ratings and decisions](docs/day40-release-verification.md#project-ratings-and-release-decisions)

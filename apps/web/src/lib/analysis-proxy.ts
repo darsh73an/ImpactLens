@@ -22,10 +22,10 @@ function errorResponse(status: number, code: string, message: string) {
   );
 }
 
-async function readInput(request: Request, signal: AbortSignal) {
+async function readInput(request: Request, signal: AbortSignal, limit: number) {
   const reader = request.body?.getReader();
   if (!reader) return new Uint8Array(0);
-  const input = new Uint8Array(inputLimit);
+  const input = new Uint8Array(limit);
   let size = 0;
   const cancel = () => void reader.cancel().catch(() => undefined);
   signal.addEventListener("abort", cancel, { once: true });
@@ -36,7 +36,7 @@ async function readInput(request: Request, signal: AbortSignal) {
       const { value, done } = await reader.read();
       signal.throwIfAborted();
       if (done) return input.slice(0, size);
-      if (size + value.length > inputLimit) {
+      if (size + value.length > limit) {
         cancel();
         return null;
       }
@@ -116,7 +116,7 @@ export async function proxyAnalysis(
 
   const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${token}` });
   if (deletion) {
-    if (request.headers.get("x-confirm-delete") !== "true" || request.body) {
+    if (request.headers.get("x-confirm-delete") !== "true") {
       return errorResponse(400, "CONFIRM_DELETE_REQUIRED", "Confirm deletion of this analysis.");
     }
     headers.set("X-Confirm-Delete", "true");
@@ -128,6 +128,9 @@ export async function proxyAnalysis(
     if (!jsonMediaType.test(contentType) || (contentEncoding && contentEncoding !== "identity")) {
       return errorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "Send an uncompressed JSON request.");
     }
+    headers.set("Content-Type", contentType);
+  }
+  if (method === "POST" || deletion) {
     if (activeInputs >= 16) {
       const response = errorResponse(
         429,
@@ -139,13 +142,25 @@ export async function proxyAnalysis(
     }
     const deadline = AbortSignal.timeout(5_000);
     activeInputs++;
-    const input = await readInput(request, AbortSignal.any([request.signal, deadline]))
+    // Next.js represents even a bodyless DELETE with an empty request stream.
+    const input = await readInput(
+      request,
+      AbortSignal.any([request.signal, deadline]),
+      deletion ? 0 : inputLimit,
+    )
       .catch(() => undefined)
       .finally(() => {
         activeInputs--;
       });
     if (deadline.aborted) {
-      return errorResponse(408, "REQUEST_TIMEOUT", "The JSON request took too long to read.");
+      return errorResponse(408, "REQUEST_TIMEOUT", "The request body took too long to read.");
+    }
+    if (deletion && !input) {
+      return errorResponse(
+        400,
+        "CONFIRM_DELETE_REQUIRED",
+        "Send a confirmed deletion without a body.",
+      );
     }
     if (input === null) {
       return errorResponse(413, "REQUEST_TOO_LARGE", "The JSON request must be at most 4 KiB.");
@@ -153,8 +168,7 @@ export async function proxyAnalysis(
     if (input === undefined) {
       return errorResponse(400, "INVALID_JSON", "Send a valid JSON object.");
     }
-    headers.set("Content-Type", contentType);
-    body = input;
+    if (!deletion) body = input;
   }
 
   const path =

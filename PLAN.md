@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status** — The original 30-day local-first plan and corrective Days 31–39 are complete. Live GitHub OAuth verification is deferred to Day 40. [Progress tracker](PROGRESS.md)
+**Status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending genuine GitHub OAuth and two-account verification. [Progress tracker](PROGRESS.md) · [Release verification](docs/day40-release-verification.md)
 
 ---
 
@@ -33,7 +33,8 @@ ImpactLens should be ambitious enough to demonstrate SDE-level engineering, but 
 |---|---|
 | Implemented and verified | Manual public GitHub comparisons, immutable pins, signed-in ownership with signed test sessions, repository and revision discovery, history and filtering, execution generations, deletion, durable queue recovery, admission and bounded administrative retention. |
 | Implemented with limitations | JS/TS static analysis, Express and Next.js route detection, graph witnesses, evidence-based risk, test recommendations and exact revision snapshot reuse. Results depend on supported patterns and resource budgets. Local fixture benchmarks and public diagnostic replays characterize the observed inputs. |
-| Deferred | Live Clerk GitHub OAuth verification stays on Day 40. Runtime coverage ingestion, reliable historical failure inputs, optional AI explanations and broader language support have no scheduled implementation. |
+| Pending Day 40 acceptance | Clerk GitHub consent and callback, an authenticated analysis, sign-out and isolation with two live GitHub accounts. |
+| Deferred | Runtime coverage ingestion, reliable historical failure inputs, optional AI explanations and broader language support have no scheduled implementation. |
 | Superseded | Per-file incremental reindexing and compressed adjacency artifacts gave way to complete immutable revision snapshots backed by normalized relational graphs. Reports embed their graph projection. |
 | Deliberately excluded | GitHub App installations, webhooks, PR comments and Check Runs require repository permissions and external event processing outside the local workflow. Private analysis adds credential handling, private code retention and repository authorization. Hosted CI automation adds hosted ingress, secrets, execution isolation and operational ownership. The owner publishes source manually. Clerk GitHub sign-in is an account identity flow for the local dashboard. |
 | Deliberately excluded | Target repository script or test execution, enterprise billing and organization authorization, distributed infrastructure and universal regression prediction. |
@@ -712,7 +713,7 @@ The placement demo uses the verified loopback workflow and the documented analys
 
 ## 28. 30-day development schedule
 
-Days 1–5 retain the completed foundation. Day 6 records the scope revision. Days 7–30 are planned. Each day has a local verification checkpoint.
+This is the historical schedule. Day 6 records the scope revision. The progress tracker records the completed Days 1–30 and their verification checkpoints.
 
 | Day | Focus | Deliverable and acceptance check |
 |---:|---|---|
@@ -765,6 +766,8 @@ The Days 1–30 schedule records the original local-first scope. The loopback ap
 | 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | Verify each remaining finding with targeted regression coverage. |
 | 39 | Benchmark verification and documentation corrections | D1–D7 | Verify archived calculations, measure a bounded v7 workload, guard disposable services and align the documentation with evidence. |
 | 40 | Final security, integration and release audit | — | Verify live Clerk GitHub consent, callback, sign-out and two-account isolation. Review end-to-end evidence and record release readiness and unresolved findings. |
+
+Day 40 verified the compiled loopback pipeline and public GitHub comparisons with signed test sessions. Completion requires the owner to configure the development Clerk instance and pass live OAuth and two-account checks. Portfolio and presentation decisions use the recorded evidence. Public multi-user deployment remains NO-GO. [Day 40 checkpoint](PROGRESS.md#day-40-checkpoint--in-progress) · [Live acceptance steps](README.md#verify-github-sign-in)
 
 Day 37 acceptance includes PostgreSQL-serialized per-owner and global admission, a shared request budget for authenticated writes, process-level worker bounds, and cleanup of abandoned Git scratch. Equivalent GitHub requests share in-flight work while submission refreshes mutable refs. API, worker and reconciler pair each PostgreSQL installation to an isolated Redis queue prefix. Polling uses an owner-scoped status projection and requests the bounded report when the selected run completes. Administrative retention previews bounded batches, protects active and retained references, and preserves IDs and generations. Verification includes two PostgreSQL databases sharing Redis, historical migration compatibility and recovery after a matched PostgreSQL and Redis backup restore. Live GitHub OAuth stays on Day 40.
 

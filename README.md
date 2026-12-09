@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status** — The original local-first plan and corrective Days 31–39 are complete. Live GitHub OAuth verification is deferred to Day 40. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
+> **Project status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending live GitHub OAuth and two-account acceptance. The supported deployment is Linux loopback. [Day 40 verification](docs/day40-release-verification.md) · [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
 
 ---
 
@@ -200,7 +200,7 @@ ImpactLens/
 - **Node.js:** `^22.23.5 || ^24.22.3 || >=26.13.1` (see `package.json` `engines`)
 - **Linux x86-64** is the verified environment. For WSL, run the Linux toolchain inside a WSL 2 distribution with a working Docker Compose connection and Linux-local scratch. WSL itself and native Windows/macOS have no recorded compatibility run.
 - **Docker Engine** and the Compose plugin with `up --wait`. The checked-in services use PostgreSQL 16 and Redis 7. Day 39 verification used PostgreSQL 18 and Redis 8 on Linux.
-- **Git 2.x**, GNU coreutils `/usr/bin/timeout`, util-linux `/usr/bin/prlimit`, and Linux `/proc` for worker scratch process checks. Tests for restore also need `pg_dump`, `pg_restore`, `createdb`, `dropdb` and `redis-server` on `PATH`. Use compatible PostgreSQL client tools and UTC for the disposable cluster.
+- **Git 2.x**, GNU coreutils `/usr/bin/timeout`, util-linux `/usr/bin/prlimit`, and Linux `/proc` for worker scratch process checks. The restore fixture also needs `pg_dump`, `pg_restore`, `createdb`, `dropdb` and `redis-server` on `PATH`. Match the PostgreSQL client major to the disposable backup server and use UTC. For example, PostgreSQL 18's restore client can emit a setting that PostgreSQL 16 rejects.
 
 ### 1. Install dependencies & configure environment
 
@@ -214,9 +214,9 @@ test -e apps/web/.env.local || cp apps/web/.env.example apps/web/.env.local
 
 Edit `.env` and replace both occurrences of `replace-with-local-password` with the same local password (percent-encode any URL-reserved characters in `DATABASE_URL`). Keep `DATABASE_URL` aligned with `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PORT` (15432 by default). Set `REDIS_URL` to the intended Redis logical database at the published `REDIS_PORT` (16379 by default). Set `ANALYSIS_QUEUE_NAMESPACE` for the installation. Existing installations should follow the queue upgrade steps below.
 
-Create or select a Clerk development instance. In the Clerk Dashboard, open **SSO connections**, choose **Add connection** → **For all users** → **GitHub**, enable sign-up and sign-in, and enable the connection. Use Clerk's shared development credentials and redirect URIs. [Clerk GitHub setup](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/github)
+Select the ImpactLens application in the Clerk Dashboard and switch to its **Development** instance. Open **SSO connections** → **Add connection** → **For all users** → **GitHub**. Turn on **Enable for sign-up and sign-in**, leave **Use custom credentials** off, and save the enabled connection. Clerk supplies shared development OAuth credentials and the callback URL. [Clerk development instances](https://clerk.com/docs/guides/development/managing-environments) · [Clerk GitHub setup](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/github)
 
-Copy the same development publishable key into `CLERK_PUBLISHABLE_KEY` in `apps/api/.env` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` in `apps/web/.env.local`. Set `CLERK_SECRET_KEY` from that instance in both ignored files. The app accepts Clerk sessions issued for `http://127.0.0.1:3000` or `http://localhost:3000`. Use the same origin throughout sign-in and verification.
+In that instance's **API keys** page, copy its development publishable key into `CLERK_PUBLISHABLE_KEY` in `apps/api/.env` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` in `apps/web/.env.local`. Set `CLERK_SECRET_KEY` from the same instance in both ignored files. Open `http://127.0.0.1:3000` throughout the verify flow. The application also allows `http://localhost:3000` as a Clerk authorized party. Keep one hostname and port through sign-in, callback and API use. [Clerk environment variables](https://clerk.com/docs/guides/development/clerk-environment-variables)
 
 ### 2. Start PostgreSQL & Redis and apply migrations
 
@@ -246,16 +246,35 @@ npm run start -w @impactlens/web -- -p 3000
 
 > If your API runs on a custom port (e.g., `PORT=3002`), set `IMPACTLENS_API_PORT=3002` for `@impactlens/web`.
 
+For a host with port 3001 occupied, use `PORT=3301 npm run start -w @impactlens/api` and `IMPACTLENS_API_PORT=3301 npm run start -w @impactlens/web -- -p 3000` in their respective terminals. Keep the browser origin on port 3000.
+
 For watch mode, run `npm run dev -w @impactlens/api`, `npm run dev -w @impactlens/worker` and `npm run dev -w @impactlens/web` in separate terminals after database setup.
 
 ### Verify GitHub sign-in
 
-Live verification is scheduled for Day 40. Day 34 and Day 35 automated checks use signed test sessions.
+Day 40's production-path smoke used signed test sessions. Complete this acceptance with two different GitHub accounts in separate browser profiles and use fresh analysis runs created for verification.
 
 1. Open `http://127.0.0.1:3000` in a fresh browser profile. Confirm the dashboard redirects to `/sign-in` and its history endpoint returns `401`.
-2. Choose **Continue with GitHub** and finish the GitHub consent flow. Confirm you return to the dashboard and can create and reopen a report using the demo below.
-3. Sign out from the account menu. Confirm the dashboard redirects to sign-in and the history endpoint again returns `401`.
-4. In a second browser profile, sign in with a different GitHub account. Confirm the first user's report is absent from History and its detail, rerun and confirmed deletion endpoints return `404`. Submit the same comparison and verify that the second account receives a different run ID.
+2. Choose **Continue with GitHub**. Verify the browser reaches GitHub's genuine OAuth authorization flow and complete consent manually. On return to ImpactLens, check the signed-in profile in the avatar menu and run the complete comparison below. Reopen the result in History and retain its run ID for the second account check.
+3. In a separate profile, sign in through GitHub with a different account that creates a distinct Clerk user. Verify the first report is absent from History and cannot be opened by its saved dashboard link. While signed in as the second account, check the bridge endpoints below using the first account's run ID. Expected results are `404` for all four. Submit the same comparison and verify that the second account receives a different run ID.
+4. Return to the first account. Rerun its saved comparison and confirm the successor has its own ID and the original SHAs. Delete only the disposable successor through the confirmation dialog. Verify the original report is still present.
+5. Sign out from the account menu in each profile. Reload `/` and confirm redirection to `/sign-in`. Each history endpoint should return `401`. If a live session expires while the workspace is open, confirm protected history and report access require sign-in again. The signed-session fixture separately rejects expired tokens. The command below checks malformed bearer rejection at the direct API without using a real token.
+
+| Second account request | Expected |
+| --- | --- |
+| `GET /api/v1/analyses/<first-run-id>` | 404 |
+| `GET /api/v1/analyses/<first-run-id>/status` | 404 |
+| `POST /api/v1/analyses/<first-run-id>/rerun` with JSON `{}` | 404 |
+| `DELETE /api/v1/analyses/<first-run-id>` with `X-Confirm-Delete: true` and an empty body | 404 |
+
+```bash
+# Use the configured API port.
+curl -sS -o /dev/null -w '%{http_code}\n' \
+  -H 'Authorization: Bearer invalid.invalid.invalid' \
+  http://127.0.0.1:3001/api/v1/analyses
+```
+
+Record outcomes, including the consent and callback result, the two-account status codes and sign-out behavior. Keep credentials, tokens, cookies and personal account identifiers out of the verification record.
 
 ### Liveness and readiness
 
@@ -357,7 +376,13 @@ For service-backed verification and benchmarks, create dedicated disposable Post
 
 ### Shutdown and restart
 
-Stop the dashboard and API to stop new submissions. Send Ctrl+C or SIGTERM to the worker and allow its close path to drain active work (up to the 45-second shutdown timeout). Then run `npm run infra:down` to stop development services while keeping their volumes. Restart infrastructure, deploy pending migrations, and start the API, worker and dashboard with the same database, Redis endpoint and queue namespace. Check both readiness endpoints. Worker reconciliation repairs missing or stale queue deliveries from durable state. Volume removal is reserved for the verified disposable project in the isolated setup.
+Press Ctrl+C in the dashboard terminal, then the API terminal, then the worker terminal. Allow the worker up to 45 seconds to drain active work. From the repository root run:
+
+```bash
+npm run infra:down
+```
+
+The Compose volumes retain development data. Restart with `npm run infra:up`, `npm run db:migrate` and the three start commands above using the same service URLs and queue namespace. Check both readiness endpoints. The worker reconciles missing or stale queue deliveries from durable state. Volume removal is reserved for a verified disposable project.
 
 ---
 
@@ -366,9 +391,9 @@ Stop the dashboard and API to stop new submissions. Send Ctrl+C or SIGTERM to th
 1. Start PostgreSQL, Redis, the built API (`127.0.0.1:3001`), the built worker, and the built Next.js dashboard (`http://127.0.0.1:3000`).
 2. Open `http://127.0.0.1:3000` in a browser and sign in.
 3. Enter `https://github.com/jshttp/etag` and select **Check repository**.
-4. Choose **Tag** for both revision types, select `v1.8.0` for base and `v1.8.1` for head, then select **Run analysis**.
-5. Observe the pinned immutable commits (`16979f788efa8c793c8d07543b4d6aef3d2bfff8` -> `9b1e3e41df31cda4080833c187120b91a7ce8327`), queue progression (`queued` -> `processing` -> `completed` in 1 attempt), and persisted run summary.
-6. Inspect the **Changes**, **Graph**, **Risk**, **Recommended tests**, and **Warnings** tabs, then reload the page and reopen the run from **History** to verify PostgreSQL persistence.
+4. Choose **Commit SHA** for both revisions. Enter `5df2cfdd46d310ccf51638d5b702375cbd99da44` as base and `359c06c4eb43ce384514e12cd47fea431a284d16` as head. Select **Run analysis**. The recorded v7 run completed in one attempt with one changed file, seven affected head files, and 70% factor-weight coverage.
+5. Inspect the **Changes**, **Graph** and **Risk** views. Open **Recommended tests** to see how the report represents unavailable test evidence. Reload and reopen the run from **History** to verify persistence.
+6. For a partial result, compare `https://github.com/jonschlinkert/is-number` from `7ed43573445149edf10f56967e8d943520ebb1db` to `8f544bf4c9f310c32c733706002730d44c6632a8`. The recorded run retained the two-file exact diff and both graphs, with a declaration ambiguity in `test.js`. [Day 40 workflow evidence](docs/day40-release-verification.md#authentication-and-end-to-end-results)
 
 ---
 
@@ -403,7 +428,7 @@ On the original v4 480-source workload, median submit-to-commit latency was **2,
 
 ## 12. Deployment readiness
 
-The supported deployment is a loopback Next.js dashboard, Express API and worker with local services. The archived browser checks used signed fixtures for ownership after Clerk integration. Live GitHub OAuth consent, callback, sign-out and two-account isolation remain scheduled for Day 40. Shared hosting would require a separate assessment of network exposure, isolation, service quotas, credentials and operational support. The project analyzes public repositories through manual comparisons. GitHub App installation, private repository access and hosted CI automation are outside the supported scope. [Scope decisions](PLAN.md#1-scope-decision)
+The supported deployment is a loopback Next.js dashboard, Express API and worker with local services. College presentation and resume use are **GO** with the recorded scope. A live interview demo and reliable local use are **CONDITIONAL GO** after the owner completes GitHub OAuth and two-account verification. Public multi-user deployment is **NO-GO** pending production authentication and isolation evidence, hardened ingress, worker isolation and hard quotas, GitHub capacity controls, and account and storage lifecycle operations. [Release decisions](docs/day40-release-verification.md#project-ratings-and-release-decisions) · [Scope decisions](PLAN.md#1-scope-decision)
 
 ---
 
@@ -413,6 +438,6 @@ ImpactLens is a local JS/TS static change-impact analyzer that compares pinned p
 
 - Built a TypeScript Compiler API pipeline that reads pinned Git objects, persists typed PostgreSQL graphs and traces bounded reverse-BFS paths to affected code and supported routes.
 - Implemented checksummed revision reuse with full-index fallback, cutting compiler requests by **50%** and median worker execution through commit by **37.1%** on two 20-job local v7 series with 160 source files per revision.
-- Built owner-scoped history and reruns with fenced PostgreSQL publication and BullMQ recovery. Verified **561 passing tests across 41 files, including 58 service-backed integration tests**, with zero failures and skips.
+- Built owner-scoped history and reruns with fenced PostgreSQL publication and BullMQ recovery. Verified **562 passing tests across 41 files, including 58 service-backed integration tests**, with zero failures and skips.
 
 Use the measured workload, sample counts and timing boundaries when discussing these figures. Avoid claims of production-scale throughput, general analyzer accuracy, guaranteed regression or test coverage, universal memory savings, and verified hosted or live OAuth readiness. [Resume and interview evidence](docs/day39-verification.md#resume-and-interview-evidence)

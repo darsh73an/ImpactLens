@@ -100,6 +100,32 @@ describe("local analysis bridge", () => {
     expect((await proxyAnalysis(localRequest(), [id, "rerun"])).status).toBe(404);
   });
 
+  it("forwards confirmed deletion with an empty Next.js request stream only", async () => {
+    vi.stubEnv("IMPACTLENS_API_PORT", "3301");
+    const upstream = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    const headers = { "x-confirm-delete": "true" };
+    const empty = new ReadableStream({
+      start(controller) {
+        controller.close();
+      },
+    });
+    const init = { method: "DELETE", headers, body: empty, duplex: "half" as const };
+    expect((await proxyAnalysis(localRequest(init), [id])).status).toBe(204);
+    expect(
+      (await proxyAnalysis(localRequest({ method: "DELETE", headers, body: "{}" }), [id])).status,
+    ).toBe(400);
+    expect((await proxyAnalysis(localRequest({ method: "DELETE" }), [id])).status).toBe(400);
+    expect(upstream).toHaveBeenCalledExactlyOnceWith(
+      `http://127.0.0.1:3301${path}/${id}`,
+      expect.objectContaining({ method: "DELETE", body: undefined }),
+    );
+    const forwarded = new Headers(upstream.mock.lastCall?.[1]?.headers);
+    expect(forwarded.get("x-confirm-delete")).toBe("true");
+    expect(forwarded.get("authorization")).toBe("Bearer server-session");
+  });
+
   it("blocks foreign hosts, cross-site requests, and non-dashboard routes", async () => {
     const fetchUpstream = vi.spyOn(globalThis, "fetch");
     for (const headers of [
