@@ -337,7 +337,7 @@ function Pin({
           href={`${repositoryUrl}/commit/${sha}`}
           className="commit-link"
           title={sha}
-          aria-label={`${role} commit ${sha}`}
+          aria-label={`${sha.slice(0, 7)} · ${role} commit`}
         >
           <code>{sha.slice(0, 7)}</code>
         </a>
@@ -378,10 +378,6 @@ function CompletedSummary({ summary }: { summary: Summary }) {
     <div className="completed-summary">
       <dl className="metric-grid">
         <div>
-          <dt>Changed files</dt>
-          <dd>{changedFiles}</dd>
-        </div>
-        <div>
           <dt>Risk score</dt>
           <dd>
             {score === null ? (
@@ -414,6 +410,10 @@ function CompletedSummary({ summary }: { summary: Summary }) {
               </>
             )}
           </dd>
+        </div>
+        <div>
+          <dt>Changed files</dt>
+          <dd>{changedFiles}</dd>
         </div>
       </dl>
       {(staticComplete === false || skipped > 0) && (

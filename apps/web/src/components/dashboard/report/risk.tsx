@@ -170,15 +170,9 @@ export function Risk({
               {assessment.score === null ? "Unavailable" : points(assessment.score)}
               {assessment.score !== null && <small> / 100</small>}
             </strong>
-            <Tag
-              tone={
-                assessment.severity === "Critical" || assessment.severity === "High"
-                  ? "danger"
-                  : "primary"
-              }
-            >
+            <span className="severity-label" data-severity={assessment.severity.toLowerCase()}>
               {assessment.severity}
-            </Tag>
+            </span>
           </div>
           <div>
             <span className="report-muted">Evidence coverage</span>

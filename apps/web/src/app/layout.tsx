@@ -44,12 +44,23 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               colorInput: "var(--card)",
               colorInputForeground: "var(--foreground)",
               colorBorder: "var(--border)",
+              colorMuted: "var(--muted)",
+              colorRing: "var(--ring)",
+              colorSuccess: "var(--success)",
+              colorWarning: "var(--warning)",
               colorDanger: "var(--destructive)",
               borderRadius: "var(--radius)",
               fontFamily: "inherit",
             },
             elements: {
               cardBox: { boxShadow: "var(--panel-shadow)", border: "1px solid var(--border)" },
+              userButtonPopoverCard: {
+                background: "var(--card)",
+                color: "var(--foreground)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius)",
+              },
+              formFieldInput: { borderColor: "var(--input)" },
               socialButtonsBlockButton: { borderColor: "var(--input)" },
             },
           }}

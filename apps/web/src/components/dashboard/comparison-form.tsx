@@ -206,7 +206,7 @@ export function ComparisonForm({
           <div className="action-buttons repository-actions">
             <button
               type="button"
-              className="button button-secondary"
+              className="button button-primary"
               disabled={checking || !url || !!repository}
               onClick={() => {
                 if (urlInput.current?.reportValidity()) void chooseRepository(url);
