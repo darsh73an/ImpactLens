@@ -8,6 +8,7 @@ const services = {
 
   DATABASE_URL: "postgresql://localhost:5432/impactlens",
   REDIS_URL: "redis://localhost:6379",
+  ANALYSIS_QUEUE_NAMESPACE: "impactlens-test",
 };
 
 describe("API environment", () => {
@@ -15,19 +16,26 @@ describe("API environment", () => {
     expect(parseApiEnvironment({ ...services, UNRELATED: "ignored" })).toEqual({
       ...services,
       PORT: 3001,
+      ANALYSIS_USER_OUTSTANDING: 3,
+      ANALYSIS_GLOBAL_OUTSTANDING: 30,
+      ANALYSIS_GLOBAL_CREATIONS_PER_MINUTE: 60,
+      ANALYSIS_USER_WRITES_PER_MINUTE: 12,
     });
   });
 
-  it.each(["DATABASE_URL", "REDIS_URL", "CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"] as const)(
-    "requires %s for startup",
-    (field) => {
-      const env = { ...services };
-      const missing = { ...env, [field]: undefined };
-      expect(() => parseApiEnvironment(missing)).toThrow(
-        new RegExp(`^Set valid API configuration for: ${field}$`),
-      );
-    },
-  );
+  it.each([
+    "DATABASE_URL",
+    "REDIS_URL",
+    "CLERK_PUBLISHABLE_KEY",
+    "CLERK_SECRET_KEY",
+    "ANALYSIS_QUEUE_NAMESPACE",
+  ] as const)("requires %s for startup", (field) => {
+    const env = { ...services };
+    const missing = { ...env, [field]: undefined };
+    expect(() => parseApiEnvironment(missing)).toThrow(
+      new RegExp(`^Set valid API configuration for: ${field}$`),
+    );
+  });
 
   it.each([0, 3002, 65_535])("parses port %i as a number", (port) => {
     expect(parseApiEnvironment({ ...services, PORT: String(port) }).PORT).toBe(port);
@@ -57,7 +65,7 @@ describe("API environment", () => {
     expect(() =>
       parseApiEnvironment({ PORT: "invalid", DATABASE_URL: "invalid", REDIS_URL: "secret" }),
     ).toThrow(
-      /^Set valid API configuration for: PORT, CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY, DATABASE_URL, REDIS_URL$/,
+      /^Set valid API configuration for: PORT, CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY, DATABASE_URL, REDIS_URL, ANALYSIS_QUEUE_NAMESPACE$/,
     );
   });
 });

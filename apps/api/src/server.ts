@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { loadEnvFile } from "node:process";
 
-import { createAnalysisQueue } from "@impactlens/shared/analysis";
+import { createInstallationQueue } from "@impactlens/shared/analysis";
 import { createAnalysisStore } from "@impactlens/shared/analysis-store";
 import { createDatabase } from "@impactlens/shared/database";
 
@@ -48,11 +48,21 @@ async function start() {
     `https://${frontendHost}`,
   );
   const database = createDatabase(databaseUrl);
-  const queue = createAnalysisQueue(redisUrl);
+  const store = createAnalysisStore(database, {
+    queue: { namespace: configuration.ANALYSIS_QUEUE_NAMESPACE, redisUrl },
+    admission: {
+      perUser: configuration.ANALYSIS_USER_OUTSTANDING,
+      global: configuration.ANALYSIS_GLOBAL_OUTSTANDING,
+      perMinute: configuration.ANALYSIS_USER_WRITES_PER_MINUTE,
+      globalCreations: configuration.ANALYSIS_GLOBAL_CREATIONS_PER_MINUTE,
+    },
+  });
+  const queue = createInstallationQueue(redisUrl, store.queuePrefix);
   const server = createServer(
     { headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1_000 },
-    createApp(createAnalysisStore(database), queue, verifySession),
+    createApp(store, queue, verifySession, configuration.GITHUB_METADATA_TOKEN),
   );
+  server.setTimeout(15_000);
   const closeServices = () => Promise.all([database.$disconnect(), queue.close()]);
 
   try {

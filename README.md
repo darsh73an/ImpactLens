@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status** — The original local-first plan and corrective Days 31–36 are complete. Live GitHub OAuth verification is deferred to Day 40. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
+> **Project status** — The original local-first plan and corrective Days 31–37 are complete. Live GitHub OAuth verification is deferred to Day 40. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
 
 ---
 
@@ -167,7 +167,7 @@ test -e apps/api/.env || cp apps/api/.env.example apps/api/.env
 test -e apps/web/.env.local || cp apps/web/.env.example apps/web/.env.local
 ```
 
-Edit `.env` and replace both occurrences of `replace-with-local-password` with the same local password (percent-encode any URL-reserved characters in `DATABASE_URL`).
+Edit `.env` and replace both occurrences of `replace-with-local-password` with the same local password (percent-encode any URL-reserved characters in `DATABASE_URL`). Set `ANALYSIS_QUEUE_NAMESPACE` for the installation. Existing installations should follow the queue upgrade steps below.
 
 Create or select a Clerk development instance. In the Clerk Dashboard, open **SSO connections**, choose **Add connection** → **For all users** → **GitHub**, enable sign-up and sign-in, and enable the connection. Use Clerk's shared development credentials and redirect URIs. [Clerk GitHub setup](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/github)
 
@@ -212,7 +212,7 @@ Live verification is scheduled for Day 40. Day 34 and Day 35 automated checks us
 
 ### Liveness and readiness
 
-Both the API and worker require valid `DATABASE_URL` and `REDIS_URL` values in normal mode. Missing or invalid configuration exits with an error identifying the variable. The checked-in Compose service URLs use the published loopback ports.
+Both the API and worker require valid `DATABASE_URL`, `REDIS_URL`, and `ANALYSIS_QUEUE_NAMESPACE` values in normal mode. Missing or invalid configuration exits with an error identifying the variable. The checked-in Compose service URLs use the published loopback ports.
 
 | Process | Liveness | Readiness |
 |---|---|---|
@@ -223,6 +223,76 @@ With valid configuration, both processes stay live during service outages. Readi
 
 For a one-off Redis diagnostic, run `npm run start -w @impactlens/worker -- --probe-redis`. It reports the probe result and exits without starting a consumer or a readiness listener.
 
+### Operational limits and admission
+
+Configure matching admission settings on every API instance attached to a database.
+
+| API setting | Default | Behavior |
+|---|---:|---|
+| `ANALYSIS_USER_OUTSTANDING` | 3 | Maximum queued and processing runs per signed-in owner |
+| `ANALYSIS_GLOBAL_OUTSTANDING` | 30 | Maximum queued and processing runs in the PostgreSQL installation |
+| `ANALYSIS_USER_WRITES_PER_MINUTE` | 12 | Shared 60-second request budget per signed-in owner for submissions and reruns |
+| `ANALYSIS_GLOBAL_CREATIONS_PER_MINUTE` | 60 | Shared rolling 60-second budget for new executions |
+
+PostgreSQL serializes new execution admission across API replicas and counts queued and processing rows before inserting. Terminal transitions free outstanding capacity, including cases where Redis acknowledgment is still pending. An existing ordinary submission or rerun successor can be returned at capacity without reserving another slot or spending the new-execution budget. Each authenticated submission or rerun request still spends request budget. The owner limit gives other accounts headroom when the per-owner limit is below the global limit. Slots are granted to eligible arrivals and the worker consumes from its existing queue order. Capacity and request limits return HTTP `429` with `Retry-After` and a dashboard message. The local HTTP rate and concurrency guards also apply.
+
+| Worker setting | Default | Behavior |
+|---|---:|---|
+| `WORKER_CONCURRENCY` | 1 | Concurrent executions per worker process, from 1 to 8 |
+| `WORKER_GIT_SCRATCH_DIR` | `$TMPDIR/impactlens-worker-<uid>` | Worker-owned directory with mode `0700`. Uses `/tmp` when `TMPDIR` is unset |
+| `WORKER_GIT_SCRATCH_MIB` | 96 | Aggregate size per workspace (1–256 MiB), checked during Git execution and after successful commands |
+| `WORKER_GIT_CPU_SECONDS` | 10 | Per Git process CPU limit, configurable from 1 to 10 seconds |
+| `WORKER_GIT_ADDRESS_MIB` | 384 | Per Git process address space limit, configurable from 64 to 384 MiB |
+
+Git uses one shallow fetch, a 30-second workspace deadline, a per-file write limit of 64 MiB or the configured scratch limit if lower, and an additional 4,096-entry workspace ceiling. Compiler and graph limits still apply. The worker removes scratch on completion or failure. Startup and minute sweeps remove only worker-owned directories at least two minutes old whose owner process is gone, using Linux boot ID and process start time to handle PID reuse. Assign separate private roots to workers in separate PID namespaces. After stopping legacy workers and their Git children, an operator can inspect old `impactlens-diff-*` directories and remove individually verified leftovers.
+
+Run the worker with a dedicated, unprivileged Linux account. Give it access to its scratch directory and the required service credentials. Use a service manager or container to set total memory, CPU and process limits, and place scratch on a size-limited volume or filesystem quota. The workspace scanner checks periodically, so short bursts can exceed its configured cutoff. A filesystem quota supplies the hard aggregate ceiling across processes and crash leftovers. Allow for all worker slots and Git child processes when sizing the quota.
+
+### GitHub lookup behavior
+
+Each API process shares up to 128 cache entries. Successful public repository metadata and discovery pages expire after 30 seconds. Immutable commit and annotated tag objects and ancestry relations between pinned commits expire after five minutes. Equivalent concurrent upstream requests share a fetch with independent client cancellation. Submission resolves mutable branches and tags through fresh GitHub ref lookups, and a manually entered SHA still requires reachability from fresh public tips. The dashboard submits the selected revisions directly and reruns use the saved pins.
+
+The comparison has a five-second GitHub deadline. Individual upstream fetches are bounded, with at most one retry on a transient `502`, `503`, or `504`. GitHub rate-limit responses return `503` with `Retry-After` based on the upstream retry and reset headers, or a 60-second fallback. The API process observes that cooldown. Set `GITHUB_METADATA_TOKEN` in the ignored API environment file to use a server credential with public-only access for repository metadata. Ref verification and Git fetches are anonymous, and Clerk login supplies the ImpactLens identity. [GitHub REST API rate-limit guidance](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#rate-limit-errors)
+
+### Queue namespace, deployment pairing and upgrade
+
+Set `ANALYSIS_QUEUE_NAMESPACE` in the shared root environment for the API and every worker. Use 1–48 lowercase letters, digits, underscores or hyphens with a letter or digit first. First startup binds the namespace and Redis endpoint (including logical DB) in PostgreSQL and allocates a database-specific UUID for the internal BullMQ prefix. API enqueue, worker consumption and reconciliation use that prefix. A namespace or endpoint mismatch prevents the process from using that queue. Use the same Redis endpoint spelling across processes. URL credentials can rotate without rebinding.
+
+Pair each installation with one PostgreSQL database and one Redis logical database. Multiple installations can share Redis while retaining separate PostgreSQL databases and queue prefixes. Use separate Redis credentials or instances if the installations require Redis-level access isolation. Use Redis persistence and `maxmemory-policy noeviction` so Redis does not evict BullMQ keys.
+
+For an existing installation, stop old API and worker processes, including reconciliers. When installations shared the default queue, coordinate the stop with its other consumers. Take a backup, apply `20261209040000_operational_limits`, set the namespace and identical Redis endpoint, and start the new versions together. The workers recreate missing deliveries for queued or processing rows in the new namespace and preserve stored attempt counts, run IDs, generations and terminal reports. Leave the old queue keys intact. Avoid running pre-upgrade consumers alongside the upgraded installation.
+
+### Status and report retrieval
+
+The dashboard polls owner-scoped `GET /api/v1/analyses/:id/status`. Its PostgreSQL query selects run metadata and omits the result column. After the selected run completes, the dashboard requests `GET /api/v1/analyses/:id` once for its report. A completed report and its embedded graph share a 32 MiB content limit enforced before transfer from PostgreSQL. A saved oversized report returns `413` for detail and remains readable through status and history. The UI keeps run metadata visible while the report loads and offers a retry after a report error. Inline historical reports and JSON-text wrapped reports retain their existing detail response shape.
+
+### Administrative retention
+
+Retention is disabled by default and runs only when invoked. Set the policy and run the command initially without `--apply` to preview one batch.
+
+| Setting | Default | Eligibility |
+|---|---:|---|
+| `ANALYSIS_REPORT_RETENTION_DAYS` | 0 | Completed or failed owned runs past their finish-date cutoff |
+| `ANALYSIS_ORPHAN_RETENTION_DAYS` | 0 | Unreferenced snapshots and graphs past their creation-date cutoff |
+| `ANALYSIS_RETENTION_BATCH_SIZE` | 100 | Maximum entries selected per execution, snapshot and graph batch (1–500) |
+
+```bash
+npm run start -w @impactlens/worker -- --retention
+npm run start -w @impactlens/worker -- --retention --apply
+```
+
+Retention removes report payloads and preserves execution ID and generation tombstones. Unowned historical runs are retained. Queued and processing runs, retained reports and legacy pins protect evidence for their repository, commit and configuration. A surviving snapshot also protects its graph. Snapshots and graphs that become eligible after a batch appear in the next preview or apply. Repeat bounded batches until all three reported counts are zero. Previously deleted records are already tombstones and remain safe to process again. PostgreSQL coordinates cleanup with run creation, rerun and evidence publication. Schedule the command in your existing job runner if you want periodic cleanup. Permanent execution reservations continue to accumulate.
+
+### Backup and restoration
+
+1. Quiesce submissions and stop workers and reconciliation before taking a matched pair of backups. Record the release, PostgreSQL migration status, namespace and Redis logical database. Keep backups private because they contain accounts, results and delivery metadata.
+2. With a private directory and PostgreSQL service/password configuration, run `pg_dump --format=custom --file=impactlens.dump --dbname=service=impactlens`. With the matching Redis endpoint, use `redis-cli -h 127.0.0.1 -p 16379 --rdb impactlens.rdb` or copy a consistent persistence snapshot according to your Redis backup process. An RDB contains the Redis instance's logical databases. Coordinate backups for a shared Redis service with its operator.
+3. Restore into an empty PostgreSQL database using a compatible `pg_restore --exit-on-error --no-owner --dbname=service=impactlens_restore impactlens.dump`. Apply any pending migrations. For a matched Redis backup, stop the empty target Redis instance, install the RDB at its configured data path, and start it from that snapshot. If using AOF in production, bootstrap from the restored RDB before enabling AOF persistence and verify that Redis loaded the expected queue keys. Keep the old services offline when resuming the original installation.
+4. If the Redis endpoint changes, clear only the stored endpoint fingerprint in **the restored database** while all processes for that installation are stopped. Run `UPDATE queue_installation SET redis_endpoint_hash = NULL WHERE id = 1;` and restart with the new shared Redis endpoint. This retains the UUID and prefix. For an independent clone, remove the singleton binding from the cloned database offline and choose its own namespace. Start that clone with an empty namespace so it cannot consume the source installation's keys.
+5. When Redis backup is unavailable or newer than the recovered PostgreSQL state, use an empty target Redis deployment and let reconciliation repopulate the queue. PostgreSQL holds the authoritative execution state. Reconciliation enqueues missing unsettled runs, rotates a stale completed delivery when PostgreSQL is still pending, and fences old attempt tokens. Confirm readiness, inspect owner history and check that known pending runs settle before reopening submissions.
+
+The restore fixture used PostgreSQL 18.6 and Redis 8.0.5. The restored DB kept one completed report unchanged. Reconciliation recovered a missing delivery on its first attempt and replaced the stale completed marker for a processing row on attempt two. The previous attempt token could no longer publish.
+
 ### 4. Run quality checks & tests
 
 ```bash
@@ -232,9 +302,11 @@ npm run typecheck
 npm run build
 git diff --check
 
-# Unit & fixture tests (or include IMPACTLENS_TEST_DATABASE_URL & IMPACTLENS_TEST_REDIS_URL for real-service integration tests)
+# Use disposable services for integration tests. See the environment requirements below.
 npm test -- --maxWorkers=1
 ```
+
+To run all integration tests, set `IMPACTLENS_TEST_DATABASE_URL`, `IMPACTLENS_TEST_SECOND_DATABASE_URL`, and `IMPACTLENS_TEST_REDIS_URL` to two migrated disposable databases and one disposable Redis service. Set `IMPACTLENS_TEST_BACKUP_DATABASE_URL` to a migrated, dedicated loopback PostgreSQL fixture with permission to create and drop a temporary database. The backup test uses compatible `pg_dump` and `pg_restore` binaries and starts disposable instances with `redis-server`. Test suites mutate fixture data. Keep these URLs separate from the development services.
 
 Stop the containers when finished (volumes are preserved):
 
@@ -267,7 +339,13 @@ npm run infra:down
 
 ## 10. Verified benchmark & quality metrics
 
-All performance figures below are from the audited [Day 28 benchmark review](docs/day28-benchmark-review.md) on local mixed JS/TS call-chain fixtures (16, 160, and 480 source files per revision) using `impact-analysis-v4`, loopback PostgreSQL 16.16 and Redis 7.4.12, and production worker resource limits (Intel Core i5-12450H, 12 logical CPUs, ~7.46 GB RAM, NVMe ext4).
+### Day 37 operational fixtures
+
+One public repository discovery followed by four simultaneous equivalent submissions made **13 GitHub requests before and 3 after**. The new count includes one repository metadata request and one fresh lookup per selected branch. A later submission after moving a branch made two fresh ref requests and recorded the new pin. The old scratch helper left one bare workspace after a forced process kill. The managed empty bare fixture occupied 8,192 allocated bytes and left zero directories after completion. The cleanup regression removed two aged abandoned directories while preserving a live workspace and external paths.
+
+A local six-request sample used a 4 MiB synthetic historical report. The old status path returned **4,195,020 bytes** per poll with a **51.87 ms** median. The new status path returned **732 bytes** with a **3.66 ms** median. The fixture checked the ORM projection and observed zero raw report reads for status. The explicit detailed response returned **4,195,057 bytes** with a **63.59 ms** median in the new sample. These measurements cover the local Express fixture.
+
+The remaining performance figures are from the audited [Day 28 benchmark review](docs/day28-benchmark-review.md) on local mixed JS/TS call-chain fixtures (16, 160, and 480 source files per revision) using `impact-analysis-v4`, loopback PostgreSQL 16.16 and Redis 7.4.12, and production worker resource limits (Intel Core i5-12450H, 12 logical CPUs, ~7.46 GB RAM, NVMe ext4).
 
 ### 480-source fixture comparison (32 complete warm jobs per series)
 
@@ -303,7 +381,7 @@ ImpactLens is designed as a **local-first** application and is not deployed to a
 
 - **Runtime & services:** Node.js `>=22.23.5` (matching `engines`), PostgreSQL 16+ with Prisma migrations applied, Redis 7+ with `appendonly yes` and `maxmemory-policy noeviction`, and `git` available to the worker.
 - **Security and isolation** would require adapting the loopback host and origin checks, configuring the production Clerk origin and custom GitHub credentials, and isolating worker processes with CPU, memory and disk quotas. [Clerk GitHub production setup](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/github#configure-for-your-production-instance)
-- **Operational tuning:** Configuring `PORT`, `IMPACTLENS_API_PORT`, `DATABASE_URL`, `REDIS_URL`, and GitHub API rate-limit handling (e.g., authenticated GitHub tokens if higher metadata throughput is needed).
+- **Operational tuning:** Set the service pairing, per-user and installation budgets, worker service quotas and backup cadence. GitHub ref requests still share anonymous capacity. Cache and upstream cooldowns are local to each API process.
 
 ---
 

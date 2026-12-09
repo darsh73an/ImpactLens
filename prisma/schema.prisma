@@ -15,13 +15,15 @@ enum OrganizationRole {
 }
 
 model User {
-  id           String               @id @default(uuid()) @db.Uuid
-  email        String?              @unique
-  clerkIssuer  String?              @map("clerk_issuer")
-  clerkSubject String?              @map("clerk_subject")
-  revokedAt    DateTime?            @map("revoked_at") @db.Timestamptz(3)
-  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  memberships  OrganizationMember[]
+  id                  String               @id @default(uuid()) @db.Uuid
+  email               String?              @unique
+  clerkIssuer         String?              @map("clerk_issuer")
+  clerkSubject        String?              @map("clerk_subject")
+  revokedAt           DateTime?            @map("revoked_at") @db.Timestamptz(3)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  analysisWindowAt    DateTime?            @map("analysis_window_at") @db.Timestamptz(3)
+  analysisWindowCount Int                  @default(0) @map("analysis_window_count")
+  memberships         OrganizationMember[]
 
   analyses AnalysisJob[]
 
@@ -94,9 +96,23 @@ model AnalysisJob {
   // The SQL migration also maintains a partial unique index for unowned runs.
   @@unique([ownerId, repositoryUrl, baseSha, headSha, analyzerVersion, configHash, generation], map: "analysis_jobs_owner_execution_key")
   @@index([ownerId, createdAt, id])
+  @@index([ownerId, status])
+  @@index([createdAt])
+  @@index([deletedAt, finishedAt, id])
+  @@index([repositoryUrl, baseSha, configHash, deletedAt], map: "analysis_jobs_base_evidence_idx")
+  @@index([repositoryUrl, headSha, configHash, deletedAt], map: "analysis_jobs_head_evidence_idx")
   @@index([status, id])
   @@index([deliverySettled, id])
   @@map("analysis_jobs")
+}
+
+model QueueInstallation {
+  id                Int     @id @default(1)
+  namespace         String
+  instanceId        String  @map("instance_id") @db.Uuid
+  redisEndpointHash String? @map("redis_endpoint_hash") @db.Char(64)
+
+  @@map("queue_installation")
 }
 
 model DependencyGraphRevision {
@@ -107,11 +123,13 @@ model DependencyGraphRevision {
   dependencyAnalyzerVersion String             @map("dependency_analyzer_version") @db.VarChar(128)
   configHash                String             @map("config_hash") @db.Char(64)
   contentHash               String             @map("content_hash") @db.Char(64)
+  createdAt                 DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   nodes                     GraphNode[]
   relationships             DependencyEdge[]
   snapshots                 RevisionSnapshot[]
 
   @@unique([repositoryId, commitSha, symbolAnalyzerVersion, dependencyAnalyzerVersion, configHash], map: "dependency_graph_revisions_scope_key")
+  @@index([createdAt, id])
   @@map("dependency_graph_revisions")
 }
 
@@ -123,10 +141,12 @@ model RevisionSnapshot {
   graphId         String                  @map("graph_id") @db.Char(64)
   contentHash     String                  @map("content_hash") @db.Char(64)
   metadata        String
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
   graph           DependencyGraphRevision @relation(fields: [graphId], references: [id], onDelete: Cascade)
 
   @@id([repositoryId, commitSha, analyzerVersion, configHash])
   @@index([graphId])
+  @@index([createdAt])
   @@map("revision_snapshots")
 }
 

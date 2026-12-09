@@ -7,6 +7,10 @@ import {
   analysisConfigHash,
   analysisVersion,
   isAnalysisErrorCode,
+  maxReportBytes,
+  parseQueueNamespace,
+  QueueNamespaceMismatch,
+  redisEndpointHash,
 } from "./analysis.js";
 import type { AnalysisErrorCode, PinnedComparison } from "./analysis.js";
 import type { Prisma, PrismaClient } from "./generated/prisma/client.js";
@@ -117,7 +121,66 @@ export function publicJob({
   };
 }
 
-export function createAnalysisStore(database: PrismaClient) {
+export const defaultAdmission = { perUser: 3, global: 30, perMinute: 12, globalCreations: 60 };
+
+export class AdmissionLimit extends Error {
+  constructor(
+    readonly code:
+      | "USER_ANALYSIS_CAPACITY"
+      | "GLOBAL_ANALYSIS_CAPACITY"
+      | "ANALYSIS_RATE_LIMITED"
+      | "GLOBAL_ANALYSIS_RATE_LIMITED",
+    readonly retryAfter: number,
+  ) {
+    super(code);
+  }
+}
+
+export function createAnalysisStore(
+  database: PrismaClient,
+  options: {
+    admission?: typeof defaultAdmission;
+    queue?: { namespace: string; redisUrl: string };
+  } = {},
+) {
+  const { admission, queue } = options;
+  const configuredNamespace = queue && parseQueueNamespace(queue.namespace);
+  const configuredEndpoint = queue && redisEndpointHash(queue.redisUrl);
+  let binding: Promise<string> | undefined;
+  async function queuePrefix() {
+    if (!configuredNamespace || !configuredEndpoint)
+      throw new Error("Missing analysis queue configuration.");
+    binding ??= (async () => {
+      await database.queueInstallation.createMany({
+        data: {
+          namespace: configuredNamespace,
+          instanceId: randomUUID(),
+          redisEndpointHash: configuredEndpoint,
+        },
+        skipDuplicates: true,
+      });
+      // An operator can clear only the endpoint binding during an offline Redis move.
+      await database.queueInstallation.updateMany({
+        where: { id: 1, namespace: configuredNamespace, redisEndpointHash: null },
+        data: { redisEndpointHash: configuredEndpoint },
+      });
+      const installation = await database.queueInstallation.findUniqueOrThrow({ where: { id: 1 } });
+      if (
+        installation.namespace !== configuredNamespace ||
+        installation.redisEndpointHash !== configuredEndpoint
+      ) {
+        throw new QueueNamespaceMismatch(
+          "ANALYSIS_QUEUE_NAMESPACE or REDIS_URL differs from the PostgreSQL installation binding.",
+        );
+      }
+      return `impactlens-${configuredNamespace}-${installation.instanceId}`;
+    })().catch((error: unknown) => {
+      binding = undefined;
+      throw error;
+    });
+    return binding;
+  }
+
   function comparisonScope(
     { repositoryUrl, baseSha, headSha }: PinnedComparison,
     analyzerVersion: string,
@@ -139,6 +202,7 @@ export function createAnalysisStore(database: PrismaClient) {
     return database.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id}, 0))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(3715, 0)`;
         return operation(tx);
       },
       { isolationLevel: "ReadCommitted" },
@@ -159,6 +223,25 @@ export function createAnalysisStore(database: PrismaClient) {
     });
     if (existing) return existing;
 
+    if (admission) {
+      // Serialize capacity checks and new inserts across processes in this database.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(3707, 0)`;
+      const ownerCount = await tx.analysisJob.count({
+        where: { ownerId: scope.ownerId, status: nonterminal },
+      });
+      if (ownerCount >= admission.perUser) throw new AdmissionLimit("USER_ANALYSIS_CAPACITY", 5);
+      const globalCount = await tx.analysisJob.count({ where: { status: nonterminal } });
+      if (globalCount >= admission.global) throw new AdmissionLimit("GLOBAL_ANALYSIS_CAPACITY", 5);
+      const [recent] = await tx.$queryRaw<{ count: number; retry: number }[]>`
+        SELECT count(*)::int AS count, GREATEST(1, CEIL(EXTRACT(EPOCH FROM
+          (min(created_at) + interval '60 seconds' - statement_timestamp()))))::int AS retry
+        FROM analysis_jobs WHERE created_at > statement_timestamp() - interval '60 seconds'
+      `;
+      if (recent.count >= admission.globalCreations) {
+        throw new AdmissionLimit("GLOBAL_ANALYSIS_RATE_LIMITED", recent.retry);
+      }
+    }
+
     const last = await tx.analysisJob.findFirst({
       where: { ...scope, generation: { gte: generation } },
       orderBy: { generation: "desc" },
@@ -175,11 +258,55 @@ export function createAnalysisStore(database: PrismaClient) {
     return tx.analysisJob.create({ data: { ...execution, ...labels, ownerId }, select });
   }
 
+  async function getJob(id: string, ownerId: string | null, full: boolean) {
+    const job = await database.analysisJob.findUnique({
+      where: { id, ownerId, deletedAt: null },
+      select: { ...jobSummary, ...revisionLabels, ...(full && { result: true }) },
+    });
+    if (!job || job.generation === 1) return job;
+    const previous = await database.analysisJob.findFirst({
+      where: {
+        ...comparisonScope(job, job.analyzerVersion, job.configHash, ownerId),
+        generation: { lt: job.generation },
+        deletedAt: null,
+      },
+      orderBy: { generation: "desc" },
+      select: { id: true },
+    });
+    return { ...job, previousRunId: previous?.id ?? null };
+  }
+
   return {
+    queuePrefix,
+    async limitAnalysisWrite(ownerId: string) {
+      if (configuredNamespace) await queuePrefix();
+      if (!admission) return;
+      // The user's row makes this one anchored window across all API processes.
+      const spent = await database.$executeRaw`
+        UPDATE users
+        SET analysis_window_count = CASE
+              WHEN analysis_window_at > statement_timestamp() - interval '60 seconds'
+              THEN analysis_window_count + 1 ELSE 1 END,
+            analysis_window_at = CASE
+              WHEN analysis_window_at > statement_timestamp() - interval '60 seconds'
+              THEN analysis_window_at ELSE statement_timestamp() END
+        WHERE id = ${ownerId}::uuid AND (analysis_window_at IS NULL
+          OR analysis_window_at <= statement_timestamp() - interval '60 seconds'
+          OR analysis_window_count < ${admission.perMinute})
+      `;
+      if (spent) return;
+      const windows = await database.$queryRaw<{ remaining: number }[]>`
+        SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM
+          (analysis_window_at + interval '60 seconds' - statement_timestamp()))))::int AS remaining
+        FROM users WHERE id = ${ownerId}::uuid
+      `;
+      throw new AdmissionLimit("ANALYSIS_RATE_LIMITED", windows.at(0)?.remaining ?? 1);
+    },
     checkConnection: async () => {
       // Check that the operational schema is accessible, including the execution migration.
       await database.$queryRaw`SELECT generation, delivery_token, owner_id, deleted_at, base_kind, base_label, head_kind, head_label FROM analysis_jobs LIMIT 1`;
-      await database.$queryRaw`SELECT clerk_issuer, clerk_subject, revoked_at FROM users LIMIT 1`;
+      await database.$queryRaw`SELECT clerk_issuer, clerk_subject, revoked_at, analysis_window_at FROM users LIMIT 1`;
+      if (configuredNamespace) await queuePrefix();
     },
     async provisionUser(issuer: string, subject: string) {
       const identity = { clerkIssuer: issuer, clerkSubject: subject };
@@ -245,7 +372,8 @@ export function createAnalysisStore(database: PrismaClient) {
       }));
     },
 
-    submit(comparison: ComparisonSubmission, ownerId: string | null = null) {
+    async submit(comparison: ComparisonSubmission, ownerId: string | null = null) {
+      if (configuredNamespace) await queuePrefix();
       const scope = comparisonScope(comparison, analysisVersion, analysisConfigHash, ownerId);
       const { baseRevision, headRevision } = comparison;
       return withComparisonLock(scope, (tx) =>
@@ -259,6 +387,7 @@ export function createAnalysisStore(database: PrismaClient) {
     },
 
     async rerun(id: string, ownerId: string | null = null) {
+      if (configuredNamespace) await queuePrefix();
       const source = await database.analysisJob.findUnique({
         where: { id, ownerId, deletedAt: null },
         select: { ...jobSummary, ...revisionLabels },
@@ -308,22 +437,32 @@ export function createAnalysisStore(database: PrismaClient) {
       });
     },
 
-    async get(id: string, ownerId: string | null = null) {
-      const job = await database.analysisJob.findUnique({
-        where: { id, ownerId, deletedAt: null },
-        select: { ...jobSummary, ...revisionLabels, result: true },
-      });
-      if (!job || job.generation === 1) return job;
-      const previous = await database.analysisJob.findFirst({
-        where: {
-          ...comparisonScope(job, job.analyzerVersion, job.configHash, ownerId),
-          generation: { lt: job.generation },
-          deletedAt: null,
-        },
-        orderBy: { generation: "desc" },
-        select: { id: true },
-      });
-      return { ...job, previousRunId: previous?.id ?? null };
+    get(id: string, ownerId: string | null = null) {
+      return getJob(id, ownerId, true);
+    },
+
+    getStatus(id: string, ownerId: string) {
+      return getJob(id, ownerId, false);
+    },
+
+    async getReport(id: string, ownerId: string) {
+      const job = await getJob(id, ownerId, false);
+      if (!job) return null;
+      if (job.status !== "completed") return { ...job, result: null };
+      // Bound the transfer in PostgreSQL and recheck visibility in the same query.
+      const reports = await database.$queryRaw<{ result: Prisma.JsonValue; oversized: boolean }[]>`
+        SELECT CASE WHEN bytes <= ${maxReportBytes} THEN result END AS result,
+          bytes > ${maxReportBytes} AS oversized
+        FROM (
+          SELECT result, octet_length(CASE WHEN jsonb_typeof(result -> 'reportJson') = 'string'
+            THEN result ->> 'reportJson' ELSE result::text END) AS bytes
+          FROM analysis_jobs WHERE id = ${id} AND owner_id = ${ownerId}::uuid AND deleted_at IS NULL
+        ) AS report
+      `;
+      const report = reports.at(0);
+      if (!report) return null;
+      if (report.oversized) return "oversized" as const;
+      return { ...job, result: report.result };
     },
 
     readDelivery(id: string) {
@@ -378,6 +517,7 @@ export function createAnalysisStore(database: PrismaClient) {
       return database.$transaction(
         async (tx) => {
           await tx.$executeRaw`SET LOCAL statement_timeout = '4500ms'`;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(3715, 0)`;
           return publish(tx);
         },
         { isolationLevel: "ReadCommitted", timeout: 30_000 },

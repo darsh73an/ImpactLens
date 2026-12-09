@@ -22,6 +22,37 @@ export const impactReportVersion = "impact-report-v3";
 export const analysisConfigHash = sha256(JSON.stringify({}));
 export const analysisIdPattern = /^analysis-[0-9a-f]{64}(?![\s\S])/;
 export const analysisQueueName = "analysis";
+export const maxReportBytes = 32 * 1024 * 1024;
+
+export function parseQueueNamespace(value: string | undefined) {
+  if (!value || !/^[a-z0-9][a-z0-9_-]{0,47}(?![\s\S])/.test(value)) {
+    throw new Error(
+      "Set a valid ANALYSIS_QUEUE_NAMESPACE (1–48 lowercase letters, digits, underscores or hyphens).",
+    );
+  }
+  return value;
+}
+
+export class QueueNamespaceMismatch extends Error {}
+
+export function redisEndpointHash(redisUrl: string) {
+  const url = new URL(redisUrl);
+  // Hash the endpoint and logical database only. Credentials may rotate independently.
+  const logicalDb = Number(url.pathname.slice(1) || "0");
+  if (
+    !["redis:", "rediss:"].includes(url.protocol) ||
+    !url.hostname ||
+    !/^\/?\d*$/.test(url.pathname) ||
+    !Number.isSafeInteger(logicalDb) ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error("Set a valid REDIS_URL with an optional logical database path.");
+  }
+  return sha256(
+    JSON.stringify([url.protocol, url.hostname.toLowerCase(), url.port || "6379", logicalDb]),
+  );
+}
 export const analysisJobName = "compare-pinned-revisions";
 export const analysisAttempts = 3;
 export const analysisRetryDelayMs = 1_000;
@@ -148,3 +179,26 @@ export function createAnalysisQueue(
 }
 
 export type AnalysisQueue = ReturnType<typeof createAnalysisQueue>;
+
+export function createInstallationQueue(
+  redisUrl: string,
+  resolvePrefix: () => Promise<string>,
+): AnalysisQueue {
+  let queue: AnalysisQueue | undefined;
+  let closed = false;
+  async function open() {
+    const prefix = await resolvePrefix();
+    if (closed) throw new Error("Analysis queue is closed");
+    return (queue ??= createAnalysisQueue(redisUrl, { prefix }));
+  }
+
+  return {
+    enqueue: async (id) => (await open()).enqueue(id),
+    getJob: async (id) => (await open()).getJob(id),
+    checkConnection: async () => (await open()).checkConnection(),
+    async close() {
+      closed = true;
+      await queue?.close();
+    },
+  };
+}

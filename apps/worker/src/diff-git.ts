@@ -67,6 +67,7 @@ export type RunGit = (
 export function createGitRunner(
   workspace: string,
   limits: Readonly<typeof gitLimits> = gitLimits,
+  checkStorage?: () => Promise<void>,
 ): RunGit {
   const deadline = performance.now() + limits.wallTimeMs;
   const env = {
@@ -129,6 +130,18 @@ export function createGitRunner(
       const timer = setTimeout(() => {
         stop(new DiffError("DIFF_TIMEOUT"));
       }, remainingMs);
+      let checking: Promise<void> | undefined;
+      const storageTimer =
+        checkStorage &&
+        setInterval(() => {
+          checking ??= checkStorage()
+            .catch((error: unknown) => {
+              stop(error instanceof DiffError ? error : new DiffError("WORKSPACE_FAILED"));
+            })
+            .finally(() => {
+              checking = undefined;
+            });
+        }, 100);
       child.stdout.on("data", (chunk: Buffer) => {
         if (failure) return;
         size += chunk.length;
@@ -155,6 +168,7 @@ export function createGitRunner(
       child.stdin.end(input);
       child.once("close", (code, signal) => {
         clearTimeout(timer);
+        clearInterval(storageTimer);
         if (failure) {
           reject(failure);
         } else if (code !== 0) {
@@ -172,7 +186,14 @@ export function createGitRunner(
           // Git can exit successfully even after warning that rename detection was skipped.
           reject(new DiffError("INCOMPLETE_DIFF"));
         } else {
-          resolve(Buffer.concat(chunks, size));
+          void Promise.resolve(checking)
+            .then(() => {
+              if (failure) throw failure;
+              return checkStorage?.();
+            })
+            .then(() => {
+              resolve(Buffer.concat(chunks, size));
+            }, reject);
         }
       });
     });
@@ -183,15 +204,28 @@ export async function withGitWorkspace<T>(
   task: (run: RunGit) => Promise<T>,
   limits: Readonly<typeof gitLimits> = gitLimits,
 ): Promise<T> {
+  return runInGitWorkspace(join(tmpdir(), "impactlens-diff-"), task, limits);
+}
+
+export async function runInGitWorkspace<T>(
+  prefix: string,
+  task: (run: RunGit) => Promise<T>,
+  limits: Readonly<typeof gitLimits>,
+  checkStorage?: (workspace: string) => Promise<void>,
+): Promise<T> {
   const started = performance.now();
-  const workspace = await mkdtemp(join(tmpdir(), "impactlens-diff-")).catch(() => {
+  const workspace = await mkdtemp(prefix).catch(() => {
     throw new DiffError("WORKSPACE_FAILED");
   });
   try {
-    const run = createGitRunner(workspace, {
-      ...limits,
-      wallTimeMs: limits.wallTimeMs - (performance.now() - started),
-    });
+    const run = createGitRunner(
+      workspace,
+      {
+        ...limits,
+        wallTimeMs: limits.wallTimeMs - (performance.now() - started),
+      },
+      checkStorage && (() => checkStorage(workspace)),
+    );
     await run(["init", "--bare", "--quiet", "--object-format=sha1", "--template="], 0);
     const result = await task(run);
     if (performance.now() - started >= limits.wallTimeMs) throw new DiffError("DIFF_TIMEOUT");

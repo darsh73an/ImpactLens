@@ -15,6 +15,7 @@ export function createApp(
   store?: AnalysisStore,
   queue?: AnalysisQueue,
   verifySession?: VerifySession,
+  githubToken?: string,
 ) {
   const app = express();
   const readiness = createReadinessCheck("api", store?.checkConnection, queue?.checkConnection);
@@ -49,7 +50,7 @@ export function createApp(
     response.status(state.status === "ready" ? 200 : 503).json(state);
   });
 
-  app.use(createComparisonRouter(store, queue, verifySession));
+  app.use(createComparisonRouter(store, queue, verifySession, githubToken));
 
   app.use((_request, response) => {
     response.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found" } });

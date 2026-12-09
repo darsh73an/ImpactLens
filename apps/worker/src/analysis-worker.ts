@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { UnrecoverableError, Worker } from "bullmq";
 import type { Job } from "bullmq";
 import { Redis } from "ioredis";
@@ -19,8 +21,10 @@ import {
   testImpactReportVersion,
   isAnalysisErrorCode,
   legacyAnalysisVersion,
+  maxReportBytes,
   previousImpactAnalysisVersion,
   previousImpactReportVersion,
+  QueueNamespaceMismatch,
   scoringImpactAnalysisVersion,
   testImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
@@ -33,12 +37,12 @@ import type { PreparedImpact } from "./analysis-pipeline.js";
 import type { ImpactReport } from "./impact-report.js";
 import type { DependencyGraph } from "@impactlens/graph-engine";
 import type { PinnedComparison } from "@impactlens/shared/analysis";
+import type { withGitWorkspace } from "./diff-git.js";
 import { comparePinnedRevisions, DiffError } from "./exact-diff.js";
 import { writeRevisionEvidence } from "./revision-snapshot-store.js";
 import type { RevisionSnapshotStore, SnapshotPublication } from "./revision-snapshot-store.js";
 
 const maxStalledCount = 1;
-const maxReportBytes = 32 * 1024 * 1024;
 
 type Delivery = Job<Record<string, never>, void>;
 
@@ -53,8 +57,10 @@ export function startAnalysisWorker({
   redisUrl,
   store,
   snapshots,
+  workspace,
+  concurrency = 1,
   analyze = (comparison, version) =>
-    preparePinnedImpact(comparison, undefined, version, { snapshots }),
+    preparePinnedImpact(comparison, undefined, version, { snapshots, workspace }),
   prefix,
   lockDuration = 30_000,
   stalledInterval = 5_000,
@@ -63,6 +69,8 @@ export function startAnalysisWorker({
   redisUrl: string;
   store: AnalysisStore;
   snapshots?: RevisionSnapshotStore;
+  workspace?: typeof withGitWorkspace;
+  concurrency?: number;
   analyze?: (
     comparison: PinnedComparison,
     version: string,
@@ -150,7 +158,7 @@ export function startAnalysisWorker({
     let publications: ReadonlyMap<string, SnapshotPublication> | undefined;
     try {
       const output = legacy
-        ? await comparePinnedRevisions(pinned)
+        ? await comparePinnedRevisions(pinned, workspace)
         : await analyze(pinned, analyzerVersion);
       const analysis = "report" in output ? output.report : output;
       if ("report" in output) {
@@ -227,7 +235,7 @@ export function startAnalysisWorker({
       connection,
       prefix,
       autorun: false,
-      concurrency: 1,
+      concurrency,
       lockDuration,
       stalledInterval,
       maxStalledCount,
@@ -341,6 +349,43 @@ export function startAnalysisWorker({
         }
       })();
       return closing;
+    },
+  };
+}
+
+export function startInstalledAnalysisWorker(
+  options: Omit<Parameters<typeof startAnalysisWorker>[0], "prefix">,
+) {
+  const stop = new AbortController();
+  const isStopped = () => stop.signal.aborted;
+  let worker: ReturnType<typeof startAnalysisWorker> | undefined;
+  const done = (async () => {
+    while (!isStopped()) {
+      let prefix: string;
+      try {
+        prefix = await options.store.queuePrefix();
+      } catch (error) {
+        if (error instanceof QueueNamespaceMismatch) throw error;
+        await delay(2_000, undefined, { signal: stop.signal }).catch(() => undefined);
+        continue;
+      }
+      if (isStopped()) return;
+      worker = startAnalysisWorker({ ...options, prefix });
+      return worker.done;
+    }
+  })();
+
+  return {
+    done,
+    async checkQueue() {
+      if (!worker) throw new Error("Analysis queue is unavailable");
+      await worker.checkQueue();
+    },
+    isConsuming: () => worker?.isConsuming() ?? false,
+    async close() {
+      stop.abort();
+      await worker?.close();
+      await done.catch(() => undefined);
     },
   };
 }

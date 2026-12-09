@@ -7,6 +7,7 @@ import type { HistoryFilters } from "@impactlens/shared";
 import {
   AnalysisRequestError,
   getAnalysis,
+  getAnalysisStatus,
   getHistory,
   getRecentRepositories,
   isPending,
@@ -69,6 +70,8 @@ type RunSnapshot = {
   job: AnalysisJob | null;
   error: string | null;
   notFound?: boolean;
+  reportLoading?: boolean;
+  reportError?: string;
 };
 
 export function useRun(
@@ -88,14 +91,33 @@ export function useRun(
     let current = seed;
     let consecutiveErrors = 0;
 
-    async function readRun(runId: string) {
+    async function readReport(runId: string, status: AnalysisJob) {
       try {
         const job = await getAnalysis(runId, controller.signal);
+        if (!controller.signal.aborted) setSnapshot({ id: runId, job, error: null });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const notFound =
+          error instanceof AnalysisRequestError && error.code === "ANALYSIS_NOT_FOUND";
+        setSnapshot({
+          id: runId,
+          job: notFound ? null : status,
+          notFound,
+          error: notFound ? requestMessage(error) : null,
+          reportError: notFound ? undefined : requestMessage(error),
+        });
+      }
+    }
+
+    async function readRun(runId: string) {
+      try {
+        const job = await getAnalysisStatus(runId, controller.signal);
         if (controller.signal.aborted) return;
         current = job;
         consecutiveErrors = 0;
-        setSnapshot({ id: runId, job, error: null });
+        setSnapshot({ id: runId, job, error: null, reportLoading: job.status === "completed" });
         updateHistory(job);
+        if (job.status === "completed") void readReport(runId, job);
         if (isPending(job)) timeout = setTimeout(() => void readRun(runId), 1500);
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -125,12 +147,22 @@ export function useRun(
     job: selected ? selected.job : seed,
     error: invalid ? "Use a link from comparison history." : (selected?.error ?? null),
     notFound: invalid || selected?.notFound === true,
+    reportLoading: selected?.reportLoading === true || (!selected && seed?.status === "completed"),
+    reportError: selected?.reportError,
     forget: (deletedId: string) => {
       setSnapshot((value) => (value?.id === deletedId ? null : value));
     },
     retry: () => {
       setSnapshot((value) =>
-        value?.id === id ? { ...value, error: null, notFound: false } : value,
+        value?.id === id
+          ? {
+              ...value,
+              error: null,
+              notFound: false,
+              reportError: undefined,
+              reportLoading: value.job?.status === "completed",
+            }
+          : value,
       );
       setRevision((value) => value + 1);
     },

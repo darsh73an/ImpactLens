@@ -7,14 +7,19 @@ import type { RevisionLabel } from "@impactlens/shared";
 
 import { analysisDeliveryId, analysisIdPattern } from "@impactlens/shared/analysis";
 import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
-import { analysisHistoryPageSize, publicJob } from "@impactlens/shared/analysis-store";
+import {
+  AdmissionLimit,
+  analysisHistoryPageSize,
+  publicJob,
+} from "@impactlens/shared/analysis-store";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
 
 import type { VerifySession } from "./authentication.js";
 import { limitAnalysisRequests } from "./analysis-admission.js";
 import { comparisonInputSchema, repositoryUrlSchema } from "./comparison-input.js";
 import type { ComparisonInput } from "./comparison-input.js";
-import { githubDeadline } from "./github-api.js";
+import { createGitHubClient, githubDeadline } from "./github-api.js";
+import type { GitHubRead } from "./github-api.js";
 import { checkPublicRepository } from "./public-repository.js";
 import { createRevisionResolver } from "./revision-resolution.js";
 import {
@@ -117,6 +122,7 @@ type PinnedHandler = (
 ) => void | Promise<void>;
 
 function checkComparison(
+  readGitHub: GitHubRead,
   onPinned?: PinnedHandler,
 ): RequestHandler<ParamsDictionary, unknown, unknown, Request["query"], AnalysisLocals> {
   return async (request, response) => {
@@ -144,7 +150,14 @@ function checkComparison(
     try {
       // The schema has already accepted exactly these string fields.
       const { base, head } = request.body as z.input<typeof comparisonInputSchema>;
-      await verifyComparison(parsed.data, { base, head }, response, disconnect.signal, onPinned);
+      await verifyComparison(
+        readGitHub,
+        parsed.data,
+        { base, head },
+        response,
+        disconnect.signal,
+        onPinned,
+      );
     } catch (error) {
       if (!disconnect.signal.aborted) throw error;
     } finally {
@@ -154,6 +167,7 @@ function checkComparison(
 }
 
 async function verifyComparison(
+  readGitHub: GitHubRead,
   { repositoryUrl, base, head }: ComparisonInput,
   labels: { base: string; head: string },
   response: AnalysisResponse,
@@ -161,11 +175,10 @@ async function verifyComparison(
   onPinned?: PinnedHandler,
 ) {
   const signal = AbortSignal.any([githubDeadline(), disconnect]);
-  const result = await checkPublicRepository(repositoryUrl, signal);
+  const result = await checkPublicRepository(readGitHub, repositoryUrl, signal);
   disconnect.throwIfAborted();
   if (result.status !== "public") {
-    const [status, code, message] = repositoryErrors[result.status];
-    sendError(response, status, code, message);
+    sendRepositoryError(response, result);
     return;
   }
 
@@ -174,18 +187,28 @@ async function verifyComparison(
     return;
   }
 
-  const resolve = createRevisionResolver(repositoryUrl, signal, result.defaultBranch);
+  const resolve = createRevisionResolver(readGitHub, repositoryUrl, signal, result.defaultBranch);
   const pinnedBase = await resolve(base);
   disconnect.throwIfAborted();
   if (pinnedBase.status !== "resolved") {
-    sendRevisionError(response, "base", pinnedBase.status);
+    sendRevisionError(
+      response,
+      "base",
+      pinnedBase.status,
+      "retryAfter" in pinnedBase ? pinnedBase.retryAfter : undefined,
+    );
     return;
   }
   const pinnedHead =
     base.kind === head.kind && base.value === head.value ? pinnedBase : await resolve(head);
   disconnect.throwIfAborted();
   if (pinnedHead.status !== "resolved") {
-    sendRevisionError(response, "head", pinnedHead.status);
+    sendRevisionError(
+      response,
+      "head",
+      pinnedHead.status,
+      "retryAfter" in pinnedHead ? pinnedHead.retryAfter : undefined,
+    );
     return;
   }
 
@@ -212,7 +235,12 @@ type ResolutionError = Exclude<
   "resolved"
 >;
 
-function sendRevisionError(response: Response, field: "base" | "head", reason: ResolutionError) {
+function sendRevisionError(
+  response: Response,
+  field: "base" | "head",
+  reason: ResolutionError,
+  retryAfter?: number,
+) {
   switch (reason) {
     case "missing":
     case "ambiguous":
@@ -239,8 +267,7 @@ function sendRevisionError(response: Response, field: "base" | "head", reason: R
       );
       return;
     default: {
-      const [status, code, message] = repositoryErrors[reason];
-      sendError(response, status, code, message);
+      sendRepositoryError(response, { status: reason, retryAfter });
     }
   }
 }
@@ -265,9 +292,22 @@ async function browseRepository<T>(response: Response, read: (signal: AbortSigna
   }
 }
 
-function sendRepositoryError(response: Response, reason: keyof typeof repositoryErrors) {
-  const [status, code, message] = repositoryErrors[reason];
-  sendError(response, status, code, message);
+function sendRepositoryError(
+  response: Response,
+  result: { status: keyof typeof repositoryErrors; retryAfter?: number },
+) {
+  const [status, code, message] = repositoryErrors[result.status];
+  if (result.retryAfter !== undefined) {
+    response.set("Retry-After", String(result.retryAfter));
+    sendError(
+      response,
+      status,
+      code,
+      `GitHub is rate limiting repository requests. Try again in ${String(result.retryAfter)} seconds.`,
+    );
+  } else {
+    sendError(response, status, code, message);
+  }
 }
 
 const analysisUnavailable: RequestHandler = (_request, response) => {
@@ -282,11 +322,40 @@ export function createComparisonRouter(
   store?: AnalysisStore,
   queue?: AnalysisQueue,
   verifySession?: VerifySession,
+  githubToken?: string,
 ) {
   const router = Router();
   const writeLimit = limitAnalysisRequests(60, 16);
   const readLimit = limitAnalysisRequests(180, 8);
-  const discovery = createRepositoryDiscovery();
+  const readGitHub = createGitHubClient(githubToken);
+  const discovery = createRepositoryDiscovery(readGitHub);
+
+  function sendWriteError(response: Response, error: unknown) {
+    if (!(error instanceof AdmissionLimit)) {
+      sendAnalysisUnavailable(response);
+      return;
+    }
+    response.set("Retry-After", String(error.retryAfter));
+    const messages = {
+      USER_ANALYSIS_CAPACITY:
+        "Your analysis limit is reached. Wait for one of your runs to finish.",
+      GLOBAL_ANALYSIS_CAPACITY:
+        "The analysis queue is full. Wait for a run to finish and try again.",
+      GLOBAL_ANALYSIS_RATE_LIMITED: `The installation is creating analyses too quickly. Try again in ${String(error.retryAfter)} seconds.`,
+      ANALYSIS_RATE_LIMITED: `Too many submissions or reruns. Try again in ${String(error.retryAfter)} seconds.`,
+    };
+    sendError(response, 429, error.code, messages[error.code]);
+  }
+
+  const limitAnalysisWrite: RequestHandler = async (_request, response, next) => {
+    try {
+      const ownerId: unknown = response.locals.ownerId;
+      if (store && typeof ownerId === "string") await store.limitAnalysisWrite(ownerId);
+      next();
+    } catch (error) {
+      sendWriteError(response, error);
+    }
+  };
 
   router.use(
     analysesPath,
@@ -358,7 +427,7 @@ export function createComparisonRouter(
       );
       if (!result) return;
       if (result.status !== "public") {
-        sendRepositoryError(response, result.status);
+        sendRepositoryError(response, result);
         return;
       }
       response.json({
@@ -391,44 +460,43 @@ export function createComparisonRouter(
       );
       if (!result) return;
       if (result.status !== "listed") {
-        sendRepositoryError(response, result.status);
+        sendRepositoryError(response, result);
         return;
       }
       response.json(result.data);
     },
   );
 
-  router.post(`${analysesPath}/validate`, parseJson, handleJsonError, checkComparison());
+  router.post(`${analysesPath}/validate`, parseJson, handleJsonError, checkComparison(readGitHub));
   router.post(
     `${analysesPath}/resolve`,
     parseJson,
     handleJsonError,
-    checkComparison(({ repositoryUrl, baseSha, headSha }, response) => {
+    checkComparison(readGitHub, ({ repositoryUrl, baseSha, headSha }, response) => {
       response.json({ repositoryUrl, baseSha, headSha });
     }),
   );
 
   router.post(
     analysesPath,
+    limitAnalysisWrite,
     parseJson,
     handleJsonError,
     store && queue
-      ? checkComparison(async (comparison, response) => {
-          const job = await store
-            .submit(comparison, response.locals.ownerId)
-            .catch(() => undefined);
-          if (!job) {
-            sendAnalysisUnavailable(response);
-            return;
+      ? checkComparison(readGitHub, async (comparison, response) => {
+          try {
+            const job = await store.submit(comparison, response.locals.ownerId);
+            await respondWithExecution(response, job);
+          } catch (error) {
+            sendWriteError(response, error);
           }
-
-          await respondWithExecution(response, job);
         })
       : analysisUnavailable,
   );
 
   router.post(
     `${analysesPath}/:id/rerun`,
+    limitAnalysisWrite,
     requireJsonIfPresent,
     parseJson,
     handleJsonError,
@@ -443,8 +511,13 @@ export function createComparisonRouter(
         );
         return;
       }
-      const rerun =
-        queue && (await store?.rerun(id, response.locals.ownerId).catch(() => undefined));
+      let rerun;
+      try {
+        rerun = queue && (await store?.rerun(id, response.locals.ownerId));
+      } catch (error) {
+        sendWriteError(response, error);
+        return;
+      }
       if (!rerun) {
         sendAnalysisUnavailable(response);
       } else if (rerun.status === "missing") {
@@ -512,30 +585,49 @@ export function createComparisonRouter(
     });
   });
 
-  router.get(`${analysesPath}/:id`, async (request, response: AnalysisResponse) => {
-    const { id } = request.params;
-    if (typeof id !== "string" || !analysisIdPattern.test(id)) {
-      sendError(
-        response,
-        400,
-        "INVALID_ANALYSIS_ID",
-        "Use the analysis ID returned at submission.",
-      );
-      return;
-    }
-    if (!store) {
-      sendAnalysisUnavailable(response);
-      return;
-    }
-    const job = await store.get(id, response.locals.ownerId).catch(() => undefined);
-    if (job === undefined) {
-      sendAnalysisUnavailable(response);
-    } else if (!job) {
-      sendError(response, 404, "ANALYSIS_NOT_FOUND", "Analysis not found.");
-    } else {
-      response.json(publicJob(job));
-    }
-  });
+  function readExecution(
+    full: boolean,
+  ): RequestHandler<ParamsDictionary, unknown, unknown, Request["query"], AnalysisLocals> {
+    return async (request, response: AnalysisResponse) => {
+      const { id } = request.params;
+      if (typeof id !== "string" || !analysisIdPattern.test(id)) {
+        sendError(
+          response,
+          400,
+          "INVALID_ANALYSIS_ID",
+          "Use the analysis ID returned at submission.",
+        );
+        return;
+      }
+      if (!store) {
+        sendAnalysisUnavailable(response);
+        return;
+      }
+      const job = await (
+        full
+          ? store.getReport(id, response.locals.ownerId)
+          : store.getStatus(id, response.locals.ownerId)
+      ).catch(() => undefined);
+      if (job === undefined) {
+        sendAnalysisUnavailable(response);
+      } else if (!job) {
+        sendError(response, 404, "ANALYSIS_NOT_FOUND", "Analysis not found.");
+      } else if (job === "oversized") {
+        sendError(response, 413, "REPORT_LIMIT", "The saved report exceeds the report size limit.");
+      } else {
+        response.json(publicJob(job));
+      }
+    };
+  }
+
+  router.get<ParamsDictionary, unknown, unknown, Request["query"], AnalysisLocals>(
+    `${analysesPath}/:id/status`,
+    readExecution(false),
+  );
+  router.get<ParamsDictionary, unknown, unknown, Request["query"], AnalysisLocals>(
+    `${analysesPath}/:id`,
+    readExecution(true),
+  );
 
   router.delete(`${analysesPath}/:id`, async (request, response: AnalysisResponse) => {
     const { id } = request.params;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { deleteAnalysis, isPending, rerunAnalysis } from "../../lib/analysis-client";
 import type { RevisionLabel } from "@impactlens/shared";
@@ -16,15 +16,26 @@ type Props = {
   job: AnalysisJob | null;
   error: string | null;
   notFound: boolean;
+  reportLoading: boolean;
+  reportError?: string;
   retry: () => void;
   onRerun: (job: AnalysisJob) => void;
   onDelete: (id: string) => void;
 };
 
-export function RunDetails({ job, error, notFound, retry, onRerun, onDelete }: Props) {
+export function RunDetails({
+  job,
+  error,
+  notFound,
+  reportLoading,
+  reportError,
+  retry,
+  onRerun,
+  onDelete,
+}: Props) {
   const status = job?.status;
-  const summary = job && comparisonSummary(job);
-  const saved = job && readSavedReport(job);
+  const summary = useMemo(() => job && comparisonSummary(job), [job]);
+  const saved = useMemo(() => job && readSavedReport(job), [job]);
   return (
     <section id="run-details" className="run-section" aria-labelledby="run-heading">
       <div className="section-heading">
@@ -44,7 +55,7 @@ export function RunDetails({ job, error, notFound, retry, onRerun, onDelete }: P
           </div>
         )}
       </div>
-      <div className="panel run-panel" aria-busy={!job && !error}>
+      <div className="panel run-panel" aria-busy={(!job && !error) || reportLoading}>
         {error && (
           <div className="notice notice-danger" role="alert">
             <Icon name="warning" />
@@ -158,7 +169,19 @@ export function RunDetails({ job, error, notFound, retry, onRerun, onDelete }: P
               </div>
             )}
             {status === "completed" &&
-              (summary ? (
+              (reportLoading ? (
+                <div className="run-loading" role="status">
+                  <Icon name="spinner" spinning /> Loading saved report…
+                </div>
+              ) : reportError ? (
+                <div className="notice notice-danger" role="alert">
+                  <Icon name="warning" />
+                  <p>{reportError}</p>
+                  <button type="button" className="button button-secondary" onClick={retry}>
+                    Retry loading report
+                  </button>
+                </div>
+              ) : summary ? (
                 saved ? (
                   <Report
                     key={job.id}

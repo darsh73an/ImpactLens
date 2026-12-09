@@ -66,6 +66,7 @@ const renderRun = (run: AnalysisJob | null, error: string | null = null, notFoun
       job: run,
       error,
       notFound,
+      reportLoading: false,
       retry: vi.fn(),
       onRerun: vi.fn(),
       onDelete: vi.fn(),

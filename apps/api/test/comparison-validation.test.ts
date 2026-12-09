@@ -1,7 +1,7 @@
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { app } from "./fixtures/authenticated-app.js";
+import { createAuthenticatedApp } from "./fixtures/authenticated-app.js";
 
 const endpoint = "/api/v1/analyses/validate";
 const input = {
@@ -11,9 +11,11 @@ const input = {
 };
 const publicMetadata = { full_name: "octocat/Hello-World", private: false, visibility: "public" };
 const upstream = vi.fn<typeof fetch>();
+let app: ReturnType<typeof createAuthenticatedApp>;
 
 describe("POST /api/v1/analyses/validate", () => {
   beforeEach(() => {
+    app = createAuthenticatedApp();
     upstream.mockReset();
     vi.stubGlobal("fetch", upstream);
   });
@@ -139,6 +141,7 @@ describe("POST /api/v1/analyses/validate", () => {
 
 describe("repository and revision discovery", () => {
   beforeEach(() => {
+    app = createAuthenticatedApp();
     upstream.mockReset();
     vi.stubGlobal("fetch", upstream);
   });
@@ -228,6 +231,8 @@ describe("repository and revision discovery", () => {
     await list("tags")
       .expect(503)
       .expect(/GITHUB_RATE_LIMITED/);
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 61_000);
+    upstream.mockResolvedValueOnce(Response.json({ ...publicMetadata, full_name: "owner/empty" }));
     upstream.mockResolvedValueOnce(Response.json([]));
     await list("tags").expect(200, { names: [], nextPage: null, empty: true, limited: false });
   });

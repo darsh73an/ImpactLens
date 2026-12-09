@@ -168,6 +168,26 @@ describe("local analysis bridge", () => {
     expect(submission.headers.get("location")).toBeNull();
   });
 
+  it("streams owner-scoped status and preserves GitHub retry advice", async () => {
+    const fetchUpstream = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json(
+        { error: { code: "GITHUB_RATE_LIMITED" } },
+        {
+          status: 503,
+          headers: { "Retry-After": "3600" },
+        },
+      ),
+    );
+    const response = await proxyAnalysis(localRequest(), [id, "status"]);
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("3600");
+    expect(await response.json()).toEqual({ error: { code: "GITHUB_RATE_LIMITED" } });
+    expect(fetchUpstream.mock.calls[0][0]).toContain(`${path}/${id}/status`);
+    expect(new Headers(fetchUpstream.mock.calls[0][1]?.headers).get("Authorization")).toBe(
+      "Bearer server-session",
+    );
+  });
+
   it("preserves valid retry advice from the local request limiter", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       Response.json(

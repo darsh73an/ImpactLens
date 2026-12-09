@@ -18,6 +18,7 @@ import {
   analysisExecution,
   analysisVersion,
   createAnalysisQueue,
+  createInstallationQueue,
   dependencyImpactAnalysisVersion,
   factorImpactAnalysisVersion,
   impactReportVersion,
@@ -2196,12 +2197,31 @@ app.get("/erased", erased);
     const postgres = await interruptibleConnection(databaseUrl);
     const redis = await interruptibleConnection(redisUrl);
     const database = createDatabase(postgres.url);
-    const queue = createAnalysisQueue(redis.url);
+    const original = await database.queueInstallation.findUnique({ where: { id: 1 } });
+    if (original) {
+      await database.queueInstallation.update({
+        where: { id: 1 },
+        data: { redisEndpointHash: null },
+      });
+    }
+    const namespace = original?.namespace ?? "readiness-fixture";
+    const store = createAnalysisStore(database, { queue: { namespace, redisUrl: redis.url } });
+    const queue = createInstallationQueue(redis.url, store.queuePrefix);
+    const scratch = await mkdtemp(join(tmpdir(), "impactlens-day37-readiness-"));
     cleanup.push(async () => {
       await queue.close();
+      if (original) {
+        await database.queueInstallation.update({
+          where: { id: 1 },
+          data: { redisEndpointHash: original.redisEndpointHash },
+        });
+      } else {
+        await database.queueInstallation.deleteMany({ where: { namespace } });
+      }
       await database.$disconnect();
+      await rm(scratch, { recursive: true, force: true });
     });
-    const api = await listen(createApp(createAnalysisStore(database), queue));
+    const api = await listen(createApp(store, queue));
     cleanup.push(() => api.close());
 
     redis.disconnect();
@@ -2211,6 +2231,8 @@ app.get("/erased", erased);
         ...process.env,
         DATABASE_URL: postgres.url,
         REDIS_URL: redis.url,
+        ANALYSIS_QUEUE_NAMESPACE: namespace,
+        WORKER_GIT_SCRATCH_DIR: scratch,
         WORKER_HEALTH_PORT: "0",
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"],

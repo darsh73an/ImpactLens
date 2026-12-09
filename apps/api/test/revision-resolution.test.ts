@@ -1,7 +1,7 @@
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { app } from "./fixtures/authenticated-app.js";
+import { createAuthenticatedApp } from "./fixtures/authenticated-app.js";
 
 const endpoint = "/api/v1/analyses/resolve";
 const repositoryUrl = "https://github.com/octocat/hello-world";
@@ -22,6 +22,7 @@ const input = {
   head: "refs/tags/v1",
 };
 const upstream = vi.fn<typeof fetch>();
+let app: ReturnType<typeof createAuthenticatedApp>;
 
 function ref(name: string, sha: string, type = "commit") {
   return Response.json({ ref: name, object: { type, sha, url: "http://127.0.0.1/secret" } });
@@ -52,6 +53,7 @@ function expectedPaths(...paths: string[]) {
 
 describe("POST /api/v1/analyses/resolve", () => {
   beforeEach(() => {
+    app = createAuthenticatedApp();
     upstream.mockReset();
     upstream.mockResolvedValueOnce(Response.json(metadata));
     vi.stubGlobal("fetch", upstream);

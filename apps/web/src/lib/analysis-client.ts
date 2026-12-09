@@ -211,6 +211,12 @@ export async function deleteAnalysis(id: string, signal: AbortSignal) {
   if (data !== undefined) invalidResponse();
 }
 
+export async function getAnalysisStatus(id: string, signal: AbortSignal) {
+  const job = readJob(await request(`/${encodeURIComponent(id)}/status`, signal));
+  if (job.id !== id || job.result !== undefined) invalidResponse();
+  return job;
+}
+
 export async function getAnalysis(id: string, signal: AbortSignal) {
   const job = readJob(await request(`/${encodeURIComponent(id)}`, signal));
   if (job.id !== id) invalidResponse();

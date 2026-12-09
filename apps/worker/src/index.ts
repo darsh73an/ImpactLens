@@ -3,33 +3,70 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { loadEnvFile } from "node:process";
 
+import { QueueNamespaceMismatch } from "@impactlens/shared/analysis";
 import { createAnalysisStore } from "@impactlens/shared/analysis-store";
 import { createDatabase } from "@impactlens/shared/database";
 import { isLocalRequest } from "@impactlens/shared/local-http";
 import { createReadinessCheck } from "@impactlens/shared/readiness";
 
-import { startAnalysisWorker } from "./analysis-worker.js";
+import { startInstalledAnalysisWorker } from "./analysis-worker.js";
 import {
   parseRedisUrl,
+  parseRetention,
+  parseWorkerResources,
   parseWorkerDatabaseUrl,
   parseWorkerHealthPort,
   WorkerStartupError,
 } from "./environment.js";
+import { gitLimits } from "./diff-git.js";
+import { createGitScratch } from "./git-scratch.js";
+import { runRetention } from "./retention.js";
 import { verifyQueueConnection } from "./queue.js";
 import { createRevisionSnapshotStore } from "./revision-snapshot-store.js";
 
-async function runWorker(redisUrl: string, databaseUrl: string, port: number) {
+async function runWorker(
+  redisUrl: string,
+  databaseUrl: string,
+  port: number,
+  resources: ReturnType<typeof parseWorkerResources>,
+) {
+  const scratch = await createGitScratch(resources.scratchRoot, resources.scratchBytes, {
+    ...gitLimits,
+    cpuSeconds: resources.gitCpu,
+    addressSpaceBytes: resources.gitAddressBytes,
+  }).catch(() => {
+    throw new WorkerStartupError(
+      "Set WORKER_GIT_SCRATCH_DIR to a private, worker-owned scratch directory.",
+    );
+  });
+  let sweep: Promise<unknown> | undefined;
+  function cleanScratch() {
+    sweep ??= scratch
+      .cleanup()
+      .catch(() => {
+        console.warn(JSON.stringify({ service: "worker", event: "git_scratch_cleanup_failed" }));
+      })
+      .finally(() => {
+        sweep = undefined;
+      });
+  }
+  cleanScratch();
+  const sweepTimer = setInterval(cleanScratch, 60_000).unref();
   const database = createDatabase(databaseUrl);
-  const store = createAnalysisStore(database);
-  const worker = startAnalysisWorker({
+  const store = createAnalysisStore(database, {
+    queue: { namespace: resources.namespace, redisUrl },
+  });
+  const worker = startInstalledAnalysisWorker({
     redisUrl,
     store,
     snapshots: createRevisionSnapshotStore(database),
+    concurrency: resources.concurrency,
+    workspace: scratch.workspace,
   });
   const readiness = createReadinessCheck(
     "worker",
     store.checkConnection,
-    worker.checkQueue,
+    () => worker.checkQueue(),
     worker.isConsuming,
   );
   const server = createServer({ headersTimeout: 5_000, requestTimeout: 10_000 }, (req, res) => {
@@ -96,6 +133,8 @@ async function runWorker(redisUrl: string, databaseUrl: string, port: number) {
     throw error;
   } finally {
     if (server.listening) server.close();
+    clearInterval(sweepTimer);
+    await sweep;
     try {
       await worker.close();
     } finally {
@@ -127,13 +166,31 @@ async function start() {
     );
     return;
   }
-  if (options.length)
-    throw new WorkerStartupError("Use --probe-redis for a Redis-only diagnostic.");
+  if (
+    options[0] === "--retention" &&
+    (options.length === 1 || (options.length === 2 && options[1] === "--apply"))
+  ) {
+    const database = createDatabase(parseWorkerDatabaseUrl(process.env.DATABASE_URL));
+    try {
+      const optionsForRetention = {
+        ...parseRetention(process.env),
+        apply: options[1] === "--apply",
+      };
+      const result = await runRetention(database, optionsForRetention);
+      console.log(JSON.stringify({ service: "worker", event: "retention_batch", ...result }));
+    } finally {
+      await database.$disconnect();
+    }
+    return;
+  }
+  if (options.length) {
+    throw new WorkerStartupError("Use --probe-redis or --retention [--apply].");
+  }
 
   const redisUrl = parseRedisUrl(process.env.REDIS_URL);
   const databaseUrl = parseWorkerDatabaseUrl(process.env.DATABASE_URL);
   const healthPort = parseWorkerHealthPort(process.env.WORKER_HEALTH_PORT);
-  await runWorker(redisUrl, databaseUrl, healthPort);
+  await runWorker(redisUrl, databaseUrl, healthPort, parseWorkerResources(process.env));
 }
 
 void start().catch((error: unknown) => {
@@ -143,7 +200,9 @@ void start().catch((error: unknown) => {
       service: "worker",
       event: process.argv[2] === "--probe-redis" ? "redis_probe_failed" : "startup_failed",
       message:
-        error instanceof WorkerStartupError ? error.message : "Analysis worker could not run.",
+        error instanceof WorkerStartupError || error instanceof QueueNamespaceMismatch
+          ? error.message
+          : "Analysis worker could not run.",
     }),
   );
   process.exitCode = 1;

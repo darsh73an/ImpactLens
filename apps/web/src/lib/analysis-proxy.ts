@@ -68,6 +68,11 @@ export async function proxyAnalysis(
   const [segment] = segments;
   const history = method === "GET" && !segments.length;
   const detail = method === "GET" && segments.length === 1 && runIdPattern.test(segment);
+  const status =
+    method === "GET" &&
+    segments.length === 2 &&
+    runIdPattern.test(segment) &&
+    segments[1] === "status";
   const deletion = method === "DELETE" && segments.length === 1 && runIdPattern.test(segment);
   const submission = method === "POST" && !segments.length;
   const validation = method === "POST" && segments.length === 1 && segment === "validate";
@@ -85,6 +90,7 @@ export async function proxyAnalysis(
   if (
     !history &&
     !detail &&
+    !status &&
     !deletion &&
     !submission &&
     !validation &&
@@ -151,11 +157,12 @@ export async function proxyAnalysis(
     body = input;
   }
 
-  const path = rerun
-    ? `${endpoint}/${segment}/rerun`
-    : segment
-      ? `${endpoint}/${segment}`
-      : endpoint;
+  const path =
+    rerun || status
+      ? `${endpoint}/${segment}/${segments[1]}`
+      : segment
+        ? `${endpoint}/${segment}`
+        : endpoint;
   const query = history ? new URL(request.url).search : "";
   try {
     const upstream = await fetch(`http://127.0.0.1:${port}${path}${query}`, {
@@ -191,7 +198,12 @@ export async function proxyAnalysis(
       responseHeaders.set("Location", location);
     }
     const retryAfter = upstream.headers.get("retry-after");
-    if (upstream.status === 429 && retryAfter && /^[1-9]\d?$/.test(retryAfter)) {
+    if (
+      (upstream.status === 429 || upstream.status === 503) &&
+      retryAfter &&
+      /^[1-9]\d{0,4}$/.test(retryAfter) &&
+      Number(retryAfter) <= 86_400
+    ) {
       responseHeaders.set("Retry-After", retryAfter);
     }
     return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });

@@ -6,9 +6,9 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 36 of 40, COMPLETED
-- **Current milestone** — Repository selection, revision selection and history (M12)
-- **Next action** — Day 37 covers resource limits, queue isolation, retention and operational safety. Live GitHub OAuth verification is deferred to Day 40.
+- **Current day** — Day 37 of 40, COMPLETED
+- **Current milestone** — Resource limits, queue isolation, retention and operational safety (H7, M8, M11, M13, M15)
+- **Next action** — Day 38 is ready and remains NOT STARTED. Live GitHub OAuth verification is deferred to Day 40.
 - **Last updated:** 2026-12-09
 
 Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
@@ -153,7 +153,7 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | COMPLETED for implementation and automated verification. Live GitHub OAuth verification is deferred to Day 40. |
 | 35 | User ownership, isolated history and account controls | H6 | COMPLETED |
 | 36 | Repository selection, branch/tag selection and history filters | M12 | COMPLETED |
-| 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | NOT STARTED |
+| 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | COMPLETED |
 | 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | NOT STARTED |
 | 39 | Benchmark verification and documentation corrections | D1–D7 | NOT STARTED |
 | 40 | Final security, integration and release audit | — | NOT STARTED |
@@ -795,3 +795,57 @@ Warm submit-to-commit latency in milliseconds, shown as median / nearest-rank p9
 - **Production browser check.** Chromium 159 exercised two signed test sessions through the built applications. A live public `jshttp/etag` comparison selected via tag search completed with the expected pins. The check covered branch discovery, validation, commit entry, reset controls, repository reuse, history filters, a rerun with the original pins, owner isolation and a 390 px viewport.
 - **Quality and cleanup.** Typecheck, lint, format check, production build and `git diff --check` passed. The disposable verification services and browser fixture were removed.
 - **Scope.** Live Clerk GitHub OAuth verification remains scheduled for Day 40. Global API resource limits and retention remain scheduled for Day 37.
+
+
+### Day 37 checkpoint — COMPLETED
+
+- **H7 admission and worker resources.** The original HTTP guard bounded request traffic while eight simultaneous distinct comparisons from one authenticated account remained queued. PostgreSQL now serializes new execution creation across API instances and enforces combined outstanding limits. Deduplicated requests can return existing runs at capacity. Owner request windows and a rolling installation-wide creation budget bound submits and reruns. Terminal transitions release capacity. A real worker configured at concurrency two reached two processing runs with the third queued, then finished all three. The legacy scratch helper left one directory after a forced kill. Managed empty Git scratch occupied 8,192 allocated bytes and left zero directories on completion. Managed sweeps removed two aged abandoned directories and preserved live, recent and unrelated paths. The service manager or filesystem supplies the hard aggregate disk quota.
+- **M8 GitHub requests.** Previously, discovery metadata and submission requests were separate, and equivalent simultaneous requests repeated the upstream lookups. The shared API client reduced one discovery plus four simultaneous equivalent submissions from 13 GitHub calls to 3. A branch-move control made two fresh ref requests and recorded the new SHA. Successful discovery results expire after 30 seconds. Immutable object data and pinned ancestry cache for five minutes while user-entered SHAs still undergo fresh public reachability checks. Coalescing, independent cancellation, metadata-only optional authentication, bounded retry and rate-limit guidance passed fixture checks.
+- **M11 queue isolation.** The original default Redis prefix let a second queue client see and remove an unrelated delivery. The queue now uses the configured namespace and a database-specific UUID. A PostgreSQL binding stores the namespace and Redis endpoint fingerprint. Two PostgreSQL databases sharing Redis used the same queue name and identical execution IDs without affecting each other. Tests rejected both a namespace mismatch and a Redis logical database mismatch. The upgrade leaves the legacy queue keys intact and reconciles pending database rows into the new prefix.
+- **M13 lightweight results.** Status polling previously loaded and parsed the result on every completed response. The dashboard now polls the owner-scoped status projection and requests report detail on completion only. A local six-request 4 MiB fixture reduced status from 4,195,020 bytes at a 51.87 ms median to 732 bytes at a 3.66 ms median with zero raw report reads. Explicit detail returned 4,195,057 bytes at a 63.59 ms median. Detail checks the 32 MiB result limit in PostgreSQL and retains inline and wrapped historical payloads. Cross-user status and detail requests returned 404. Latencies describe the local fixture.
+- **M15 retention and recovery.** Aged reports and orphan graph rows previously persisted indefinitely. Optional report and orphan policies now select bounded administrative batches. Preview, application and repeat batches preserved active and shared evidence, retained unowned history, and reserved deleted IDs and generations. Concurrent publication and rerun passed the retention regression. PostgreSQL 18.6 and Redis 8.0.5 restored a logical dump and RDB into disposable targets. One completed report was preserved. A missing delivery completed on attempt one, a stale completed Redis marker was replaced and completed on attempt two, and the old attempt token could not publish.
+- **Migration.** `20261209040000_operational_limits` adds request-window columns, a queue installation binding, evidence creation timestamps and indexes for owner state, creation and retention. All ten migrations applied to fresh PostgreSQL 16.16 and 18.6 databases. Prisma schema diff was empty. Applying Day 37 alone to a populated Day 36 database preserved the original user, report, job, graph and snapshot fields.
+- **Quality.** Node.js 22.23.5 ran `npm test -- --maxWorkers=1` with **550 passed across 41 files**, including **57 service-backed tests**, with **zero failures and zero skips** in 136.65 seconds. PostgreSQL 16.16 and Redis 7.4.12 handled the regular service tests. The backup fixture used the separate PostgreSQL and Redis versions above. Typecheck, lint, formatting, build and `git diff --check` passed. The compiled retention CLI preview ran against the disposable compatibility database. The disposable services stopped, their ports closed, and the verified test resources were removed.
+- **Deployment scope and handoff.** The supported deployment remains loopback. Hard worker quotas and recurring retention depend on the operator's service configuration. GitHub cache and cooldown state are per API process, and ref requests use anonymous capacity. Permanent execution tombstones and unowned legacy reports are retained. Day 38 is ready and remains NOT STARTED. Live GitHub OAuth verification stays on Day 40. Suggested commit message is `feat: harden Day 37 analysis operations`.
+
+#### Day 37 files
+
+- `.env.example`
+- `PLAN.md`
+- `PROGRESS.md`
+- `README.md`
+- `apps/api/.env.example`
+- `apps/api/src/app.ts`
+- `apps/api/src/comparison-validation.ts`
+- `apps/api/src/environment.ts`
+- `apps/api/src/github-api.ts`
+- `apps/api/src/public-repository.ts`
+- `apps/api/src/repository-discovery.ts`
+- `apps/api/src/revision-resolution.ts`
+- `apps/api/src/server.ts`
+- `apps/api/test/comparison-validation.test.ts`
+- `apps/api/test/environment.test.ts`
+- `apps/api/test/github-api.test.ts`
+- `apps/api/test/operational-limits.integration.test.ts`
+- `apps/api/test/revision-resolution.test.ts`
+- `apps/web/src/components/dashboard/dashboard.test.ts`
+- `apps/web/src/components/dashboard/run-details.tsx`
+- `apps/web/src/components/dashboard/use-dashboard.ts`
+- `apps/web/src/lib/analysis-client.ts`
+- `apps/web/src/lib/analysis-proxy.test.ts`
+- `apps/web/src/lib/analysis-proxy.ts`
+- `apps/worker/src/analysis-worker.ts`
+- `apps/worker/src/diff-git.ts`
+- `apps/worker/src/environment.ts`
+- `apps/worker/src/exact-diff.ts`
+- `apps/worker/src/git-scratch.ts`
+- `apps/worker/src/index.ts`
+- `apps/worker/src/retention.ts`
+- `apps/worker/test/analysis-jobs.integration.test.ts`
+- `apps/worker/test/git-scratch.test.ts`
+- `apps/worker/test/queue-installation.integration.test.ts`
+- `apps/worker/test/retention.integration.test.ts`
+- `packages/shared/src/analysis-store.ts`
+- `packages/shared/src/analysis.ts`
+- `prisma/migrations/20261209040000_operational_limits/migration.sql`
+- `prisma/schema.prisma`

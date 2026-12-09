@@ -54,10 +54,11 @@ export async function withPinnedComparison<T>(
   workspace: typeof withGitWorkspace = withGitWorkspace,
 ): Promise<T> {
   if (!isPinnedComparison(input)) throw new DiffError("INVALID_COMPARISON");
-  if (comparing) throw new DiffError("DIFF_BUSY");
+  const standalone = workspace === withGitWorkspace;
+  if (standalone && comparing) throw new DiffError("DIFF_BUSY");
   const { repositoryUrl, baseSha, headSha } = input;
 
-  comparing = true;
+  if (standalone) comparing = true;
   try {
     return await workspace(async (run) => {
       await run(
@@ -87,10 +88,13 @@ export async function withPinnedComparison<T>(
     if (error instanceof DiffError) throw error;
     throw new DiffError("GIT_FAILED");
   } finally {
-    comparing = false;
+    if (standalone) comparing = false;
   }
 }
 
-export function comparePinnedRevisions(input: PinnedComparison): Promise<ExactDiff> {
-  return withPinnedComparison(input, (_run, diff) => Promise.resolve(diff));
+export function comparePinnedRevisions(
+  input: PinnedComparison,
+  workspace?: typeof withGitWorkspace,
+): Promise<ExactDiff> {
+  return withPinnedComparison(input, (_run, diff) => Promise.resolve(diff), workspace);
 }

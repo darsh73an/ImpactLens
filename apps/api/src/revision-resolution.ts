@@ -1,8 +1,7 @@
 import { z } from "zod";
 
 import type { ComparisonInput } from "./comparison-input.js";
-import { readGitHub } from "./github-api.js";
-import type { GitHubRepository } from "./github-api.js";
+import type { GitHubRead, GitHubRepository } from "./github-api.js";
 
 const shaSchema = z
   .string()
@@ -28,13 +27,20 @@ const tipsPerPage = 100;
 type Revision = ComparisonInput["base"];
 
 export function createRevisionResolver(
+  readGitHub: GitHubRead,
   repository: GitHubRepository,
   signal: AbortSignal,
   defaultBranch: string | undefined,
 ) {
-  const request = (path: string[], query?: URLSearchParams) =>
-    readGitHub(repository, signal, path, query);
-  const pages = new Map<"branches" | "tags", ReturnType<typeof readTips>>();
+  const requests = new Map<string, ReturnType<GitHubRead>>();
+  function request(path: string[], query?: URLSearchParams, mode: "fresh" | "immutable" = "fresh") {
+    const key = JSON.stringify([path, query?.toString()]);
+    const existing = requests.get(key);
+    if (existing) return existing;
+    const result = readGitHub(repository, signal, path, query, mode);
+    requests.set(key, result);
+    return result;
+  }
 
   async function readTips(namespace: "branches" | "tags") {
     const result = await request(
@@ -53,9 +59,7 @@ export function createRevisionResolver(
     let limited = false;
     let inconclusive = false;
     for (const namespace of ["branches", "tags"] as const) {
-      const page = pages.get(namespace) ?? readTips(namespace);
-      pages.set(namespace, page);
-      const result = await page;
+      const result = await readTips(namespace);
       if (result.status !== "listed") {
         return result.status === "missing" ? ({ status: "bad_gateway" } as const) : result;
       }
@@ -84,6 +88,7 @@ export function createRevisionResolver(
         const comparison = await request(
           ["compare", `${sha}...${tip}`],
           new URLSearchParams({ per_page: "1", page: "2" }),
+          "immutable",
         );
         if (comparison.status === "missing") {
           // A ref may have an unrelated history. Try the other tips before failing.
@@ -143,7 +148,7 @@ export function createRevisionResolver(
 
   return async function resolve(revision: Revision) {
     if (revision.kind === "commit") {
-      const result = await request(["git", "commits", revision.value]);
+      const result = await request(["git", "commits", revision.value], undefined, "immutable");
       if (result.status !== "ok") return result;
       const parsed = commitSchema.safeParse(result.data);
       if (!parsed.success || parsed.data.sha !== revision.value) {
@@ -165,7 +170,7 @@ export function createRevisionResolver(
         return { status: "bad_gateway" } as const;
       }
       visited.add(object.sha);
-      const tag = await request(["git", "tags", object.sha]);
+      const tag = await request(["git", "tags", object.sha], undefined, "immutable");
       if (tag.status === "missing") return { status: "bad_gateway" } as const;
       if (tag.status !== "ok") return tag;
 

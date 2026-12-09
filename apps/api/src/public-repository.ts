@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-import { readGitHub } from "./github-api.js";
-import type { GitHubRepository } from "./github-api.js";
+import type { GitHubRead, GitHubRepository } from "./github-api.js";
 
 const metadataSchema = z.object({
   full_name: z.string(),
@@ -11,8 +10,12 @@ const metadataSchema = z.object({
   disabled: z.boolean().optional(),
 });
 
-export async function checkPublicRepository(repository: GitHubRepository, signal: AbortSignal) {
-  const result = await readGitHub(repository, signal);
+export async function checkPublicRepository(
+  readGitHub: GitHubRead,
+  repository: GitHubRepository,
+  signal: AbortSignal,
+) {
+  const result = await readGitHub(repository, signal, [], undefined, "discovery");
   if (result.status === "missing") return { status: "unavailable" } as const;
   if (result.status !== "ok") return result;
 

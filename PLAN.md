@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status** — The original 30-day local-first plan and corrective Days 31–33 are complete. Days 34–36 passed implementation and verification. Live GitHub OAuth verification is deferred to Day 40. [Progress tracker](PROGRESS.md)
+**Status** — The original 30-day local-first plan and corrective Days 31–37 are complete. Live GitHub OAuth verification is deferred to Day 40. [Progress tracker](PROGRESS.md)
 
 ---
 
@@ -906,6 +906,8 @@ The Days 1–30 schedule records the original local-first scope. The loopback ap
 | 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | Verify each remaining finding with targeted regression coverage. |
 | 39 | Benchmark verification and documentation corrections | D1–D7 | Reproduce measurements and align documentation with observed behavior. |
 | 40 | Final security, integration and release audit | — | Verify live Clerk GitHub consent, callback, sign-out and two-account isolation. Review end-to-end evidence and record release readiness and unresolved findings. |
+
+Day 37 acceptance includes PostgreSQL-serialized per-owner and global admission, a shared request budget for authenticated writes, process-level worker bounds, and cleanup of abandoned Git scratch. Equivalent GitHub requests share in-flight work while submission refreshes mutable refs. API, worker and reconciler pair each PostgreSQL installation to an isolated Redis queue prefix. Polling uses an owner-scoped status projection and requests the bounded report when the selected run completes. Administrative retention previews bounded batches, protects active and retained references, and preserves IDs and generations. Verification includes two PostgreSQL databases sharing Redis, historical migration compatibility and recovery after a matched PostgreSQL and Redis backup restore. Live GitHub OAuth stays on Day 40.
 
 Day 31 verification requires real Git fixture comparisons through the analyzer, graph, reverse BFS and HTTP endpoint projection. Include negative controls for deferred callables, shadowed symbols, unrelated barrel exports and type-only usage. Run the full quality suite against disposable PostgreSQL and Redis services and verify fresh-index and compatible-snapshot report parity.
 
