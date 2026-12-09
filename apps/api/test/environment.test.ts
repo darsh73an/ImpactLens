@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { parseApiEnvironment } from "../src/environment.js";
 
 const services = {
+  CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from("fixture.accounts.dev$").toString("base64")}`,
+  CLERK_SECRET_KEY: "sk_test_fixture",
+
   DATABASE_URL: "postgresql://localhost:5432/impactlens",
   REDIS_URL: "redis://localhost:6379",
 };
@@ -15,13 +18,16 @@ describe("API environment", () => {
     });
   });
 
-  it.each(["DATABASE_URL", "REDIS_URL"] as const)("requires %s for startup", (field) => {
-    const env = { ...services };
-    const missing = { ...env, [field]: undefined };
-    expect(() => parseApiEnvironment(missing)).toThrow(
-      new RegExp(`^Set valid API configuration for: ${field}$`),
-    );
-  });
+  it.each(["DATABASE_URL", "REDIS_URL", "CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"] as const)(
+    "requires %s for startup",
+    (field) => {
+      const env = { ...services };
+      const missing = { ...env, [field]: undefined };
+      expect(() => parseApiEnvironment(missing)).toThrow(
+        new RegExp(`^Set valid API configuration for: ${field}$`),
+      );
+    },
+  );
 
   it.each([0, 3002, 65_535])("parses port %i as a number", (port) => {
     expect(parseApiEnvironment({ ...services, PORT: String(port) }).PORT).toBe(port);
@@ -50,6 +56,8 @@ describe("API environment", () => {
   it("reports all invalid fields without exposing their values", () => {
     expect(() =>
       parseApiEnvironment({ PORT: "invalid", DATABASE_URL: "invalid", REDIS_URL: "secret" }),
-    ).toThrow(/^Set valid API configuration for: PORT, DATABASE_URL, REDIS_URL$/);
+    ).toThrow(
+      /^Set valid API configuration for: PORT, CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY, DATABASE_URL, REDIS_URL$/,
+    );
   });
 });

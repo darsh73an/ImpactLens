@@ -15,7 +15,7 @@ import { z } from "zod";
 import {
   analysisConfigHash,
   analysisDeliveryId,
-  analysisIdentity,
+  analysisExecution,
   analysisVersion,
   createAnalysisQueue,
   dependencyImpactAnalysisVersion,
@@ -34,6 +34,10 @@ import { createDatabase } from "@impactlens/shared/database";
 
 import { typeScriptAnalyzer } from "../../../packages/code-analyzer/test/compiled-analyzer.js";
 import { createApp } from "../../api/src/app.js";
+import {
+  createAuthenticatedApp,
+  fixtureIssuer,
+} from "../../api/test/fixtures/authenticated-app.js";
 import { preparePinnedImpact } from "../src/analysis-pipeline.js";
 import { startAnalysisWorker } from "../src/analysis-worker.js";
 import { createDependencyGraphStore } from "../src/dependency-graph-store.js";
@@ -157,9 +161,13 @@ async function setup(
 
   const prefix = `impactlens-test-${randomUUID()}`;
   const repositoryUrl = `https://github.com/impactlens-fixture/${prefix}`;
-  const id = analysisIdentity({ repositoryUrl, ...pins }).id;
   const database = createDatabase(databaseUrl);
   const store = createAnalysisStore(database);
+  const { id: ownerId } = await store.provisionUser(fixtureIssuer, prefix);
+  function ownedIdentity(comparison: PinnedComparison, version = analysisVersion) {
+    return { ...analysisExecution(comparison, version, analysisConfigHash, 1, ownerId), ownerId };
+  }
+  const id = ownedIdentity({ repositoryUrl, ...pins }).id;
   const queue = createAnalysisQueue(redisUrl, { prefix, retryDelayMs });
 
   cleanup.push(async () => {
@@ -180,6 +188,7 @@ async function setup(
       await queue.close();
       try {
         await database.analysisJob.deleteMany({ where: { repositoryUrl } });
+        await database.user.delete({ where: { id: ownerId } });
         await database.dependencyGraphRevision.deleteMany({
           where: { repositoryId: repositoryUrl },
         });
@@ -190,7 +199,7 @@ async function setup(
   });
 
   async function startApi(producer: AnalysisQueue = queue, analysisStore = store) {
-    const api = await listen(createApp(analysisStore, producer));
+    const api = await listen(createAuthenticatedApp(analysisStore, producer, prefix));
     cleanup.push(() => api.close());
     return api;
   }
@@ -274,6 +283,8 @@ async function setup(
   return {
     api,
     startApi,
+    ownedIdentity,
+    ownerId,
     database,
     store,
     queue,
@@ -663,7 +674,7 @@ app.get("/erased", erased);
     expect(timings.compilerRequests).toBeUndefined();
     expect(reused.graphs).toEqual(fresh.graphs);
     expect(JSON.stringify(reused.report)).toBe(JSON.stringify(fresh.report));
-    expect(reused.report).toEqual(result);
+    expect(result).toEqual({ ...reused.report, runId: f.id });
   }, 20_000);
 
   it("keeps historical v4 and v5 graphs and reports readable while v6 fully indexes the same pins", async () => {
@@ -680,8 +691,8 @@ app.get("/erased", erased);
     const snapshots = createRevisionSnapshotStore(f.database);
     const graphs = createDependencyGraphStore(f.database);
     const timings: AnalysisTimings = {};
-    const oldIdentity = analysisIdentity(comparison, testImpactAnalysisVersion);
-    const v5Identity = analysisIdentity(comparison, dependencyImpactAnalysisVersion);
+    const oldIdentity = f.ownedIdentity(comparison, testImpactAnalysisVersion);
+    const v5Identity = f.ownedIdentity(comparison, dependencyImpactAnalysisVersion);
     await f.database.analysisJob.createMany({ data: [oldIdentity, v5Identity] });
     f.startWorker(async (pinned, version) => {
       if (version !== testImpactAnalysisVersion && version !== dependencyImpactAnalysisVersion)
@@ -860,7 +871,7 @@ app.get("/erased", erased);
     expect(await f.atStatus("completed")).toEqual(completed);
     expect(workspaceCalls).toHaveBeenCalledTimes(1);
 
-    const legacy = analysisIdentity(
+    const legacy = f.ownedIdentity(
       { repositoryUrl: f.repositoryUrl, ...pins },
       legacyAnalysisVersion,
     );
@@ -872,7 +883,7 @@ app.get("/erased", erased);
     expect(await f.atStatus("completed")).toEqual(completed);
     expect(workspaceCalls).toHaveBeenCalledTimes(2);
 
-    const previous = analysisIdentity(
+    const previous = f.ownedIdentity(
       { repositoryUrl: f.repositoryUrl, ...pins },
       previousImpactAnalysisVersion,
     );
@@ -893,7 +904,7 @@ app.get("/erased", erased);
     expect(await f.atStatus("completed")).toEqual(completed);
     expect(workspaceCalls).toHaveBeenCalledTimes(3);
 
-    const factorsOnly = analysisIdentity(
+    const factorsOnly = f.ownedIdentity(
       { repositoryUrl: f.repositoryUrl, ...pins },
       factorImpactAnalysisVersion,
     );
@@ -948,7 +959,7 @@ app.get("/erased", erased);
         riskAssessment: { evidenceCoverage: { ratio: 0.9 } },
       },
     });
-    const old = analysisIdentity(
+    const old = f.ownedIdentity(
       { ...pins, repositoryUrl: f.repositoryUrl },
       scoringImpactAnalysisVersion,
     );
@@ -1075,7 +1086,7 @@ app.get("/erased", erased);
       ReturnType<typeof prepare>
     >;
     expect(completed.attempts).toBe(2);
-    expect(completed.result).toEqual(prepared.report);
+    expect(completed.result).toEqual({ ...prepared.report, runId: f.id });
     expect(prepared.report.complete).toBe(true);
     expect((await snapshots.load(baseKey)).status).toBe("hit");
     const perfect = (tp: number) => ({
@@ -1131,7 +1142,7 @@ app.get("/erased", erased);
       }),
     );
 
-    const seed = await f.store.submit({ ...comparison, headSha: pins.baseSha });
+    const seed = await f.store.submit({ ...comparison, headSha: pins.baseSha }, f.ownerId);
     await f.queue.enqueue(seed.id);
     expect((await f.atStatus("completed", seed.id)).attempts).toBe(1);
     expect((await snapshots.load(baseKey)).status).toBe("hit");
@@ -1142,7 +1153,7 @@ app.get("/erased", erased);
     await worker.close();
     expect(timings).toMatchObject({ snapshotHits: 1, snapshotMisses: 1, compilerRequests: 1 });
     const full = await preparePinnedImpact(comparison, typeScriptAnalyzer);
-    expect(completed.result).toEqual(full.report);
+    expect(completed.result).toEqual({ ...full.report, runId: f.id });
     expect(full.report.revisions.base.affectedEndpoints).toEqual(
       expect.arrayContaining([expect.objectContaining({ status: "removed" })]),
     );
@@ -1402,7 +1413,7 @@ app.get("/erased", erased);
     expect(await history()).toEqual({ analyses: [], nextCursor: null });
     const createdAt = new Date("2026-01-01T00:00:00Z");
     const identities = Array.from({ length: 26 }, (_, index) =>
-      analysisIdentity({
+      f.ownedIdentity({
         repositoryUrl: f.repositoryUrl,
         baseSha,
         headSha: index.toString(16).padStart(40, "0"),
@@ -1469,7 +1480,7 @@ app.get("/erased", erased);
       1,
     );
     await f.atQueueState("waiting");
-    const unknown = analysisIdentity({
+    const unknown = f.ownedIdentity({
       repositoryUrl: f.repositoryUrl,
       baseSha,
       headSha: laterSha,

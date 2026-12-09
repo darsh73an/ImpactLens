@@ -14,7 +14,9 @@ import { URL } from "node:url";
 import { Queue } from "bullmq";
 
 import {
-  analysisIdentity,
+  analysisConfigHash,
+  analysisExecution,
+  analysisVersion,
   analysisQueueName,
   createAnalysisQueue,
 } from "@impactlens/shared/analysis";
@@ -111,6 +113,9 @@ async function runMode(fixture, mode, database, waveCount) {
   const { repositoryUrl, baseSha } = fixture.pins;
   const store = createAnalysisStore(database);
   const prefix = `impactlens-bench-${randomUUID()}`;
+  // The standalone benchmark exercises the authenticated API path with a local fixture identity.
+  const identity = { issuer: "https://impactlens-benchmark.example", subject: prefix };
+  const { id: ownerId } = await store.provisionUser(identity.issuer, identity.subject);
   const queue = new Queue(analysisQueueName, { connection: { url: redisUrl }, prefix });
   const producer = createAnalysisQueue(redisUrl, { prefix });
   const realFetch = globalThis.fetch;
@@ -136,7 +141,7 @@ async function runMode(fixture, mode, database, waveCount) {
     );
   };
 
-  const server = createApp(store, producer).listen(0, "127.0.0.1");
+  const server = createApp(store, producer, async () => identity).listen(0, "127.0.0.1");
   const observations = new Map();
   const children = [];
   try {
@@ -178,13 +183,19 @@ async function runMode(fixture, mode, database, waveCount) {
       const jobs = await Promise.all(
         indexes.map(async (index) => {
           const { headSha, editedGroups } = fixture.heads[index];
-          const { id } = analysisIdentity({ repositoryUrl, baseSha, headSha });
+          const { id } = analysisExecution(
+            { repositoryUrl, baseSha, headSha },
+            analysisVersion,
+            analysisConfigHash,
+            1,
+            ownerId,
+          );
           const submitted = requests.filter((request) => request.index === index);
           if (!submitted.some((request) => request.id === id)) {
             return { index, id, headSha, status: "not-accepted" };
           }
           const saved = await poll(async () => {
-            const current = await store.get(id);
+            const current = await store.get(id, ownerId);
             return current?.status === "completed" || current?.status === "failed"
               ? current
               : undefined;
@@ -266,6 +277,7 @@ async function runMode(fixture, mode, database, waveCount) {
     await queue.obliterate();
     await Promise.all([queue.close(), producer.close()]);
     await database.analysisJob.deleteMany({ where: { repositoryUrl } });
+    await database.user.delete({ where: { id: ownerId } });
     await database.dependencyGraphRevision.deleteMany({ where: { repositoryId: repositoryUrl } });
   }
 }

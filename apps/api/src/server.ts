@@ -7,6 +7,7 @@ import { createAnalysisQueue } from "@impactlens/shared/analysis";
 import { createAnalysisStore } from "@impactlens/shared/analysis-store";
 import { createDatabase } from "@impactlens/shared/database";
 
+import { createSessionVerifier } from "./authentication.js";
 import { createApp } from "./app.js";
 import { parseApiEnvironment } from "./environment.js";
 
@@ -39,11 +40,18 @@ async function start() {
     return;
   }
   const { PORT: port, DATABASE_URL: databaseUrl, REDIS_URL: redisUrl } = configuration;
+  const publishableKey = configuration.CLERK_PUBLISHABLE_KEY;
+  const frontendHost = Buffer.from(publishableKey.slice(8), "base64").toString("utf8").slice(0, -1);
+  const verifySession = createSessionVerifier(
+    publishableKey,
+    configuration.CLERK_SECRET_KEY,
+    `https://${frontendHost}`,
+  );
   const database = createDatabase(databaseUrl);
   const queue = createAnalysisQueue(redisUrl);
   const server = createServer(
     { headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1_000 },
-    createApp(createAnalysisStore(database), queue),
+    createApp(createAnalysisStore(database), queue, verifySession),
   );
   const closeServices = () => Promise.all([database.$disconnect(), queue.close()]);
 

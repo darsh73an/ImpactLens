@@ -1,11 +1,13 @@
 import { json, Router } from "express";
 import type { ErrorRequestHandler, Request, RequestHandler, Response } from "express";
+import type { ParamsDictionary } from "express-serve-static-core";
 
 import { analysisDeliveryId, analysisIdPattern } from "@impactlens/shared/analysis";
 import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
 import { analysisHistoryPageSize, publicJob } from "@impactlens/shared/analysis-store";
 import type { AnalysisStore } from "@impactlens/shared/analysis-store";
 
+import type { VerifySession } from "./authentication.js";
 import { limitAnalysisRequests } from "./analysis-admission.js";
 import { comparisonInputSchema } from "./comparison-input.js";
 import type { ComparisonInput } from "./comparison-input.js";
@@ -99,9 +101,16 @@ const handleJsonError: ErrorRequestHandler = (error: unknown, _request, response
   }
 };
 
-type PinnedHandler = (comparison: PinnedComparison, response: Response) => void | Promise<void>;
+type AnalysisLocals = { ownerId: string };
+type AnalysisResponse = Response<unknown, AnalysisLocals>;
+type PinnedHandler = (
+  comparison: PinnedComparison,
+  response: AnalysisResponse,
+) => void | Promise<void>;
 
-function checkComparison(onPinned?: PinnedHandler): RequestHandler {
+function checkComparison(
+  onPinned?: PinnedHandler,
+): RequestHandler<ParamsDictionary, unknown, unknown, Request["query"], AnalysisLocals> {
   return async (request, response) => {
     if (!request.is("application/json")) {
       sendError(response, 415, "UNSUPPORTED_MEDIA_TYPE", "Send an application/json request.");
@@ -136,7 +145,7 @@ function checkComparison(onPinned?: PinnedHandler): RequestHandler {
 
 async function verifyComparison(
   { repositoryUrl, base, head }: ComparisonInput,
-  response: Response,
+  response: AnalysisResponse,
   disconnect: AbortSignal,
   onPinned?: PinnedHandler,
 ) {
@@ -223,10 +232,41 @@ function sendAnalysisUnavailable(response: Response) {
   sendError(response, 503, "ANALYSIS_UNAVAILABLE", "Local analysis is temporarily unavailable.");
 }
 
-export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQueue) {
+export function createComparisonRouter(
+  store?: AnalysisStore,
+  queue?: AnalysisQueue,
+  verifySession?: VerifySession,
+) {
   const router = Router();
   const writeLimit = limitAnalysisRequests(60, 16);
   const readLimit = limitAnalysisRequests(180, 8);
+
+  router.use(
+    analysesPath,
+    (request, response, next) => {
+      const limit = request.method === "POST" ? writeLimit : readLimit;
+      limit(request, response, next);
+    },
+    async (request, response, next) => {
+      const identity = await verifySession?.(request.get("authorization"));
+      if (!identity) {
+        response.set("WWW-Authenticate", "Bearer");
+        sendError(response, 401, "SIGN_IN_REQUIRED", "Sign in to ImpactLens to continue.");
+        return;
+      }
+      if (store) {
+        const user = await store
+          .provisionUser(identity.issuer, identity.subject)
+          .catch(() => undefined);
+        if (!user) {
+          sendAnalysisUnavailable(response);
+          return;
+        }
+        response.locals.ownerId = user.id;
+      }
+      next();
+    },
+  );
 
   async function respondWithExecution(
     response: Response,
@@ -244,16 +284,9 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
       .status(pending ? 202 : 200)
       .json(publicJob(job));
   }
-  router.post(
-    `${analysesPath}/validate`,
-    writeLimit,
-    parseJson,
-    handleJsonError,
-    checkComparison(),
-  );
+  router.post(`${analysesPath}/validate`, parseJson, handleJsonError, checkComparison());
   router.post(
     `${analysesPath}/resolve`,
-    writeLimit,
     parseJson,
     handleJsonError,
     checkComparison((comparison, response) => {
@@ -263,12 +296,13 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
 
   router.post(
     analysesPath,
-    writeLimit,
     parseJson,
     handleJsonError,
     store && queue
       ? checkComparison(async (comparison, response) => {
-          const job = await store.submit(comparison).catch(() => undefined);
+          const job = await store
+            .submit(comparison, response.locals.ownerId)
+            .catch(() => undefined);
           if (!job) {
             sendAnalysisUnavailable(response);
             return;
@@ -281,11 +315,10 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
 
   router.post(
     `${analysesPath}/:id/rerun`,
-    writeLimit,
     requireJsonIfPresent,
     parseJson,
     handleJsonError,
-    async (request: Request<{ id: string }>, response: Response) => {
+    async (request: Request<{ id: string }>, response: AnalysisResponse) => {
       const { id } = request.params;
       if (typeof id !== "string" || !analysisIdPattern.test(id)) {
         sendError(
@@ -296,7 +329,8 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
         );
         return;
       }
-      const rerun = queue && (await store?.rerun(id).catch(() => undefined));
+      const rerun =
+        queue && (await store?.rerun(id, response.locals.ownerId).catch(() => undefined));
       if (!rerun) {
         sendAnalysisUnavailable(response);
       } else if (rerun.status === "missing") {
@@ -314,7 +348,7 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
     },
   );
 
-  router.get(analysesPath, readLimit, async (request, response) => {
+  router.get(analysesPath, async (request, response: AnalysisResponse) => {
     const { cursor } = request.query;
     if (cursor !== undefined && (typeof cursor !== "string" || !analysisIdPattern.test(cursor))) {
       sendError(
@@ -325,7 +359,7 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
       );
       return;
     }
-    const jobs = await store?.list(cursor).catch(() => undefined);
+    const jobs = await store?.list(cursor, response.locals.ownerId).catch(() => undefined);
     if (!jobs) {
       sendAnalysisUnavailable(response);
       return;
@@ -337,7 +371,7 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
     });
   });
 
-  router.get(`${analysesPath}/:id`, readLimit, async (request, response) => {
+  router.get(`${analysesPath}/:id`, async (request, response: AnalysisResponse) => {
     const { id } = request.params;
     if (typeof id !== "string" || !analysisIdPattern.test(id)) {
       sendError(
@@ -352,7 +386,7 @@ export function createComparisonRouter(store?: AnalysisStore, queue?: AnalysisQu
       sendAnalysisUnavailable(response);
       return;
     }
-    const job = await store.get(id).catch(() => undefined);
+    const job = await store.get(id, response.locals.ownerId).catch(() => undefined);
     if (job === undefined) {
       sendAnalysisUnavailable(response);
     } else if (!job) {

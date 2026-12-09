@@ -128,7 +128,9 @@ export function startAnalysisWorker({
       configHash !== analysisConfigHash
     ) {
       failure = "ANALYSIS_VERSION_UNAVAILABLE";
-    } else if (analysisExecution(pinned, analyzerVersion, configHash, run.generation).id !== id) {
+    } else if (
+      analysisExecution(pinned, analyzerVersion, configHash, run.generation, run.ownerId).id !== id
+    ) {
       failure = "INVALID_COMPARISON";
     } else if (run.attempts >= analysisAttempts) {
       failure = "ANALYSIS_INTERRUPTED";

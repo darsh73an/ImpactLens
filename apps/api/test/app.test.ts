@@ -4,7 +4,7 @@ import { request as httpRequest } from "node:http";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 
-import { app, createApp } from "../src/app.js";
+import { app, createAuthenticatedApp } from "./fixtures/authenticated-app.js";
 
 describe("API routes", () => {
   it("returns the health status as JSON", async () => {
@@ -90,7 +90,7 @@ describe("API routes", () => {
 
 describe("analysis status routes", () => {
   it("cancels an in-flight GitHub request when the HTTP client disconnects", async () => {
-    const instance = createApp();
+    const instance = createAuthenticatedApp();
     const server = instance.listen(0, "127.0.0.1");
     await once(server, "listening");
     const address = server.address();
@@ -138,7 +138,7 @@ describe("analysis status routes", () => {
   });
 
   it("limits analysis submissions independently from status reads and health", async () => {
-    const instance = createApp();
+    const instance = createAuthenticatedApp();
     const upstream = vi.spyOn(globalThis, "fetch");
     for (let index = 0; index < 60; index++) {
       await request(instance).post("/api/v1/analyses/validate").send({}).expect(400);

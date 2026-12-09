@@ -15,11 +15,16 @@ enum OrganizationRole {
 }
 
 model User {
-  id          String               @id @default(uuid()) @db.Uuid
-  email       String               @unique
-  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  memberships OrganizationMember[]
+  id           String               @id @default(uuid()) @db.Uuid
+  email        String?              @unique
+  clerkIssuer  String?              @map("clerk_issuer")
+  clerkSubject String?              @map("clerk_subject")
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  memberships  OrganizationMember[]
 
+  analyses AnalysisJob[]
+
+  @@unique([clerkIssuer, clerkSubject])
   @@map("users")
 }
 
@@ -54,6 +59,8 @@ enum AnalysisStatus {
 
 model AnalysisJob {
   id              String         @id
+  ownerId         String?        @map("owner_id") @db.Uuid
+  owner           User?          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   repositoryUrl   String         @map("repository_url")
   baseSha         String         @map("base_sha") @db.Char(40)
   headSha         String         @map("head_sha") @db.Char(40)
@@ -72,7 +79,9 @@ model AnalysisJob {
   startedAt       DateTime?      @map("started_at") @db.Timestamptz(3)
   finishedAt      DateTime?      @map("finished_at") @db.Timestamptz(3)
 
-  @@unique([repositoryUrl, baseSha, headSha, analyzerVersion, configHash, generation], map: "analysis_jobs_execution_key")
+  // The SQL migration also maintains a partial unique index for unowned runs.
+  @@unique([ownerId, repositoryUrl, baseSha, headSha, analyzerVersion, configHash, generation], map: "analysis_jobs_owner_execution_key")
+  @@index([ownerId, createdAt, id])
   @@index([status, id])
   @@index([deliverySettled, id])
   @@map("analysis_jobs")

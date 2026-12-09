@@ -1054,3 +1054,51 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.workspace-account {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.auth-screen {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1.25rem;
+  min-height: 100svh;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.auth-intro {
+  display: grid;
+  justify-items: center;
+  gap: 0.55rem;
+  max-width: 24rem;
+}
+
+.auth-intro .wordmark {
+  margin-bottom: 0.15rem;
+  font-size: clamp(1.35rem, 5vw, 1.65rem);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.auth-intro p,
+.auth-screen > [role="status"] {
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}
+
+.auth-screen > [role="alert"] {
+  color: var(--destructive);
+}
+
+.auth-screen .cl-rootBox {
+  width: min(100%, 25rem);
+}
+
+.auth-screen .cl-cardBox {
+  width: 100%;
+}

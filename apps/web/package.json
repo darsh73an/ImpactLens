@@ -9,6 +9,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.12.4",
     "@impactlens/shared": "0.0.0",
     "@xyflow/react": "^13.0.3",
     "cn": "^0.5.2",

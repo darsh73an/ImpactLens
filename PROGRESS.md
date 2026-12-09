@@ -6,10 +6,10 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 33 of 40, COMPLETED
-- **Current milestone** — Analysis rerun, worker readiness and recovery (H5, M9, M10), COMPLETED
-- **Next action** — Day 34 authentication and API authorization is ready for a separate session and remains NOT STARTED.
-- **Last updated:** 2026-12-08
+- **Current day** — Day 34 of 40, IN PROGRESS
+- **Current milestone** — Clerk authentication, GitHub OAuth and API authorization (H6), IN PROGRESS
+- **Next action** — Configure the Clerk development instance and verify live GitHub sign-in, sign-out and account isolation in the browser.
+- **Last updated:** 2026-12-09
 
 Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
 
@@ -150,7 +150,7 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 31 | Dependency graph correctness | H1, H2 | COMPLETED |
 | 32 | Risk scoring and endpoint correctness | H3, H4, M1–M3 | COMPLETED |
 | 33 | Analysis rerun, worker readiness and recovery | H5, M9, M10 | COMPLETED |
-| 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | NOT STARTED |
+| 34 | Clerk authentication, GitHub OAuth and API authorization | H6 | IN PROGRESS. Live GitHub OAuth verification is pending. |
 | 35 | User ownership, isolated history and account controls | — | NOT STARTED |
 | 36 | Repository selection, branch/tag selection and history filters | M12 | NOT STARTED |
 | 37 | Resource limits, queue isolation, retention and operational safety | H7, M8, M11, M13, M15 | NOT STARTED |
@@ -766,3 +766,12 @@ Warm submit-to-commit latency in milliseconds, shown as median / nearest-rank p9
 6. Never invent benchmark results, test results, or completed features.
 7. Keep the next action specific and small enough for the next Codex session.
 8. Do not change the agreed project scope without recording the reason in the decisions table.
+
+### Day 34 checkpoint — IN PROGRESS
+
+- **Implementation.** The working tree includes Clerk session checks in Next.js and Express, issuer and authorized-party validation, sign-in and sign-up routes, server-side bearer forwarding, and PostgreSQL ownership. Duplicate submissions resolve to one execution per owner. History, detail and reruns require the verified owner. Legacy reports remain stored as unowned rows outside signed-in history and detail. Health and readiness remain separate operational endpoints.
+- **Checkpoint recovery.** Fixed the persisted report assertion to expect the owner-scoped run ID while still checking full-index and snapshot parity. Cleared the recorded TypeScript and lint errors and reran the corrected ownership tests.
+- **Prisma and quality checks.** The earlier checkpoint generated Prisma Client, formatted the schema and verified byte-for-byte preservation of a legacy report and user across the additive migration. The resumed run applied all seven migrations to fresh PostgreSQL 16.16, confirmed migration status and validated a zero-drift schema. On Node.js 22.23.5 with isolated PostgreSQL and Redis 7.4.12, the focused run passed all 19 tests and the full suite passed all 516 tests across 36 files with zero skips. Typecheck, lint, format check, the production build and `git diff --check` passed.
+- **Production browser smoke.** Fixed a Next.js loopback URL rewrite that caused Clerk requests to loop on a numeric loopback binding. Chromium 159.0.8154.6 then exercised the built Next.js, Express and worker against the isolated services using two signed test sessions and a local JWKS fixture. Signed-out redirects, sign-in and sign-up page shells, security headers, server token forwarding, a completed live `jshttp/etag` comparison, owner-scoped histories and reports, cross-owner rerun denial, and rejection of cleared and expired sessions passed. The smoke test blocked Clerk frontend requests. The disposable PostgreSQL and Redis containers were removed after verification.
+- **Preview cleanup.** Verified that all Day 34 preview ports were clear after the isolated services were removed.
+- **Live OAuth gate.** The local API and web env files have no configured Clerk instance keys. Add the matching development keys to the ignored files and enable GitHub for all users with sign-up and sign-in enabled and Clerk's shared development credentials. Use `http://127.0.0.1:3000` throughout the browser run. The remaining acceptance check needs a real GitHub consent and callback, a signed-in analysis, a sign-out, and a second GitHub account to confirm isolation. Record the outcome here before marking Day 34 complete. [Local setup and browser steps](README.md#verify-github-sign-in) · [Clerk GitHub setup](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/github)

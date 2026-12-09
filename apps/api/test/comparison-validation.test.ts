@@ -1,7 +1,7 @@
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { app } from "../src/app.js";
+import { app } from "./fixtures/authenticated-app.js";
 
 const endpoint = "/api/v1/analyses/validate";
 const input = {

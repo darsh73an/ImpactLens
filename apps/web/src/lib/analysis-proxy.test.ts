@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { proxyAnalysis } from "./analysis-proxy";
+import { proxyAnalysis as proxyWithAuth } from "./analysis-proxy";
 
 const host = "127.0.0.1:3300";
 const path = "/api/v1/analyses";
@@ -10,6 +10,10 @@ function localRequest({ headers, ...init }: RequestInit = {}, query = "") {
   const requestHeaders = new Headers(headers);
   if (!requestHeaders.has("host")) requestHeaders.set("host", host);
   return new Request(`http://${host}${path}${query}`, { ...init, headers: requestHeaders });
+}
+
+function proxyAnalysis(request: Request, segments?: string[]) {
+  return proxyWithAuth(request, segments, () => Promise.resolve("server-session"));
 }
 
 afterEach(() => vi.unstubAllEnvs());
@@ -36,7 +40,7 @@ describe("local analysis bridge", () => {
         headers: {
           origin: `http://${host}`,
           "content-type": "application/json",
-          authorization: "unused",
+          "x-user-id": "unused",
           cookie: "unused",
         },
         body: input,
@@ -53,7 +57,12 @@ describe("local analysis bridge", () => {
         redirect: "error",
         body: new TextEncoder().encode(input),
       });
-      expect([...new Headers(call?.[1]?.headers).keys()]).toEqual(["accept", "content-type"]);
+      expect([...new Headers(call?.[1]?.headers).keys()]).toEqual([
+        "accept",
+        "authorization",
+        "content-type",
+      ]);
+      expect(new Headers(call?.[1]?.headers).get("authorization")).toBe("Bearer server-session");
     }
   });
 

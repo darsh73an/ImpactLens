@@ -4,7 +4,8 @@ import {
   analysisAttempts,
   analysisExecution,
   analysisErrors,
-  analysisIdentity,
+  analysisConfigHash,
+  analysisVersion,
   isAnalysisErrorCode,
 } from "./analysis.js";
 import type { AnalysisErrorCode, PinnedComparison } from "./analysis.js";
@@ -13,6 +14,7 @@ import type { AnalysisJobResponse } from "./index.js";
 
 const jobSummary = {
   id: true,
+  ownerId: true,
   repositoryUrl: true,
   baseSha: true,
   headSha: true,
@@ -51,6 +53,7 @@ function unchanged(job: JobSnapshot): Prisma.AnalysisJobWhereInput {
 
 export function publicJob({
   errorCode,
+  ownerId,
   ...job
 }: JobSummary & { result?: Prisma.JsonValue }): AnalysisJobResponse {
   const code = errorCode && isAnalysisErrorCode(errorCode) ? errorCode : "ANALYSIS_UNAVAILABLE";
@@ -66,7 +69,8 @@ export function publicJob({
     ...job,
     previousRunId:
       job.generation > 1
-        ? analysisExecution(job, job.analyzerVersion, job.configHash, job.generation - 1).id
+        ? analysisExecution(job, job.analyzerVersion, job.configHash, job.generation - 1, ownerId)
+            .id
         : null,
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
@@ -79,12 +83,16 @@ export function publicJob({
 
 export function createAnalysisStore(database: PrismaClient) {
   async function insertExecution(
-    execution: ReturnType<typeof analysisIdentity> & { generation?: number },
+    execution: ReturnType<typeof analysisExecution>,
+    ownerId: string | null,
   ) {
     // INSERT ... ON CONFLICT DO NOTHING lets concurrent callers reuse one durable execution.
-    await database.analysisJob.createMany({ data: execution, skipDuplicates: true });
+    await database.analysisJob.createMany({
+      data: { ...execution, ownerId },
+      skipDuplicates: true,
+    });
     return database.analysisJob.findUniqueOrThrow({
-      where: { id: execution.id },
+      where: { id: execution.id, ownerId },
       select: { ...jobSummary, deliveryToken: true },
     });
   }
@@ -92,24 +100,54 @@ export function createAnalysisStore(database: PrismaClient) {
   return {
     checkConnection: async () => {
       // Check that the operational schema is accessible, including the execution migration.
-      await database.$queryRaw`SELECT generation, delivery_token FROM analysis_jobs LIMIT 1`;
+      await database.$queryRaw`SELECT generation, delivery_token, owner_id FROM analysis_jobs LIMIT 1`;
+      await database.$queryRaw`SELECT clerk_issuer, clerk_subject FROM users LIMIT 1`;
     },
-    list(cursor?: string) {
+    provisionUser(issuer: string, subject: string) {
+      const identity = { clerkIssuer: issuer, clerkSubject: subject };
+      return database.user.upsert({
+        where: { clerkIssuer_clerkSubject: identity },
+        create: identity,
+        update: identity,
+        select: { id: true },
+      });
+    },
+
+    async list(cursor?: string, ownerId: string | null = null) {
+      const anchor = cursor
+        ? await database.analysisJob.findUnique({
+            where: { id: cursor, ownerId },
+            select: { id: true, createdAt: true },
+          })
+        : undefined;
+      if (anchor === null) return [];
+
       return database.analysisJob.findMany({
-        ...(cursor === undefined ? {} : { cursor: { id: cursor }, skip: 1 }),
+        where: {
+          ownerId,
+          ...(anchor && {
+            OR: [
+              { createdAt: { lt: anchor.createdAt } },
+              { createdAt: anchor.createdAt, id: { lt: anchor.id } },
+            ],
+          }),
+        },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: analysisHistoryPageSize + 1,
         select: jobSummary,
       });
     },
 
-    submit(comparison: PinnedComparison) {
-      return insertExecution(analysisIdentity(comparison));
+    submit(comparison: PinnedComparison, ownerId: string | null = null) {
+      return insertExecution(
+        analysisExecution(comparison, analysisVersion, analysisConfigHash, 1, ownerId),
+        ownerId,
+      );
     },
 
-    async rerun(id: string) {
+    async rerun(id: string, ownerId: string | null = null) {
       const source = await database.analysisJob.findUnique({
-        where: { id },
+        where: { id, ownerId },
         select: jobSummary,
       });
       if (!source) return { status: "missing" } as const;
@@ -123,13 +161,14 @@ export function createAnalysisStore(database: PrismaClient) {
         source.analyzerVersion,
         source.configHash,
         source.generation + 1,
+        ownerId,
       );
-      return { status: "accepted", job: await insertExecution(execution) } as const;
+      return { status: "accepted", job: await insertExecution(execution, ownerId) } as const;
     },
 
-    get(id: string) {
+    get(id: string, ownerId: string | null = null) {
       return database.analysisJob.findUnique({
-        where: { id },
+        where: { id, ownerId },
         select: { ...jobSummary, result: true },
       });
     },

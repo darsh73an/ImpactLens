@@ -1,3 +1,5 @@
+import { ClerkProvider } from "@clerk/nextjs";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -16,13 +18,45 @@ const restoreTheme = `try {
   if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
 } catch {}`;
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  await connection();
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: restoreTheme }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <ClerkProvider
+          dynamic
+          signInUrl="/sign-in"
+          signUpUrl="/sign-up"
+          signInFallbackRedirectUrl="/"
+          signUpFallbackRedirectUrl="/"
+          afterSignOutUrl="/sign-in"
+          telemetry={false}
+          appearance={{
+            variables: {
+              colorPrimary: "var(--primary)",
+              colorPrimaryForeground: "var(--primary-foreground)",
+              colorBackground: "var(--card)",
+              colorForeground: "var(--foreground)",
+              colorMutedForeground: "var(--muted-foreground)",
+              colorInput: "var(--card)",
+              colorInputForeground: "var(--foreground)",
+              colorBorder: "var(--border)",
+              colorDanger: "var(--destructive)",
+              borderRadius: "var(--radius)",
+              fontFamily: "inherit",
+            },
+            elements: {
+              cardBox: { boxShadow: "var(--panel-shadow)", border: "1px solid var(--border)" },
+              socialButtonsBlockButton: { borderColor: "var(--input)" },
+            },
+          }}
+        >
+          {children}
+        </ClerkProvider>
+      </body>
     </html>
   );
 }

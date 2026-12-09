@@ -49,7 +49,11 @@ async function readInput(request: Request, signal: AbortSignal) {
   }
 }
 
-export async function proxyAnalysis(request: Request, segments: string[] = []) {
+export async function proxyAnalysis(
+  request: Request,
+  segments: string[] = [],
+  getSessionToken?: () => Promise<string | null>,
+) {
   if (
     !isLocalRequest(
       request.headers.get("host"),
@@ -71,8 +75,16 @@ export async function proxyAnalysis(request: Request, segments: string[] = []) {
     segments.length === 2 &&
     runIdPattern.test(segment) &&
     segments[1] === "rerun";
-  if (!history && !detail && !submission && !validation && !rerun) {
+  const resolution = method === "POST" && segments.length === 1 && segment === "resolve";
+  if (!history && !detail && !submission && !validation && !resolution && !rerun) {
     return errorResponse(404, "NOT_FOUND", "Analysis route not found.");
+  }
+
+  const token = request.headers.has("authorization")
+    ? null
+    : await getSessionToken?.().catch(() => null);
+  if (!token) {
+    return errorResponse(401, "SIGN_IN_REQUIRED", "Sign in to ImpactLens to continue.");
   }
 
   const port = process.env.IMPACTLENS_API_PORT ?? "3001";
@@ -80,7 +92,7 @@ export async function proxyAnalysis(request: Request, segments: string[] = []) {
     return errorResponse(503, "API_UNAVAILABLE", "Set IMPACTLENS_API_PORT to the local API port.");
   }
 
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${token}` });
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (method === "POST") {
     const contentType = request.headers.get("content-type") ?? "";

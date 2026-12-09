@@ -44,12 +44,15 @@ export function analysisExecution(
   analyzerVersion: string,
   configHash: string,
   generation: number,
+  ownerId: string | null = null,
 ) {
   const identity = analysisIdentity(comparison, analyzerVersion, configHash);
   const id =
-    generation === 1
-      ? identity.id
-      : `analysis-${sha256(JSON.stringify([identity.id, generation]))}`;
+    ownerId !== null
+      ? `analysis-${sha256(JSON.stringify([identity.id, generation, ownerId]))}`
+      : generation === 1
+        ? identity.id
+        : `analysis-${sha256(JSON.stringify([identity.id, generation]))}`;
   return { ...identity, id, generation };
 }
 

@@ -5,7 +5,10 @@ import { createAnalysisStore } from "@impactlens/shared/analysis-store";
 import { createDatabase } from "@impactlens/shared/database";
 import { expect, it, vi } from "vitest";
 
-import { createApp } from "../../../api/src/app";
+import {
+  createAuthenticatedApp,
+  fixtureIssuer,
+} from "../../../api/test/fixtures/authenticated-app";
 import { buildImpactReport } from "../../../worker/src/impact-report";
 import { emptyReportRevision } from "../../../worker/test/impact-report-fixture";
 import { getAnalysis } from "./analysis-client";
@@ -31,14 +34,16 @@ it.skipIf(!databaseUrl)(
         head: emptyReportRevision(repositoryUrl, headSha),
       },
     );
-    const server = createApp(store).listen(0, "127.0.0.1");
+    const { id: ownerId } = await store.provisionUser(fixtureIssuer, repositoryUrl);
+    const { id: runId } = await store.submit(pins, ownerId);
+    report.runId = runId;
+    const server = createAuthenticatedApp(store, undefined, repositoryUrl).listen(0, "127.0.0.1");
 
     try {
       await once(server, "listening");
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("Missing listener address");
 
-      await store.submit(pins);
       const pending = await store.readDelivery(report.runId);
       if (!pending) throw new Error("Missing persisted run");
       const token = await store.claim(pending);
@@ -56,7 +61,7 @@ it.skipIf(!databaseUrl)(
           ...init,
           headers: { Host: new URL(origin).host },
         });
-        return proxyAnalysis(request, [report.runId]);
+        return proxyAnalysis(request, [report.runId], () => Promise.resolve("fixture-session"));
       });
 
       const job = await getAnalysis(report.runId, AbortSignal.timeout(5_000));
@@ -78,6 +83,7 @@ it.skipIf(!databaseUrl)(
       );
       try {
         await database.analysisJob.deleteMany({ where: { repositoryUrl } });
+        await database.user.delete({ where: { id: ownerId } });
       } finally {
         await database.$disconnect();
       }

@@ -50,6 +50,7 @@ it("sanitizes unknown persisted error codes and leaves the lifecycle intact", ()
   const job = publicJob({
     ...analysisIdentity(comparison),
     generation: 1,
+    ownerId: null,
     status: "failed",
     attempts: 1,
     errorCode: "unexpected driver detail",

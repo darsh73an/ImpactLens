@@ -18,8 +18,9 @@
     "prebuild": "npm run build -w @impactlens/shared"
   },
   "dependencies": {
+    "@clerk/express": "^2.1.106",
+    "@impactlens/shared": "0.0.0",
     "express": "^5.3.0",
-    "zod": "4.6.7",
-    "@impactlens/shared": "0.0.0"
+    "zod": "4.6.7"
   }
 }

@@ -47,6 +47,9 @@ async function request(
   });
   const data: unknown = await response.json().catch(() => undefined);
   if (response.ok) return data;
+  if (response.status === 401 && typeof window !== "undefined") {
+    window.location.replace("/sign-in");
+  }
   if (
     record(data) &&
     record(data.error) &&

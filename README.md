@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status** — The original local-first plan and corrective Days 31–33 are complete. Day 33 passed 495 automated tests across 33 files, including 41 service-backed integration tests, with zero failures or skips. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
+> **Project status** — The original local-first plan and corrective Days 31–33 are complete. Day 34 authentication and API authorization are in progress pending live GitHub OAuth verification. [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
 
 ---
 
@@ -66,11 +66,13 @@ flowchart TD
 
 ### Comparison identity and reruns
 
-The canonical repository URL, ordered base/head SHAs, analyzer version and configuration hash identify a comparison. Ordinary submissions deduplicate to execution 1. Each deliberate rerun adds a numbered execution under the same comparison with its own run ID, attempts, status and report. The original execution remains available through its saved link and History.
+The signed-in owner, canonical repository URL, ordered base/head SHAs, analyzer version and configuration hash identify a comparison. Ordinary submissions by one owner deduplicate to execution 1. Each deliberate rerun adds a numbered execution under the same comparison with its own run ID, attempts, status and report. The owner can reopen the original execution through its saved link and History.
 
 Select **Run again** on a completed or failed run to open its successor and follow its progress. **Retry loading** refreshes the selected run's status. Requests to `POST /api/v1/analyses/:id/rerun` with the same terminal source ID return the same successor, including after it finishes. Target that successor once it is terminal to create the next generation. Reruns use the stored pins and existing analyzer/configuration identity. Compatible snapshots can be reused for either revision. Missing, partial or invalid snapshots fall back to indexing.
 
 Migration `20261208010000_analysis_executions` assigns existing rows generation 1 and preserves their run IDs, reports and original Redis delivery IDs. The execution key adds the generation to the comparison fields. Apply it before starting the updated API and worker.
+
+Migration `20261209010000_clerk_analysis_ownership` preserves existing reports as unowned rows. Signed-in history, detail and rerun requests can access only rows assigned to the requesting user.
 
 ## 4. Technology stack
 
@@ -139,9 +141,15 @@ ImpactLens/
 npm ci --engine-strict --ignore-scripts
 npm run db:generate
 test -e .env || cp .env.example .env
+test -e apps/api/.env || cp apps/api/.env.example apps/api/.env
+test -e apps/web/.env.local || cp apps/web/.env.example apps/web/.env.local
 ```
 
 Edit `.env` and replace both occurrences of `replace-with-local-password` with the same local password (percent-encode any URL-reserved characters in `DATABASE_URL`).
+
+Create or select a Clerk development instance. In the Clerk Dashboard, open **SSO connections**, choose **Add connection** → **For all users** → **GitHub**, enable sign-up and sign-in, and enable the connection. Use Clerk's shared development credentials and redirect URIs. [Clerk GitHub setup](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/github)
+
+Copy the same development publishable key into `CLERK_PUBLISHABLE_KEY` in `apps/api/.env` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` in `apps/web/.env.local`. Set `CLERK_SECRET_KEY` from that instance in both ignored files. The app accepts Clerk sessions issued for `http://127.0.0.1:3000` or `http://localhost:3000`. Use the same origin throughout sign-in and verification.
 
 ### 2. Start PostgreSQL & Redis and apply migrations
 
@@ -170,6 +178,13 @@ npm run start -w @impactlens/web -- -H 127.0.0.1 -p 3000
 ```
 
 > If your API runs on a custom port (e.g., `PORT=3002`), set `IMPACTLENS_API_PORT=3002` for `@impactlens/web`.
+
+### Verify GitHub sign-in
+
+1. Open `http://127.0.0.1:3000` in a fresh browser profile. Confirm the dashboard redirects to `/sign-in` and its history endpoint returns `401`.
+2. Choose **Continue with GitHub** and finish the GitHub consent flow. Confirm you return to the dashboard and can create and reopen a report using the demo below.
+3. Sign out from the account menu. Confirm the dashboard redirects to sign-in and the history endpoint again returns `401`.
+4. In a second browser profile, sign in with a different GitHub account. Confirm the first user's report is absent from History and its detail and rerun endpoints return `404`. Submit the same comparison and verify that the second account receives a different run ID.
 
 ### Liveness and readiness
 
@@ -208,7 +223,7 @@ npm run infra:down
 ## 8. Reproducible placement demo workflow
 
 1. Start PostgreSQL, Redis, the built API (`127.0.0.1:3001`), the built worker, and the built Next.js dashboard (`http://127.0.0.1:3000`).
-2. Open `http://127.0.0.1:3000` in a browser.
+2. Open `http://127.0.0.1:3000` in a browser and sign in.
 3. Enter:
    - **Repository URL:** `https://github.com/jshttp/etag`
    - **Base revision:** `v1.8.0`
@@ -222,6 +237,7 @@ npm run infra:down
 ## 9. Security design
 
 - **Loopback-only local surface:** Express binds `127.0.0.1` and enforces `Host`, `Origin`, and `Sec-Fetch-Site` checks on both the API and the Next.js same-origin bridge; CORS is omitted and foreign origins receive `403`.
+- **Authentication and ownership** use Clerk sessions. The bridge obtains the session token server-side, and Express verifies the bearer token against the configured issuer and allowed browser origins. PostgreSQL scopes analysis history, detail and reruns to the authenticated owner. Operational health and readiness routes use the loopback boundary.
 - **Hardened headers & bounded budgets:** Responses set `Cache-Control: no-store`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and strict CSP. Express enforces 4 KiB uncompressed JSON limits, 10s header / 15s request timeouts, 4.5s PostgreSQL statement timeouts, and per-route rate limits (`429` + `Retry-After`).
 - **Strict public GitHub validation:** Accepts only credential-free HTTPS `github.com` URLs, rejects redirects, bounds response reads to 256 KiB, and verifies public visibility and ref reachability.
 - **No untrusted code execution:** Repository source, `package.json`, `tsconfig.json`, and tests are read strictly as text. Git runs with argument arrays in an isolated temporary bare directory with hooks, redirects, interactive prompts, checkouts, and submodules disabled, bounded by a 30s deadline, 10 CPU seconds, 384 MiB address space, and 64 MiB per-file write caps.
@@ -265,7 +281,7 @@ All performance figures below are from the audited [Day 28 benchmark review](doc
 ImpactLens is designed as a **local-first** application and is not deployed to a hosted environment. Moving to a shared deployment would require:
 
 - **Runtime & services:** Node.js `>=22.23.5` (matching `engines`), PostgreSQL 16+ with Prisma migrations applied, Redis 7+ with `appendonly yes` and `maxmemory-policy noeviction`, and `git` available to the worker.
-- **Security & isolation:** Removing or adapting loopback-only `Host`/`Origin` guards behind a TLS-terminating reverse proxy, adding user authentication/authorization, and isolating worker processes in dedicated containers/VMs with cgroup CPU/memory/disk quotas.
+- **Security and isolation** would require adapting the loopback host and origin checks, configuring the production Clerk origin and custom GitHub credentials, and isolating worker processes with CPU, memory and disk quotas. [Clerk GitHub production setup](https://clerk.com/docs/guides/configure/auth-strategies/social-connections/github#configure-for-your-production-instance)
 - **Operational tuning:** Configuring `PORT`, `IMPACTLENS_API_PORT`, `DATABASE_URL`, `REDIS_URL`, and GitHub API rate-limit handling (e.g., authenticated GitHub tokens if higher metadata throughput is needed).
 
 ---

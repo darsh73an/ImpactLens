@@ -1,5 +1,10 @@
-import { Dashboard } from "@/components/dashboard/dashboard";
+import { auth } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
 
-export default function Home() {
-  return <Dashboard />;
+import { Dashboard } from "../components/dashboard/dashboard";
+
+export default async function Home() {
+  const session = await auth();
+  if (!session.userId) redirect("/sign-in");
+  return <Dashboard key={session.sessionId} />;
 }

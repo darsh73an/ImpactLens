@@ -8,9 +8,14 @@ import type { AnalysisQueue } from "@impactlens/shared/analysis";
 import { isLocalRequest } from "@impactlens/shared/local-http";
 import { createReadinessCheck } from "@impactlens/shared/readiness";
 
+import type { VerifySession } from "./authentication.js";
 import { createComparisonRouter } from "./comparison-validation.js";
 
-export function createApp(store?: AnalysisStore, queue?: AnalysisQueue) {
+export function createApp(
+  store?: AnalysisStore,
+  queue?: AnalysisQueue,
+  verifySession?: VerifySession,
+) {
   const app = express();
   const readiness = createReadinessCheck("api", store?.checkConnection, queue?.checkConnection);
   app.disable("x-powered-by");
@@ -44,7 +49,7 @@ export function createApp(store?: AnalysisStore, queue?: AnalysisQueue) {
     response.status(state.status === "ready" ? 200 : 503).json(state);
   });
 
-  app.use(createComparisonRouter(store, queue));
+  app.use(createComparisonRouter(store, queue, verifySession));
 
   app.use((_request, response) => {
     response.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found" } });
@@ -78,5 +83,3 @@ export function createApp(store?: AnalysisStore, queue?: AnalysisQueue) {
   app.use(handleError);
   return app;
 }
-
-export const app = createApp();

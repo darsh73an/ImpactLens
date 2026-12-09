@@ -1,5 +1,6 @@
 "use client";
 
+import { UserButton } from "@clerk/nextjs";
 import { useEffect, useState } from "react";
 
 import type { AnalysisJob } from "../../lib/analysis-client";
@@ -74,20 +75,23 @@ export function Dashboard() {
             <span>Workspace</span>
             <Icon name="chevron" /> <strong>Analysis</strong>
           </div>
-          <button
-            type="button"
-            className="icon-button theme-toggle"
-            aria-label="Toggle color theme"
-            title="Toggle color theme"
-            onClick={toggleTheme}
-          >
-            <span className="theme-moon">
-              <Icon name="moon" />
-            </span>
-            <span className="theme-sun">
-              <Icon name="sun" />
-            </span>
-          </button>
+          <div className="workspace-account">
+            <button
+              type="button"
+              className="icon-button theme-toggle"
+              aria-label="Toggle color theme"
+              title="Toggle color theme"
+              onClick={toggleTheme}
+            >
+              <span className="theme-moon">
+                <Icon name="moon" />
+              </span>
+              <span className="theme-sun">
+                <Icon name="sun" />
+              </span>
+            </button>
+            <UserButton />
+          </div>
         </header>
         <main id="compare" className="workspace-content" tabIndex={-1}>
           <div className="page-heading">
