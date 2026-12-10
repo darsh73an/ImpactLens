@@ -18,14 +18,17 @@ export function AuthScreen({ mode }: { mode: "sign-in" | "sign-up" }) {
         <ThemeToggle />
       </header>
       <div className="auth-content">
-        <p className="auth-description">
-          Compare public GitHub revisions and see where code changes have an impact.
-        </p>
         <ClerkLoading>
-          <p role="status">Loading secure sign-in…</p>
+          <p role="status">
+            <Icon name="spinner" spinning />
+            Loading secure sign-in…
+          </p>
         </ClerkLoading>
         <ClerkFailed>
-          <p role="alert">Sign-in could not load. Refresh this page to try again.</p>
+          <p role="alert">
+            <Icon name="warning" />
+            Sign-in could not load. Refresh this page to try again.
+          </p>
         </ClerkFailed>
         <ClerkLoaded>
           {mode === "sign-in" ? (
@@ -34,6 +37,9 @@ export function AuthScreen({ mode }: { mode: "sign-in" | "sign-up" }) {
             <SignUp path="/sign-up" signInUrl="/sign-in" />
           )}
         </ClerkLoaded>
+        <p className="auth-description">
+          Compare public GitHub revisions and see where code changes have an impact.
+        </p>
       </div>
     </main>
   );

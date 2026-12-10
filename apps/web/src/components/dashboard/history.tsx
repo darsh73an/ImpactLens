@@ -44,7 +44,9 @@ export function History({
     <section id="history" className="history-section" aria-labelledby="history-heading">
       <div className="section-heading">
         <div>
-          <h2 id="history-heading">Comparison history</h2>
+          <h2 id="history-heading" tabIndex={-1}>
+            Comparison history
+          </h2>
           <p>Reopen a run by its exact commit pair.</p>
         </div>
         <button
@@ -78,7 +80,7 @@ export function History({
               ))}
             </select>
           </div>
-          <div className="field">
+          <div className="field history-status">
             <label htmlFor="history-status">Status</label>
             <select
               id="history-status"
@@ -155,6 +157,9 @@ export function History({
                           <Icon name="github" />
                           <span>{job.repositoryUrl.slice("https://github.com/".length)}</span>
                         </a>
+                        <time className="mobile-date" dateTime={job.createdAt}>
+                          {dateFormat.format(new Date(job.createdAt))}
+                        </time>
                         <span className="mobile-revisions">
                           <ShortPins job={job} />
                         </span>
@@ -224,7 +229,7 @@ function ShortPin({ sha, revision }: { sha: string; revision?: RevisionLabel }) 
   return (
     <span className="short-pin">
       {revision && revision.kind !== "commit" && (
-        <span>
+        <span className="short-revision" title={`${revision.kind} ${revision.label}`}>
           {revision.kind} {revision.label}
         </span>
       )}

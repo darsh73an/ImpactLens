@@ -8,7 +8,7 @@ import {
   humanize,
   indexEvidence,
   readFinding,
-  sides,
+  type ImpactRevision,
   type readSavedReport,
   type Side,
 } from "../../../lib/impact-report";
@@ -64,6 +64,16 @@ const sections = {
 
 type Section = keyof typeof sections;
 type Target = NonNullable<ReturnType<typeof readFinding>>;
+
+const revisionMetrics = [
+  ["Changed symbols", (summary) => summary.changedSymbols],
+  ["Affected symbols", (summary) => summary.affectedSymbols.total],
+  ["Affected files", (summary) => summary.affectedFiles.total],
+  [
+    "Endpoint findings",
+    ({ endpoints }) => endpoints.observed + endpoints.removed + endpoints.indeterminate,
+  ],
+] satisfies [string, (summary: ImpactRevision["summary"]) => number][];
 
 export function Report({
   job,
@@ -174,40 +184,36 @@ export function Report({
             {overview}
             {report && (
               <>
-                <div className="report-overview-grid">
-                  {sides.map((at) => {
-                    const revision = report.revisions[at];
-                    const { changedSymbols, affectedFiles, affectedSymbols, endpoints } =
-                      revision.summary;
-                    return (
-                      <div className="report-revision" key={at}>
-                        <div className="report-meta">
-                          <h4>{humanize(at)} evidence</h4>
-                          <code className="report-muted">{revision.commitSha.slice(0, 10)}</code>
-                        </div>
-                        <dl>
-                          <div>
-                            <dt>Changed symbols</dt>
-                            <dd>{changedSymbols}</dd>
-                          </div>
-                          <div>
-                            <dt>Affected symbols</dt>
-                            <dd>{affectedSymbols.total}</dd>
-                          </div>
-                          <div>
-                            <dt>Affected files</dt>
-                            <dd>{affectedFiles.total}</dd>
-                          </div>
-                          <div>
-                            <dt>Endpoint findings</dt>
-                            <dd>
-                              {endpoints.observed + endpoints.removed + endpoints.indeterminate}
-                            </dd>
-                          </div>
-                        </dl>
-                      </div>
-                    );
-                  })}
+                <div className="revision-comparison">
+                  <table aria-label="Evidence by pinned revision">
+                    <thead>
+                      <tr>
+                        <th scope="col">Revision evidence</th>
+                        {(["base", "head"] as const).map((at) => (
+                          <th scope="col" key={at}>
+                            {humanize(at)}{" "}
+                            <a
+                              className="commit-link"
+                              href={`${job.repositoryUrl}/commit/${report.revisions[at].commitSha}`}
+                              title={report.revisions[at].commitSha}
+                              aria-label={`${report.revisions[at].commitSha.slice(0, 7)} · ${humanize(at)} commit`}
+                            >
+                              <code>{report.revisions[at].commitSha.slice(0, 7)}</code>
+                            </a>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {revisionMetrics.map(([label, count]) => (
+                        <tr key={label}>
+                          <th scope="row">{label}</th>
+                          <td>{count(report.revisions.base.summary)}</td>
+                          <td>{count(report.revisions.head.summary)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
                 <EvidenceWarnings report={report} pins={job} />
               </>

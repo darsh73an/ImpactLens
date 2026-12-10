@@ -10,7 +10,14 @@ import { ThemeToggle } from "../theme-toggle";
 import { History } from "./history";
 import { Icon } from "./icons";
 import { RunDetails } from "./run-details";
-import { clearRun, selectRun, useHistory, useRun, useSelectedRun } from "./use-dashboard";
+import {
+  clearRun,
+  selectRun,
+  useHistory,
+  useRun,
+  useSelectedRun,
+  useWorkspaceSection,
+} from "./use-dashboard";
 
 export function Dashboard({ sessionId }: { sessionId: string }) {
   const { isLoaded, isSignedIn, sessionId: currentSession } = useAuth();
@@ -68,6 +75,7 @@ export function Dashboard({ sessionId }: { sessionId: string }) {
 
 function Workspace() {
   const id = useSelectedRun();
+  const section = useWorkspaceSection();
   const [submitted, setSubmitted] = useState<AnalysisJob | null>(null);
   const [notice, setNotice] = useState("");
   const { updateJob, removeJob, recentRepositories, ...history } = useHistory();
@@ -107,17 +115,29 @@ function Workspace() {
           <span>ImpactLens</span>
         </a>
         <nav className="sidebar-nav" aria-label="Workspace">
-          <a className="nav-link" href="#compare">
+          <a
+            className="nav-link"
+            href="#compare"
+            aria-current={section === "Compare" ? "location" : undefined}
+          >
             <Icon name="compare" />
             Compare
           </a>
           {id && (
-            <a className="nav-link run-link" href="#run-details">
+            <a
+              className="nav-link run-link"
+              href="#run-details"
+              aria-current={section === "Report" ? "location" : undefined}
+            >
               <Icon name="overview" />
               Report
             </a>
           )}
-          <a className="nav-link" href="#history">
+          <a
+            className="nav-link"
+            href="#history"
+            aria-current={section === "History" ? "location" : undefined}
+          >
             <Icon name="history" />
             History
           </a>
@@ -131,7 +151,7 @@ function Workspace() {
         <header className="topbar">
           <div className="breadcrumb">
             <span>Workspace</span>
-            <Icon name="chevron" /> <strong>Analysis</strong>
+            <Icon name="chevron" /> <strong>{section}</strong>
           </div>
           <div className="workspace-account">
             <ThemeToggle />

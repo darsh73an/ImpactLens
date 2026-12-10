@@ -150,7 +150,6 @@ export function ComparisonForm({
         </span>
         <div>
           <h2 id="configuration-title">Comparison setup</h2>
-          <p>Choose a public repository and the revisions to compare.</p>
         </div>
       </div>
       <form
@@ -162,59 +161,79 @@ export function ComparisonForm({
         aria-busy={checking || submitting}
       >
         <fieldset disabled={submitting} className="comparison-fields">
-          {recentRepositories.length > 0 && (
+          <div className="repository-fields">
             <div className="field">
-              <label htmlFor="recent-repository">Previously analyzed repositories</label>
-              <select
-                id="recent-repository"
-                value={recentRepositories.includes(url) ? url : ""}
-                onChange={(event) => {
-                  if (event.target.value) void chooseRepository(event.target.value);
-                  else reset();
-                }}
-              >
-                <option value="">Select a repository from history</option>
-                {recentRepositories.map((url) => (
-                  <option key={url} value={url}>
-                    {url.slice("https://github.com/".length)}
-                  </option>
-                ))}
-              </select>
+              <label htmlFor="repository-url">Repository URL</label>
+              <div className="field-input">
+                <Icon name="github" />
+                <input
+                  id="repository-url"
+                  ref={urlInput}
+                  value={url}
+                  onChange={(event) => {
+                    reset(event.target.value);
+                  }}
+                  type="url"
+                  placeholder="https://github.com/owner/repository"
+                  required
+                  maxLength={512}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                />
+              </div>
             </div>
-          )}
-          <div className="field">
-            <label htmlFor="repository-url">Repository URL</label>
-            <div className="field-input">
-              <Icon name="github" />
-              <input
-                id="repository-url"
-                ref={urlInput}
-                value={url}
-                onChange={(event) => {
-                  reset(event.target.value);
-                }}
-                type="url"
-                placeholder="https://github.com/owner/repository"
-                required
-                maxLength={512}
-                spellCheck={false}
-                autoCapitalize="none"
-                autoComplete="off"
-              />
-            </div>
+            {recentRepositories.length > 0 && (
+              <div className="field">
+                <label htmlFor="recent-repository">Recent repositories</label>
+                <select
+                  id="recent-repository"
+                  value={recentRepositories.includes(url) ? url : ""}
+                  onChange={(event) => {
+                    if (event.target.value) void chooseRepository(event.target.value);
+                    else reset();
+                  }}
+                >
+                  <option value="">Choose from history</option>
+                  {recentRepositories.map((url) => (
+                    <option key={url} value={url}>
+                      {url.slice("https://github.com/".length)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <div className="action-buttons repository-actions">
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={checking || !url || !!repository}
-              onClick={() => {
-                if (urlInput.current?.reportValidity()) void chooseRepository(url);
-              }}
-            >
-              <Icon name={checking ? "spinner" : "shield"} spinning={checking} />
-              {checking ? "Checking repository…" : "Check repository"}
-            </button>
+            {repository ? (
+              <p className="repository-summary" role="status">
+                <Icon name="check" />
+                <span>
+                  <strong>
+                    {repository.owner}/{repository.name}
+                  </strong>{" "}
+                  · Public repository
+                  {repository.defaultBranch && (
+                    <>
+                      {" "}
+                      · Default branch <code>{repository.defaultBranch}</code>
+                    </>
+                  )}
+                </span>
+              </p>
+            ) : (
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={checking || !url}
+                onClick={() => {
+                  if (urlInput.current?.reportValidity()) void chooseRepository(url);
+                }}
+              >
+                <Icon name={checking ? "spinner" : "shield"} spinning={checking} />
+                {checking ? "Checking repository…" : "Check repository"}
+              </button>
+            )}
             <button
               type="button"
               className="button button-secondary"
@@ -230,23 +249,6 @@ export function ComparisonForm({
           {checking && (
             <p className="sr-only" role="status">
               Checking GitHub repository…
-            </p>
-          )}
-          {repository && (
-            <p className="notice notice-success repository-summary" role="status">
-              <Icon name="check" />
-              <span>
-                <strong>
-                  {repository.owner}/{repository.name}
-                </strong>{" "}
-                · Public repository
-                {repository.defaultBranch && (
-                  <>
-                    {" "}
-                    · Default branch <code>{repository.defaultBranch}</code>
-                  </>
-                )}
-              </span>
             </p>
           )}
           {empty && (
@@ -283,23 +285,24 @@ export function ComparisonForm({
               <p className="field-help">
                 Branch and tag names resolve to exact commits when you run the analysis.
               </p>
-              <button
-                type="button"
-                className="button button-secondary reset-revisions"
-                onClick={() => {
-                  setBase(initialChoice);
-                  setHead(initialChoice);
-                  setRevisionReset((value) => value + 1);
-                  setError(null);
-                }}
-              >
-                Reset revisions
-              </button>
             </>
           )}
         </fieldset>
         {repository && !empty && (
           <div className="comparison-actions">
+            <button
+              type="button"
+              disabled={submitting}
+              className="button button-secondary reset-revisions"
+              onClick={() => {
+                setBase(initialChoice);
+                setHead(initialChoice);
+                setRevisionReset((value) => value + 1);
+                setError(null);
+              }}
+            >
+              Reset revisions
+            </button>
             <span className="action-note" role="status">
               {submitting ? "Resolving revisions and submitting…" : ""}
             </span>

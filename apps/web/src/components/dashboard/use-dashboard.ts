@@ -34,6 +34,34 @@ export function useSelectedRun() {
   );
 }
 
+function subscribeToViewport(listener: () => void) {
+  window.addEventListener("scroll", listener, { passive: true });
+  window.addEventListener("resize", listener);
+  const resize = new ResizeObserver(listener);
+  resize.observe(document.body);
+  return () => {
+    window.removeEventListener("scroll", listener);
+    window.removeEventListener("resize", listener);
+    resize.disconnect();
+  };
+}
+
+function visibleSection() {
+  const history = document.getElementById("history");
+  const run = document.getElementById("run-details");
+  const threshold = Math.min(180, window.innerHeight / 3);
+  const atEnd =
+    window.scrollY > 0 &&
+    window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+  if (history && (history.getBoundingClientRect().top <= threshold || atEnd)) return "History";
+  if (run && run.getBoundingClientRect().top <= threshold) return "Report";
+  return "Compare";
+}
+
+export function useWorkspaceSection() {
+  return useSyncExternalStore(subscribeToViewport, visibleSection, () => "Compare");
+}
+
 export function runHref(id: string) {
   return `?run=${encodeURIComponent(id)}#run-details`;
 }
@@ -56,7 +84,10 @@ export function clearRun(id: string) {
   url.hash = "history";
   window.history.replaceState(null, "", url);
   window.dispatchEvent(new Event(selectionEvent));
-  requestAnimationFrame(() => document.getElementById("history")?.scrollIntoView());
+  requestAnimationFrame(() => {
+    document.getElementById("history-heading")?.focus({ preventScroll: true });
+    document.getElementById("history")?.scrollIntoView();
+  });
 }
 
 export function requestMessage(error: unknown) {

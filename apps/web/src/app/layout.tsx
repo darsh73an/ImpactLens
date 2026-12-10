@@ -53,15 +53,44 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               fontFamily: "inherit",
             },
             elements: {
-              cardBox: { boxShadow: "var(--panel-shadow)", border: "1px solid var(--border)" },
+              cardBox: {
+                boxShadow: "var(--panel-shadow)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius)",
+                background: "var(--card)",
+              },
+              card: { background: "var(--card)", boxShadow: "none" },
+              headerTitle: { color: "var(--foreground)", letterSpacing: "-0.035em" },
+              headerSubtitle: { color: "var(--muted-foreground)" },
+              footer: { background: "var(--sidebar)", borderTop: "1px solid var(--border)" },
+              footerActionLink: { color: "var(--accent-foreground)" },
+              userButtonTrigger: {
+                border: "1px solid var(--input)",
+                borderRadius: "50%",
+                padding: "2px",
+              },
+              userButtonPopoverActionButton: { color: "var(--foreground)" },
+              userButtonPopoverFooter: { background: "var(--sidebar)" },
               userButtonPopoverCard: {
+                boxShadow: "var(--overlay-shadow)",
+                maxWidth: "calc(100vw - 1.5rem)",
                 background: "var(--card)",
                 color: "var(--foreground)",
                 border: "1px solid var(--border)",
                 borderRadius: "var(--radius)",
               },
-              formFieldInput: { borderColor: "var(--input)" },
-              socialButtonsBlockButton: { borderColor: "var(--input)" },
+              formFieldInput: {
+                borderColor: "var(--input)",
+                borderRadius: "var(--control-radius)",
+              },
+              socialButtonsBlockButton: {
+                background: "var(--sidebar)",
+                color: "var(--foreground)",
+                border: "1px solid var(--input)",
+                borderRadius: "var(--control-radius)",
+                minHeight: "var(--control-height)",
+                boxShadow: "none",
+              },
             },
           }}
         >
