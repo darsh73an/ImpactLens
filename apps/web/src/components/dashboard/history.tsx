@@ -44,7 +44,9 @@ export function History({
     <section id="history" className="history-section" aria-labelledby="history-heading">
       <div className="section-heading">
         <div>
-          <h2 id="history-heading">Comparison history</h2>
+          <h2 id="history-heading" tabIndex={-1}>
+            Comparison history
+          </h2>
           <p>Reopen a run by its exact commit pair.</p>
         </div>
         <button
@@ -56,60 +58,61 @@ export function History({
           <Icon name={busy ? "spinner" : "refresh"} spinning={busy} /> Refresh
         </button>
       </div>
-      <div className="history-filters">
-        <div className="field">
-          <label htmlFor="history-repository">Repository</label>
-          <select
-            id="history-repository"
-            value={filters.repositoryUrl ?? ""}
-            onChange={(event) => {
-              setFilters({
-                ...filters,
-                repositoryUrl: event.target.value || undefined,
-              });
-            }}
-          >
-            <option value="">All repositories</option>
-            {repositoryOptions.map((url) => (
-              <option key={url} value={url}>
-                {url.slice("https://github.com/".length)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="history-status">Status</label>
-          <select
-            id="history-status"
-            value={filters.status ?? ""}
-            onChange={(event) => {
-              setFilters({
-                ...filters,
-                status: (event.target.value || undefined) as AnalysisStatus | undefined,
-              });
-            }}
-          >
-            <option value="">All statuses</option>
-            {analysisStatuses.map((status) => (
-              <option key={status} value={status}>
-                {status[0].toUpperCase() + status.slice(1)}
-              </option>
-            ))}
-          </select>
-        </div>
-        {filtered && (
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => {
-              setFilters({});
-            }}
-          >
-            Clear filters
-          </button>
-        )}
-      </div>
       <div className="panel history-panel" aria-busy={busy}>
+        <div className="history-filters">
+          <div className="field">
+            <label htmlFor="history-repository">Repository</label>
+            <select
+              id="history-repository"
+              value={filters.repositoryUrl ?? ""}
+              onChange={(event) => {
+                setFilters({
+                  ...filters,
+                  repositoryUrl: event.target.value || undefined,
+                });
+              }}
+            >
+              <option value="">All repositories</option>
+              {repositoryOptions.map((url) => (
+                <option key={url} value={url}>
+                  {url.slice("https://github.com/".length)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field history-status">
+            <label htmlFor="history-status">Status</label>
+            <select
+              id="history-status"
+              value={filters.status ?? ""}
+              onChange={(event) => {
+                setFilters({
+                  ...filters,
+                  status: (event.target.value || undefined) as AnalysisStatus | undefined,
+                });
+              }}
+            >
+              <option value="">All statuses</option>
+              {analysisStatuses.map((status) => (
+                <option key={status} value={status}>
+                  {status[0].toUpperCase() + status.slice(1)}
+                </option>
+              ))}
+            </select>
+          </div>
+          {filtered && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => {
+                setFilters({});
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+
         {error && (
           <div className="notice notice-danger history-notice" role="alert">
             <Icon name="warning" />
@@ -154,6 +157,9 @@ export function History({
                           <Icon name="github" />
                           <span>{job.repositoryUrl.slice("https://github.com/".length)}</span>
                         </a>
+                        <time className="mobile-date" dateTime={job.createdAt}>
+                          {dateFormat.format(new Date(job.createdAt))}
+                        </time>
                         <span className="mobile-revisions">
                           <ShortPins job={job} />
                         </span>
@@ -223,7 +229,7 @@ function ShortPin({ sha, revision }: { sha: string; revision?: RevisionLabel }) 
   return (
     <span className="short-pin">
       {revision && revision.kind !== "commit" && (
-        <span>
+        <span className="short-revision" title={`${revision.kind} ${revision.label}`}>
           {revision.kind} {revision.label}
         </span>
       )}

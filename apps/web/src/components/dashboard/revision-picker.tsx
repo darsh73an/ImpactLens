@@ -2,6 +2,8 @@ import { useState } from "react";
 
 import type { RevisionNamespace, RevisionPage } from "@impactlens/shared";
 
+import { Icon } from "./icons";
+
 export type RevisionChoice = { kind: "branch" | "tag" | "commit" | "name"; value: string };
 export type RevisionList = RevisionPage & { loading: boolean; error: string | null };
 
@@ -36,7 +38,9 @@ export function RevisionPicker({
 
   return (
     <div className="field revision-picker">
-      <label htmlFor={`${id}-revision-kind`}>{side} revision type</label>
+      <label htmlFor={`${id}-revision-kind`} className="revision-title">
+        <Icon name="branch" /> {side} revision<span className="sr-only"> type</span>
+      </label>
       <select
         id={`${id}-revision-kind`}
         value={choice.kind}
@@ -56,20 +60,23 @@ export function RevisionPicker({
           <label htmlFor={`${id}-revision-search`} className="sr-only">
             Search {side.toLowerCase()} {namespace}
           </label>
-          <input
-            id={`${id}-revision-search`}
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.preventDefault();
-            }}
-            placeholder={`Search loaded ${namespace}`}
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={255}
-          />
+          <div className="field-input">
+            <Icon name="search" />
+            <input
+              id={`${id}-revision-search`}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.preventDefault();
+              }}
+              placeholder={`Search loaded ${namespace}`}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={255}
+            />
+          </div>
           <label htmlFor={`${id}-revision`} className="sr-only">
             {side} {choice.kind}
           </label>

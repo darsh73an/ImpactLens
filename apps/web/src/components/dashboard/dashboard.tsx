@@ -6,24 +6,18 @@ import { useEffect, useState } from "react";
 import { analysisAuthEvent } from "../../lib/analysis-client";
 import type { AnalysisJob } from "../../lib/analysis-client";
 import { AnalysisScope, ComparisonForm } from "./comparison-form";
+import { ThemeToggle } from "../theme-toggle";
 import { History } from "./history";
 import { Icon } from "./icons";
 import { RunDetails } from "./run-details";
-import { clearRun, selectRun, useHistory, useRun, useSelectedRun } from "./use-dashboard";
-
-function toggleTheme() {
-  const root = document.documentElement;
-  const dark = root.dataset.theme
-    ? root.dataset.theme === "dark"
-    : window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const theme = dark ? "light" : "dark";
-  root.dataset.theme = theme;
-  try {
-    localStorage.setItem("impactlens-theme", theme);
-  } catch {
-    // The current tab still supports theming when persistent storage is unavailable.
-  }
-}
+import {
+  clearRun,
+  selectRun,
+  useHistory,
+  useRun,
+  useSelectedRun,
+  useWorkspaceSection,
+} from "./use-dashboard";
 
 export function Dashboard({ sessionId }: { sessionId: string }) {
   const { isLoaded, isSignedIn, sessionId: currentSession } = useAuth();
@@ -81,6 +75,7 @@ export function Dashboard({ sessionId }: { sessionId: string }) {
 
 function Workspace() {
   const id = useSelectedRun();
+  const section = useWorkspaceSection();
   const [submitted, setSubmitted] = useState<AnalysisJob | null>(null);
   const [notice, setNotice] = useState("");
   const { updateJob, removeJob, recentRepositories, ...history } = useHistory();
@@ -120,11 +115,29 @@ function Workspace() {
           <span>ImpactLens</span>
         </a>
         <nav className="sidebar-nav" aria-label="Workspace">
-          <a className="nav-link" href="#compare">
+          <a
+            className="nav-link"
+            href="#compare"
+            aria-current={section === "Compare" ? "location" : undefined}
+          >
             <Icon name="compare" />
             Compare
           </a>
-          <a className="nav-link" href="#history">
+          {id && (
+            <a
+              className="nav-link run-link"
+              href="#run-details"
+              aria-current={section === "Report" ? "location" : undefined}
+            >
+              <Icon name="overview" />
+              Report
+            </a>
+          )}
+          <a
+            className="nav-link"
+            href="#history"
+            aria-current={section === "History" ? "location" : undefined}
+          >
             <Icon name="history" />
             History
           </a>
@@ -138,23 +151,10 @@ function Workspace() {
         <header className="topbar">
           <div className="breadcrumb">
             <span>Workspace</span>
-            <Icon name="chevron" /> <strong>Analysis</strong>
+            <Icon name="chevron" /> <strong>{section}</strong>
           </div>
           <div className="workspace-account">
-            <button
-              type="button"
-              className="icon-button theme-toggle"
-              aria-label="Toggle color theme"
-              title="Toggle color theme"
-              onClick={toggleTheme}
-            >
-              <span className="theme-moon">
-                <Icon name="moon" />
-              </span>
-              <span className="theme-sun">
-                <Icon name="sun" />
-              </span>
-            </button>
+            <ThemeToggle />
             <UserButton afterSwitchSessionUrl="/" userProfileMode="modal" />
           </div>
         </header>
@@ -168,7 +168,14 @@ function Workspace() {
             <AnalysisScope />
           </div>
           {id && <RunDetails {...run} onRerun={onSubmit} onDelete={onDelete} />}
-          <div role="status">{notice && <p className="notice">{notice}</p>}</div>
+          <div role="status">
+            {notice && (
+              <p className="notice notice-success">
+                <Icon name="check" />
+                {notice}
+              </p>
+            )}
+          </div>
           <History
             {...history}
             repositories={recentRepositories}

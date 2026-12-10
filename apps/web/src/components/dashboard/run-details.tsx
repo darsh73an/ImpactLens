@@ -91,45 +91,47 @@ export function RunDetails({
                 repositoryUrl={job.repositoryUrl}
               />
             </dl>
-            <div className="run-meta">
-              <span>
-                Analyzer <code>{job.analyzerVersion}</code>
-              </span>
-              <span>
-                Attempts <strong>{job.attempts}</strong>
-              </span>
-              {job.generation > 1 && (
+            <div className="execution-bar">
+              <div className="run-meta">
                 <span>
-                  Execution <strong>{job.generation}</strong>
+                  Analyzer <code>{job.analyzerVersion}</code>
                 </span>
-              )}
-              {job.previousRunId && (
-                <a
-                  className="subtle-link"
-                  href={runHref(job.previousRunId)}
-                  onClick={(event) => {
-                    if (
-                      event.button ||
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey
-                    )
-                      return;
-                    event.preventDefault();
-                    if (job.previousRunId) selectRun(job.previousRunId);
-                  }}
-                >
-                  Previous execution
-                </a>
-              )}
-              {saved?.kind === "impact" && !saved.data.complete && (
-                <Tag tone="warning">Partial static analysis</Tag>
+                <span>
+                  Attempts <strong>{job.attempts}</strong>
+                </span>
+                {job.generation > 1 && (
+                  <span>
+                    Execution <strong>{job.generation}</strong>
+                  </span>
+                )}
+                {job.previousRunId && (
+                  <a
+                    className="subtle-link"
+                    href={runHref(job.previousRunId)}
+                    onClick={(event) => {
+                      if (
+                        event.button ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      )
+                        return;
+                      event.preventDefault();
+                      if (job.previousRunId) selectRun(job.previousRunId);
+                    }}
+                  >
+                    Previous execution
+                  </a>
+                )}
+                {saved?.kind === "impact" && !saved.data.complete && (
+                  <Tag tone="warning">Partial static analysis</Tag>
+                )}
+              </div>
+              {!isPending(job) && (
+                <RunActions key={job.id} job={job} onRerun={onRerun} onDelete={onDelete} />
               )}
             </div>
-            {!isPending(job) && (
-              <RunActions key={job.id} job={job} onRerun={onRerun} onDelete={onDelete} />
-            )}
             {status !== "completed" && (
               <ol className="run-steps" aria-label="Analysis progress">
                 <Step label="Queued" state={status === "queued" ? "current" : "done"} />
@@ -217,7 +219,11 @@ function RunActions({
 }: Pick<Props, "onRerun" | "onDelete"> & { job: AnalysisJob }) {
   const active = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState<"rerun" | "delete" | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
   const [confirm, setConfirm] = useState(false);
+  useEffect(() => {
+    if (confirm) dialog.current?.showModal();
+  }, [confirm]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => () => active.current?.abort(), []);
@@ -251,58 +257,92 @@ function RunActions({
 
   return (
     <div className="run-actions">
-      {confirm ? (
-        <div className="run-action-buttons" role="group" aria-label="Confirm analysis deletion">
-          <p>Delete this analysis and its saved report?</p>
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={!!busy}
-            onClick={() => {
-              setConfirm(false);
-              setError(null);
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="button button-secondary delete-action"
-            disabled={!!busy}
-            onClick={() => void runAction("delete")}
-          >
-            {busy === "delete" ? "Deleting…" : "Confirm deletion"}
-          </button>
-        </div>
-      ) : (
-        <div className="run-action-buttons">
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={!!busy}
-            onClick={() => void runAction("rerun")}
-          >
-            {busy === "rerun" ? "Starting rerun…" : "Run again"}
-          </button>
-          <button
-            type="button"
-            className="button button-secondary delete-action"
-            disabled={!!busy}
-            onClick={() => {
-              setConfirm(true);
-              setError(null);
-            }}
-          >
-            Delete analysis
-          </button>
-        </div>
+      <div className="run-action-buttons">
+        <button
+          type="button"
+          className="button button-secondary"
+          disabled={!!busy}
+          onClick={() => void runAction("rerun")}
+        >
+          <Icon name={busy === "rerun" ? "spinner" : "refresh"} spinning={busy === "rerun"} />
+          {busy === "rerun" ? "Starting rerun…" : "Run again"}
+        </button>
+        <button
+          type="button"
+          className="button button-secondary delete-action"
+          disabled={!!busy}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setError(null);
+            setConfirm(true);
+          }}
+        >
+          Delete analysis
+        </button>
+      </div>
+      {confirm && (
+        <dialog
+          className="confirm-dialog"
+          ref={dialog}
+          aria-labelledby="delete-title"
+          aria-describedby="delete-description"
+          onCancel={(event) => {
+            if (busy) event.preventDefault();
+          }}
+          onClose={() => {
+            setConfirm(false);
+            setError(null);
+          }}
+        >
+          <div className="dialog-body">
+            <h2 id="delete-title">
+              <Icon name="warning" />
+              Delete analysis?
+            </h2>
+            <p id="delete-description">
+              This permanently deletes the saved report for this comparison.
+            </p>
+            <div className="dialog-comparison">
+              <strong>
+                <bdi>{job.repositoryUrl.slice("https://github.com/".length)}</bdi>
+              </strong>
+              <span>
+                <code>{job.baseSha.slice(0, 7)}</code> → <code>{job.headSha.slice(0, 7)}</code>
+              </span>
+            </div>
+            {error && (
+              <p className="notice notice-danger" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={!!busy}
+              onClick={() => dialog.current?.close()}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="button button-danger"
+              disabled={!!busy}
+              onClick={() => void runAction("delete")}
+            >
+              {busy === "delete" && <Icon name="spinner" spinning />}
+              {busy === "delete" ? "Deleting…" : "Confirm deletion"}
+            </button>
+          </div>
+        </dialog>
       )}
       {busy && (
         <span className="sr-only" role="status">
           {busy === "delete" ? "Deleting this analysis." : "Starting a new execution."}
         </span>
       )}
-      {error && (
+      {error && !confirm && (
         <p className="notice notice-danger" role="alert">
           <Icon name="warning" />
           <span>{error}</span>
@@ -337,7 +377,7 @@ function Pin({
           href={`${repositoryUrl}/commit/${sha}`}
           className="commit-link"
           title={sha}
-          aria-label={`${role} commit ${sha}`}
+          aria-label={`${sha.slice(0, 7)} · ${role} commit`}
         >
           <code>{sha.slice(0, 7)}</code>
         </a>
@@ -378,11 +418,10 @@ function CompletedSummary({ summary }: { summary: Summary }) {
     <div className="completed-summary">
       <dl className="metric-grid">
         <div>
-          <dt>Changed files</dt>
-          <dd>{changedFiles}</dd>
-        </div>
-        <div>
-          <dt>Risk score</dt>
+          <dt>
+            <Icon name="shield" />
+            Risk score
+          </dt>
           <dd>
             {score === null ? (
               <span className="metric-label">Unavailable</span>
@@ -392,18 +431,17 @@ function CompletedSummary({ summary }: { summary: Summary }) {
                 <span className="metric-unit"> / 100</span>
               </>
             )}
-          </dd>
-        </div>
-        <div>
-          <dt>Severity</dt>
-          <dd>
+            <span className="sr-only"> Severity </span>
             <span className="severity-label" data-severity={severity?.toLowerCase()}>
               {severity ?? "Unavailable"}
             </span>
           </dd>
         </div>
         <div>
-          <dt>Evidence coverage</dt>
+          <dt>
+            <Icon name="overview" />
+            Evidence coverage
+          </dt>
           <dd>
             {coverage === null ? (
               <span className="metric-label">Unavailable</span>
@@ -413,7 +451,23 @@ function CompletedSummary({ summary }: { summary: Summary }) {
                 {partialCoverage && <span className="metric-unit"> · Partial</span>}
               </>
             )}
+            {coverage !== null && (
+              <meter
+                className="coverage-meter"
+                aria-label="Configured factor weight covered"
+                min={0}
+                max={1}
+                value={coverage}
+              />
+            )}
           </dd>
+        </div>
+        <div>
+          <dt>
+            <Icon name="files" />
+            Changed files
+          </dt>
+          <dd>{changedFiles}</dd>
         </div>
       </dl>
       {(staticComplete === false || skipped > 0) && (

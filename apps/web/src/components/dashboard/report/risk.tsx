@@ -170,20 +170,15 @@ export function Risk({
               {assessment.score === null ? "Unavailable" : points(assessment.score)}
               {assessment.score !== null && <small> / 100</small>}
             </strong>
-            <Tag
-              tone={
-                assessment.severity === "Critical" || assessment.severity === "High"
-                  ? "danger"
-                  : "primary"
-              }
-            >
+            <span className="severity-label" data-severity={assessment.severity.toLowerCase()}>
               {assessment.severity}
-            </Tag>
+            </span>
           </div>
           <div>
             <span className="report-muted">Evidence coverage</span>
             <strong className="risk-number">{percent(assessment.evidenceCoverage.ratio)}</strong>
             <meter
+              className="coverage-meter"
               value={assessment.evidenceCoverage.ratio}
               min={0}
               max={1}
@@ -272,42 +267,45 @@ export function Risk({
           <p className="report-muted">Severity rules were unavailable for this run.</p>
         )}
       </div>
-      <ul className="report-list risk-factors">
-        {(Object.keys(factorLabels) as FactorId[]).map((id) => {
-          const factor = factors[id];
-          const weight = weights.get(id);
-          return (
-            <li className="report-row factor-row" key={id}>
-              <details open={id === "C" || undefined}>
-                <summary className="report-row-heading">
-                  <span className="factor-name">
-                    <code>{id}</code>
-                    <strong>{factorLabels[id]}</strong>
-                  </span>
-                  {weight ? (
-                    <FactorWeights weight={weight} />
-                  ) : (
-                    <Tag>
-                      {factor.score === null
-                        ? "Unavailable"
-                        : `${String(points(factor.score))} / 100`}
-                    </Tag>
-                  )}
-                </summary>
-                <div className="report-row-detail">
-                  <p>{factor.explanation}</p>
-                  {factor.reasons.length > 0 && (
-                    <p className="report-muted">
-                      Unavailable · {factor.reasons.map(humanize).join(" · ")}
-                    </p>
-                  )}
-                  <RawEvidence id={id} factors={factors} pins={pins} />
-                </div>
-              </details>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="report-subsection">
+        <h4>Risk factors</h4>
+        <ul className="report-list risk-factors">
+          {(Object.keys(factorLabels) as FactorId[]).map((id) => {
+            const factor = factors[id];
+            const weight = weights.get(id);
+            return (
+              <li className="report-row factor-row" key={id}>
+                <details open={id === "C" || undefined}>
+                  <summary className="report-row-heading">
+                    <span className="factor-name">
+                      <code>{id}</code>
+                      <strong>{factorLabels[id]}</strong>
+                    </span>
+                    {weight ? (
+                      <FactorWeights weight={weight} />
+                    ) : (
+                      <Tag>
+                        {factor.score === null
+                          ? "Unavailable"
+                          : `${String(points(factor.score))} / 100`}
+                      </Tag>
+                    )}
+                  </summary>
+                  <div className="report-row-detail">
+                    <p>{factor.explanation}</p>
+                    {factor.reasons.length > 0 && (
+                      <p className="report-muted">
+                        Unavailable · {factor.reasons.map(humanize).join(" · ")}
+                      </p>
+                    )}
+                    <RawEvidence id={id} factors={factors} pins={pins} />
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </div>
   );
 }
