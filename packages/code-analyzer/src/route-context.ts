@@ -5,7 +5,13 @@ import type { CompilerResolutionHost } from "./compiler-bindings.js";
 import { createBindingResolver } from "./compiler-bindings.js";
 import { sourceRange, unwrapExpression } from "./compiler-symbols.js";
 import { sourceLimit } from "./types.js";
-import type { ApiRoute, RouteObservation, RouteSource, SourceSymbol } from "./types.js";
+import type {
+  ApiRoute,
+  MiddlewarePrefix,
+  RouteObservation,
+  RouteSource,
+  SourceSymbol,
+} from "./types.js";
 
 const maxRecords = 4_000;
 const maxBytes = 4 * 1_024 * 1_024;
@@ -42,6 +48,7 @@ export function createRouteContext(
   program: ts.Program,
   host: CompilerResolutionHost,
   sources: ReadonlyMap<ts.SourceFile, string>,
+  testPaths: ReadonlySet<string>,
 ) {
   const bindings = createBindingResolver(program, host, sources, true);
   const { checker, resolve, resolveNamespaceMember, countStep } = bindings;
@@ -75,7 +82,9 @@ export function createRouteContext(
     }
   }
 
-  for (const source of sources.keys()) {
+  // Keep test modules in the compiler and graph, but exclude their registrations and writes.
+  const publicSources = new Map([...sources].filter(([, path]) => !testPaths.has(path)));
+  for (const source of publicSources.keys()) {
     if (source.isDeclarationFile) continue;
     visitRouteNodes(source, countStep, (node) => {
       if (
@@ -189,19 +198,20 @@ export function createRouteContext(
   }
 
   const routes: ApiRoute[] = [];
+  const middlewarePrefixes: MiddlewarePrefix[] = [];
   const routeObservations: RouteObservation[] = [];
   const suppressed = new Set<ApiRoute>();
   let bytes = 0;
   function record<T>(collection: T[], entry: T) {
     bytes += Buffer.byteLength(JSON.stringify(entry));
-    const count = routes.length + routeObservations.length + 1;
+    const count = routes.length + routeObservations.length + middlewarePrefixes.length + 1;
     if (count > maxRecords) sourceLimit("route-records", count, maxRecords);
     if (bytes > maxBytes) sourceLimit("route-bytes", bytes, maxBytes);
     collection.push(entry);
   }
   return {
     ...bindings,
-    sources,
+    sources: publicSources,
     writes,
     sourceOf,
     bindingAt,
@@ -211,6 +221,10 @@ export function createRouteContext(
       return routes.filter((route) => !suppressed.has(route));
     },
     routeObservations,
+    middlewarePrefixes,
+    middleware: (prefix: MiddlewarePrefix) => {
+      record(middlewarePrefixes, prefix);
+    },
     suppress: (route: ApiRoute) => suppressed.add(route),
     route: (route: ApiRoute) => {
       record(routes, route);

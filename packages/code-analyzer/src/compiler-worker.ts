@@ -7,9 +7,17 @@ import type { CompilerReply, CompilerRequest } from "./types.js";
 if (parentPort) {
   let reply: CompilerReply;
   try {
-    const { files, revision, operation, additionalRootPaths } = workerData as CompilerRequest;
+    const { files, revision, operation, additionalRootPaths, excludeTestRoutes } =
+      workerData as CompilerRequest;
     const project = createTypeScriptProject(files, additionalRootPaths);
-    reply = { result: describeTypeScriptProject(project, revision, operation) };
+    reply = {
+      result: describeTypeScriptProject(
+        project,
+        revision,
+        operation,
+        excludeTestRoutes ? additionalRootPaths : undefined,
+      ),
+    };
   } catch (error) {
     reply =
       error instanceof SourceParseError

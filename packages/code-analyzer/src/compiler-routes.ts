@@ -8,15 +8,16 @@ import type { RouteDeclarations } from "./route-context.js";
 
 import type { RepositoryFile } from "./types.js";
 
-const routeAnalyzerVersion = "typescript-routes-v3";
+const routeAnalyzerVersion = "typescript-routes-v4";
 
 export function prepareTypeScriptRoutes(
   program: ts.Program,
   host: CompilerResolutionHost,
   sources: ReadonlyMap<ts.SourceFile, string>,
   files: readonly RepositoryFile[],
+  testPaths: ReadonlySet<string>,
 ) {
-  const context = createRouteContext(program, host, sources);
+  const context = createRouteContext(program, host, sources, testPaths);
   const express = collectExpressRoutes(context);
   return {
     callbacks: express.callbacks,
@@ -27,6 +28,7 @@ export function prepareTypeScriptRoutes(
         routeAnalyzerVersion,
         routes: context.routes,
         routeObservations: context.routeObservations,
+        middlewarePrefixes: context.middlewarePrefixes,
       };
     },
   };

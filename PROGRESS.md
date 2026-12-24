@@ -6,8 +6,8 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 42, COMPLETED
-- **Current milestone** — IL-02 import retargeting
+- **Current day** — Day 43, COMPLETED
+- **Current milestone** — IL-03 and IL-04 Express middleware and test-only contracts
 - **Day 40 acceptance** — Live GitHub OAuth and two-account verification remain pending. [Owner acceptance steps](README.md#verify-github-sign-in)
 - **Last updated:** 2026-12-24
 
@@ -159,7 +159,8 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 40 | Final security, integration and release audit | — | IN PROGRESS. Signed-session and public-repository checks recorded. Genuine GitHub OAuth and live two-account acceptance pending. |
 | 41 | Worker compiler coordination | IL-01 | COMPLETED |
 | 42 | Import retargeting | IL-02 | COMPLETED |
-| 43 | — | — | NOT STARTED |
+| 43 | Express middleware and test-only contracts | IL-03, IL-04 | COMPLETED |
+| 44 | — | — | NOT STARTED |
 
 ---
 
@@ -977,3 +978,19 @@ The coordinated repeat ran one burst at each concurrency setting from 1 through 
 **Verification.** Node 22.23.5 ran `npm test -- --maxWorkers=1 --reporter=verbose` in 176.41 seconds. All **580 tests across 41 files** passed, including **61 service-backed tests across seven files**, with zero failures or skips. Three marked disposable UTC PostgreSQL 18.7 databases received all 11 migrations. Redis 8.0.5 used a dedicated loopback port. Both services stopped and their temporary data was removed. Development data was untouched.
 
 **Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 43 is **NOT STARTED**. Day 40 still awaits live GitHub OAuth and two-account acceptance.
+
+### Day 43 checkpoint — COMPLETED
+
+**Baseline.** Both Astra regressions failed through the compiled TypeScript analyzer, dependency graph, comparison and risk pipeline before the fixes. Each report counted one removed endpoint, zero indeterminate endpoints and one anchored contract change. Each applied the High `breaking-public-api` floor at `/riskFactors/A/evidence/routeSurface/removed/0`. A separate loopback Express probe returned HTTP 200 with body `user` for GET `/user` under both registrations.
+
+**IL-03.** Replacing `app.get("/user", handler)` with `app.use("/user", handler)` now yields zero confirmed removals, one indeterminate endpoint and zero confirmed dependency-impact endpoints. The explicit registration edit remains in the contract evidence with `confirmed: false`. The report cites the head middleware registration. The contract score is unavailable for the uncertain removal and the breaking-API floor is absent. The comparison checks reachable mounted prefixes, including root middleware, named parameters, case variants and trailing slashes. A disjoint unresolved handler at `/other` previously obscured unrelated removals. Its evidence now carries the prefix. The mixed fixture confirmed `/other/user` while `/api/user` stayed indeterminate. Only the confirmed deletion supplied a floor witness.
+
+**IL-04.** Deleting the application in `server.test.js` now produces zero affected public endpoints, zero anchored contract changes and no severity floor. Each revision uses its own discovered test inventory before route collection. The custom `.check` and `cases` fixtures excluded test registrations, mounts and dynamic route observations while preserving the production router at `/public/user` and a confirmed test recommendation. A production deletion remained confirmed when a test still registered the same path. Scoring weights are unchanged.
+
+**Compatibility.** New comparisons use `impact-analysis-v9`, `typescript-routes-v4` and `revision-snapshot-v2`. The configuration hash includes the test-route policy to isolate graph identities. Historical v4–v8 execution IDs, reports, graphs and snapshots remained readable in the compatibility fixture. The report format stays at `impact-report-v4`. The Git and PostgreSQL replay restored both snapshots with zero compiler requests and matched the published report.
+
+**Limitations.** The analysis can identify possible middleware coverage but cannot determine whether the handler sends a response, delegates or rejects a request. Dynamic registrations and incomplete inputs can still leave removal uncertain. Test exclusions depend on the recognized conventions at each pin. A test-only mount supplies no public path for a detached router.
+
+**Verification.** Node 22.23.5 ran `npm test -- --maxWorkers=1 --reporter=verbose` in 168.89 seconds. All **593 tests across 41 files** passed, including **62 service-backed tests across seven files**, with zero failures or skips. All 11 migrations applied to each of three marked disposable PostgreSQL 18.7 databases in UTC. Redis 8.0.5 ran on a dedicated loopback port. Both services stopped, their ports closed and the temporary data was removed. Development data was preserved.
+
+**Quality gates.** Lint, typecheck, formatting, production build and `git diff --check` passed. Day 44 is **NOT STARTED**. Day 40 still awaits live GitHub OAuth and two-account acceptance.

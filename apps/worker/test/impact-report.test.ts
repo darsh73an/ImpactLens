@@ -1223,3 +1223,243 @@ it.each([
   ).toBe(true);
   expect(result.riskFactors.D.score).toBeNull();
 });
+
+it("IL-03 keeps GET /user indeterminate when middleware replaces its registration", async () => {
+  const path = "server.js";
+  const revision = (method: string) =>
+    sourceFiles([
+      {
+        path,
+        text: `import express from "express";
+const app = express();
+const handler = (req, res) => res.send("user");
+app.${method}("/user", handler);
+`,
+      },
+    ]);
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine(path, 4)] },
+    { base: revision("get"), head: revision("use") },
+    typeScriptAnalyzer,
+  );
+  expect(result.revisions.base.summary.endpoints).toEqual({
+    observed: 0,
+    removed: 0,
+    indeterminate: 1,
+  });
+  expect(result.riskFactors.A.evidence.routeSurface?.removed).toMatchObject([
+    { method: "GET", path: "/user", confirmed: false },
+  ]);
+  expect(result.riskFactors.D.evidence.confirmedEndpoints).toBe(0);
+  expect(result.riskAssessment.severityFloors).toEqual([]);
+});
+
+it("IL-04 excludes a deleted test application from public contracts", async () => {
+  const path = "server.test.js";
+  const result = await analyzeComparisonSources(
+    {
+      ...diff,
+      files: [
+        changedFile({ kind: "deleted", old: fileVersion(path, "1"), new: null }, [
+          { old: { start: 1, count: 3 }, new: { start: 0, count: 0 } },
+        ]),
+      ],
+    },
+    {
+      base: sourceFiles([
+        {
+          path,
+          text: `import express from "express";
+const app = express();
+app.get("/user", (req, res) => res.send("user"));
+`,
+        },
+      ]),
+      head: sourceFiles([]),
+    },
+    typeScriptAnalyzer,
+  );
+  expect(result.revisions.base.affectedEndpoints).toEqual([]);
+  expect(result.riskFactors.A.evidence.routeSurface).toEqual({ added: [], removed: [] });
+  expect(result.riskFactors.A.evidence.anchoredChanges).toBe(0);
+  expect(result.riskFactors.D.evidence.confirmedEndpoints).toBe(0);
+  expect(result.riskAssessment.severityFloors).toEqual([]);
+});
+
+it.each([
+  ["app.use(handler);", "indeterminate"],
+  ['app.use("/USER/", handler);', "indeterminate"],
+  ['app.use("/:name", handler);', "indeterminate"],
+  ['app.use("/users", handler);', "removed"],
+  ['app.use("/user/detail/extra", handler);', "removed"],
+  ['app.use("/other", external);', "removed"],
+  ["", "removed"],
+])("IL-03 checks the prefix boundary for %s", async (replacement, status) => {
+  const path = "server.ts";
+  const revision = (registration: string) =>
+    sourceFiles([
+      {
+        path,
+        text: `import express from "express";
+const app = express();
+const handler = () => 1;
+${registration}
+`,
+      },
+    ]);
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine(path, 4)] },
+    { base: revision('app.post("/user/detail", handler);'), head: revision(replacement) },
+    typeScriptAnalyzer,
+  );
+  const removed = status === "removed";
+  expect(result.revisions.base.affectedEndpoints).toMatchObject([{ status }]);
+  expect(result.revisions.head.affectedEndpoints).toEqual([]);
+  expect(result.riskFactors.A.evidence.routeSurface).toMatchObject({
+    added: [],
+    removed: [{ confirmed: removed }],
+  });
+  expect(result.riskFactors.D.evidence.confirmedEndpoints).toBe(Number(removed));
+  expect(result.riskAssessment.severityFloors.map(({ reason }) => reason)).toEqual(
+    removed ? ["breaking-public-api"] : [],
+  );
+});
+
+it("IL-03 resolves middleware under each production mount and ignores detached routers", async () => {
+  const path = "server.ts";
+  const revision = (registration: string) =>
+    sourceFiles([
+      {
+        path,
+        text: `import express from "express";
+const app = express(), router = express.Router(), detached = express.Router();
+const handler = () => 1;
+app.use("/api", router);
+detached.use(handler);
+${registration}
+`,
+      },
+    ]);
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine(path, 6)] },
+    {
+      base: revision('app.get("/api/user", handler); app.get("/other/user", handler);'),
+      head: revision('router.use("/user", handler);'),
+    },
+    typeScriptAnalyzer,
+  );
+  expect(result.revisions.base.affectedEndpoints).toMatchObject([
+    {
+      route: { path: "/api/user" },
+      status: "indeterminate",
+      possibleMiddleware: {
+        path: "/api/user",
+        registration: { path, range: { start: { line: 6 } } },
+      },
+    },
+    { route: { path: "/other/user" }, status: "removed" },
+  ]);
+  expect(result.riskFactors.A.evidence.routeSurface?.removed).toMatchObject([
+    { path: "/api/user", confirmed: false },
+    { path: "/other/user", confirmed: true },
+  ]);
+  expect(result.riskAssessment.severityFloors).toMatchObject([
+    { reason: "breaking-public-api", evidence: ["/riskFactors/A/evidence/routeSurface/removed/1"] },
+  ]);
+});
+
+it("IL-04 excludes test registrations on production apps and keeps production router impact", async () => {
+  const files = (value: number) =>
+    sourceFiles([
+      { path: "impactlens.tests.json", text: '{"suffixes":[".check"],"directories":["cases"]}' },
+      {
+        path: "server.ts",
+        text: `import express from "express";
+import { router } from "./router";
+export const app = express();
+app.use("/public", router);
+`,
+      },
+      {
+        path: "router.ts",
+        text: `import express from "express";
+export const router = express.Router();
+export function handler() { return ${String(value)}; }
+router.get("/user", handler);
+`,
+      },
+      {
+        path: "server.check.ts",
+        text: `import { app } from "./server";
+import { handler } from "./router";
+app.get("/test", handler);
+app.use("/public", handler);
+app.get(runtimePath, handler);
+handler();
+`,
+      },
+      {
+        path: "cases/router.ts",
+        text: `import express from "express";
+import { router, handler } from "../router";
+const app = express();
+app.use("/fixture", router);
+router.get("/test", handler);
+`,
+      },
+    ]);
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine("router.ts", 3)] },
+    { base: files(1), head: files(2) },
+    typeScriptAnalyzer,
+  );
+  expect(result.revisions.head.affectedEndpoints).toMatchObject([
+    { status: "observed", route: { path: "/public/user", handlers: [{ role: "handler" }] } },
+  ]);
+  expect(result.revisions.head.affectedEndpoints[0].route.handlers).toHaveLength(1);
+  expect(result.riskFactors.D.evidence.confirmedEndpoints).toBe(1);
+  expect(result.riskFactors.A.evidence).toMatchObject({
+    anchoredChanges: 0,
+    uncertainRouteSurface: 0,
+  });
+  expect(result.testRecommendations?.recommendations).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ path: "server.check.ts", relationship: "confirmed" }),
+    ]),
+  );
+});
+
+it("IL-04 keeps a production removal confirmed when only tests still register the path", async () => {
+  const path = "server.ts";
+  const files = (registration: string) =>
+    sourceFiles([
+      {
+        path,
+        text: `import express from "express";
+export const app = express();
+${registration}
+`,
+      },
+      {
+        path: "__tests__/server.ts",
+        text: `import { app } from "../server";
+app.get("/user", () => 1);
+app.use(() => 1);
+`,
+      },
+    ]);
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine(path, 3)] },
+    { base: files('app.get("/user", () => 1);'), head: files("") },
+    typeScriptAnalyzer,
+  );
+  expect(result.revisions.base.summary.endpoints).toEqual({
+    observed: 0,
+    removed: 1,
+    indeterminate: 0,
+  });
+  expect(result.riskFactors.A.evidence.routeSurface?.removed).toMatchObject([
+    { path: "/user", confirmed: true },
+  ]);
+  expect(result.riskAssessment.severityFloors).toMatchObject([{ reason: "breaking-public-api" }]);
+});

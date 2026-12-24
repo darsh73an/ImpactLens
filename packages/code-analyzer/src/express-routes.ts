@@ -296,9 +296,10 @@ export function collectExpressRoutes(context: RouteContext) {
 
   function collect(declarations: RouteDeclarations) {
     const checkedMiddleware = new Set<Middleware>();
+    const middlewarePaths = new Map<Middleware, string>();
     function handler(
       argument: ts.Expression,
-      endpoint?: Pick<ApiRoute, "path" | "method">,
+      endpoint?: Pick<RouteObservation, "path" | "method">,
       reason: RouteObservation["reason"] = "handler",
     ) {
       countStep();
@@ -339,6 +340,19 @@ export function collectExpressRoutes(context: RouteContext) {
         countStep();
         const { router, prefix, chain } = frame;
         reached.add(router);
+        // A reachable .use can respond even when no explicit endpoint consumes it.
+        // Record each call once per mount, including middleware after the last route.
+        let previousCall: ts.CallExpression | undefined;
+        for (const middleware of router.middleware) {
+          const path = joinPath(prefix, middleware.path);
+          middlewarePaths.set(middleware, path);
+          if (middleware.call === previousCall) continue;
+          previousCall = middleware.call;
+          context.middleware({
+            path,
+            registration: sourceOf(middleware.call),
+          });
+        }
         for (const route of router.routes) {
           countStep();
           const path = joinPath(prefix, route.path);
@@ -442,8 +456,9 @@ export function collectExpressRoutes(context: RouteContext) {
       }
       // Also retain .use evidence when no supported endpoint consumes the middleware.
       for (const middleware of router.middleware) {
-        if (!checkedMiddleware.has(middleware))
-          handler(middleware.position, undefined, "mount-target");
+        if (checkedMiddleware.has(middleware)) continue;
+        const path = middlewarePaths.get(middleware);
+        handler(middleware.position, { path }, path ? "mount-target" : "unmounted-router");
       }
     }
   }

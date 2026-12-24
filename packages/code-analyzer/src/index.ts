@@ -102,6 +102,7 @@ async function analyze(
   operation?: CompilerRequest["operation"],
   additionalRootPaths?: readonly string[],
   waitForCompiler = false,
+  excludeTestRoutes = false,
 ) {
   if (parsing) {
     if (!waitForCompiler || compilerWaiters.length >= maxCoordinatedCompilerRequests - 1)
@@ -124,6 +125,7 @@ async function analyze(
       files: selected,
       revision,
       operation,
+      excludeTestRoutes,
       additionalRootPaths: selected
         .filter(({ path }) => requestedRoots.has(path) && supportedSource(path))
         .map(({ path }) => path),
@@ -163,6 +165,7 @@ async function identifyRoutes(
   revision: SourceRevision,
   additionalRootPaths?: readonly string[],
   waitForCompiler = false,
+  excludeTestRoutes = false,
 ) {
   const result = await analyze(
     files,
@@ -170,14 +173,15 @@ async function identifyRoutes(
     "routes",
     additionalRootPaths,
     waitForCompiler,
+    excludeTestRoutes,
   );
   if (!("routes" in result)) throw new SourceParseError("PARSER_FAILED");
   return result;
 }
 
 export const identifyRoutesWithCompilerQueue: RouteAnalyzer<TypeScriptParseResult>["identifyRoutes"] =
-  (files, revision, additionalRootPaths) =>
-    identifyRoutes(files, revision, additionalRootPaths, true);
+  (files, revision, additionalRootPaths, excludeTestRoutes) =>
+    identifyRoutes(files, revision, additionalRootPaths, true, excludeTestRoutes);
 
 export const typeScriptAnalyzer: RouteAnalyzer<TypeScriptParseResult> = {
   supports: supportedSource,
@@ -196,6 +200,6 @@ export const typeScriptAnalyzer: RouteAnalyzer<TypeScriptParseResult> = {
     }
     return result;
   },
-  identifyRoutes: (files, revision, additionalRootPaths) =>
-    identifyRoutes(files, revision, additionalRootPaths),
+  identifyRoutes: (files, revision, additionalRootPaths, excludeTestRoutes) =>
+    identifyRoutes(files, revision, additionalRootPaths, false, excludeTestRoutes),
 };

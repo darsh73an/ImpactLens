@@ -189,6 +189,7 @@ export function describeTypeScriptProject(
   project: ReturnType<typeof createTypeScriptProject>,
   revision?: SourceRevision,
   operation?: CompilerRequest["operation"],
+  testPaths?: readonly string[],
 ): CompilerResult {
   const { program, project: configs } = project;
   const { config } = configs;
@@ -244,7 +245,13 @@ export function describeTypeScriptProject(
   const indexedSources = new Map(indexedFiles.map(([source, { path }]) => [source, path]));
   const routes =
     operation === "routes"
-      ? prepareTypeScriptRoutes(program, project.host, indexedSources, project.files)
+      ? prepareTypeScriptRoutes(
+          program,
+          project.host,
+          indexedSources,
+          project.files,
+          new Set(testPaths),
+        )
       : undefined;
   const index = createSymbolIndex(program, revision, !!operation, routes?.callbacks);
   for (const path of skipped) index.skipFile(path);

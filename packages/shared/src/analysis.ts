@@ -17,7 +17,8 @@ export const testImpactAnalysisVersion = "impact-analysis-v4";
 export const dependencyImpactAnalysisVersion = "impact-analysis-v5";
 export const labelledImpactAnalysisVersion = "impact-analysis-v6";
 export const projectImpactAnalysisVersion = "impact-analysis-v7";
-export const analysisVersion = "impact-analysis-v8";
+export const bindingImpactAnalysisVersion = "impact-analysis-v8";
+export const analysisVersion = "impact-analysis-v9";
 export const previousImpactReportVersion = "impact-report-v1";
 export const testImpactReportVersion = "impact-report-v2";
 export const labelledImpactReportVersion = "impact-report-v3";
@@ -36,14 +37,22 @@ export const defaultTestDiscovery = {
   directories: ["__tests__"],
 } as const;
 const legacyAnalysisConfigHash = sha256(JSON.stringify({}));
-export const analysisConfigHash = sha256(JSON.stringify({ testDiscovery: defaultTestDiscovery }));
+const projectAnalysisConfigHash = sha256(JSON.stringify({ testDiscovery: defaultTestDiscovery }));
+export const analysisConfigHash = sha256(
+  JSON.stringify({ testDiscovery: defaultTestDiscovery, excludeTestRoutes: true }),
+);
 
 export function usesProjectAnalysis(version: string) {
-  return version === analysisVersion || version === projectImpactAnalysisVersion;
+  return (
+    version === analysisVersion ||
+    version === bindingImpactAnalysisVersion ||
+    version === projectImpactAnalysisVersion
+  );
 }
 
 export function analysisConfigurationHash(version: string) {
-  return usesProjectAnalysis(version) ? analysisConfigHash : legacyAnalysisConfigHash;
+  if (version === analysisVersion) return analysisConfigHash;
+  return usesProjectAnalysis(version) ? projectAnalysisConfigHash : legacyAnalysisConfigHash;
 }
 export const analysisIdPattern = /^analysis-[0-9a-f]{64}(?![\s\S])/;
 export const analysisQueueName = "analysis";

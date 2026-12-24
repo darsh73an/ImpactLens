@@ -216,6 +216,8 @@ export type RouteObservation = {
   path?: string;
 };
 
+export type MiddlewarePrefix = { path: string; registration: RouteSource };
+
 export type RouteIndex = {
   revision: SourceRevision;
   analyzerVersion: string;
@@ -223,6 +225,7 @@ export type RouteIndex = {
   routeAnalyzerVersion: string;
   routes: readonly ApiRoute[];
   routeObservations: readonly RouteObservation[];
+  middlewarePrefixes?: readonly MiddlewarePrefix[];
 };
 
 export interface RouteAnalyzer<
@@ -232,6 +235,7 @@ export interface RouteAnalyzer<
     files: readonly RepositoryFile[],
     revision: SourceRevision,
     additionalRootPaths?: readonly string[],
+    excludeTestRoutes?: boolean,
   ) => Promise<Result & SymbolIndex & DependencyIndex & RouteIndex>;
 }
 
@@ -297,6 +301,7 @@ export type CompilerRequest = {
   revision?: SourceRevision;
   operation?: "dependencies" | "routes";
   additionalRootPaths?: readonly string[];
+  excludeTestRoutes?: boolean;
 };
 
 export type CompilerResult =

@@ -26,8 +26,12 @@ type RouteImpact = {
     via: "implicit-method" | "equivalent-path" | "all-methods";
     registration: RouteSource;
   };
+  /** A head middleware prefix overlaps the base endpoint, with unknown response behavior. */
+  possibleMiddleware?: { path: string; registration: RouteSource };
   handlerImpact?: HandlerImpact;
 };
+
+type RemovalStatus = Pick<RouteImpact, "status" | "possibleMiddleware">;
 
 function invalidIndex(): never {
   throw new Error("Route index does not match the pinned dependency graph.");
@@ -74,6 +78,10 @@ export function validateRouteIndex(graph: DependencyGraph, index: RouteIndex) {
     }
   }
   if (index.routeObservations.some(({ source }) => !paths.has(source.path))) invalidIndex();
+  for (const { path, registration } of index.middlewarePrefixes ?? []) {
+    if (typeof path !== "string" || !path.startsWith("/") || !paths.has(registration.path))
+      invalidIndex();
+  }
 }
 
 type PublicRoute = Pick<ApiRoute, "framework" | "method" | "path" | "nextProject">;
@@ -259,7 +267,11 @@ function createRemovalCheck(
   // Bucket competing registrations by project and first literal segment. Include
   // ambiguous observations in the same lookup so a moved registration can still
   // supply counterevidence. Unknown paths can match any segment.
-  type Candidate = { method?: string | null; parts?: string[] };
+  type Candidate = {
+    method?: string | null;
+    parts?: string[];
+    middleware?: RouteImpact["possibleMiddleware"];
+  };
   const projects = new Map<string, Map<string | undefined, Candidate[]>>();
   function family(framework: string, root?: string) {
     return framework === "express" ? framework : "next:" + (root ?? "");
@@ -274,6 +286,7 @@ function createRemovalCheck(
     method?: string | null,
     path?: string,
     prefix = false,
+    middleware?: RouteImpact["possibleMiddleware"],
   ) {
     const key = family(framework, root);
     const project = projects.get(key) ?? new Map<string | undefined, Candidate[]>();
@@ -284,11 +297,14 @@ function createRemovalCheck(
         : [...routeSegments(framework, path), ...(prefix ? ["[[...]]"] : [])];
     const first = literal(parts);
     const bucket = project.get(first) ?? [];
-    bucket.push({ method, parts });
+    bucket.push({ method, parts, middleware });
     project.set(first, bucket);
   }
   for (const route of index.routes)
     add(route.framework, route.nextProject?.root, route.method, route.path);
+  for (const middleware of index.middlewarePrefixes ?? []) {
+    add("express", undefined, undefined, middleware.path, true, middleware);
+  }
   for (const item of index.routeObservations) {
     if (
       item.reason === "unmounted-router" ||
@@ -310,7 +326,8 @@ function createRemovalCheck(
     );
   }
 
-  return function couldBePresent(route: ApiRoute, edits: readonly RouteEdit[]) {
+  return function removalStatus(route: ApiRoute, edits: readonly RouteEdit[]): RemovalStatus {
+    const uncertain = { status: "indeterminate" } as const;
     const project = projects.get(family(route.framework, route.nextProject?.root));
     if (project) {
       const parts = routeSegments(route.framework, route.path);
@@ -323,20 +340,23 @@ function createRemovalCheck(
       for (const bucket of buckets) {
         for (const candidate of bucket) {
           // Fail closed when disambiguating a crowded namespace exceeds the comparison budget.
-          if (++examined > 512) return true;
+          if (++examined > 512) return uncertain;
           if (
             mightHandle(candidate.method, route.method) &&
             (!candidate.parts || overlaps(parts, candidate.parts))
           )
-            return true;
+            return candidate.middleware
+              ? { ...uncertain, possibleMiddleware: candidate.middleware }
+              : uncertain;
         }
       }
     }
-    return edits.some(({ source }) => {
+    const missing = edits.some(({ source }) => {
       const file = changes.base.get(source.path);
       if (file?.kind === "deleted") return false;
       return !indexed.get(changes.renamed.get(source.path) ?? source.path);
     });
+    return missing ? uncertain : { status: "removed" };
   };
 }
 
@@ -345,7 +365,7 @@ function mapRevision(
   index: RouteIndex,
   impact: ComparisonImpact[Side],
   changes: ReturnType<typeof indexChanges>,
-  statusFor: (route: ApiRoute, edits: readonly RouteEdit[]) => RouteImpact["status"],
+  statusFor: (route: ApiRoute, edits: readonly RouteEdit[]) => RemovalStatus,
   priorEdits?: ReadonlyMap<string, readonly RouteEdit[]>,
 ) {
   const roots = new Map(impact.changed.map(({ id, evidence }) => [id, evidence]));
@@ -398,7 +418,7 @@ function mapRevision(
     if (registrationChanges.length || handlerImpact) {
       findings.push({
         route,
-        status: statusFor(route, registrationChanges),
+        ...statusFor(route, registrationChanges),
         registrationChanges,
         ...(handlerImpact && { handlerImpact }),
       });
@@ -420,20 +440,18 @@ export function analyzeComparisonRouteImpact(
   const impact = analyzeComparisonImpact(diff, graphs, options, timings);
   const changes = indexChanges(diff.files);
   const available = availableMethods(indexes.head.routes);
-  const couldBePresent = createRemovalCheck(graphs.head, indexes.head, changes);
+  const removalStatus = createRemovalCheck(graphs.head, indexes.head, changes);
   const base = mapRevision("base", indexes.base, impact.base, changes, (route, edits) => {
     const match = available(route);
     if (match)
-      return match.handlers.some((handler) => handler.role === "handler")
-        ? "observed"
-        : "indeterminate";
-    if (
-      !edits.length ||
-      !route.handlers.some((h) => h.role === "handler") ||
-      couldBePresent(route, edits)
-    )
-      return "indeterminate";
-    return "removed";
+      return {
+        status: match.handlers.some((handler) => handler.role === "handler")
+          ? "observed"
+          : "indeterminate",
+      };
+    if (!edits.length || !route.handlers.some((handler) => handler.role === "handler"))
+      return { status: "indeterminate" };
+    return removalStatus(route, edits);
   });
   for (const finding of base.findings) {
     if (finding.status !== "observed") continue;
@@ -464,7 +482,7 @@ export function analyzeComparisonRouteImpact(
     indexes.head,
     impact.head,
     changes,
-    () => "observed",
+    () => ({ status: "observed" }),
     priorEdits,
   );
   return {

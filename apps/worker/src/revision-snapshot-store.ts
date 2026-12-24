@@ -58,7 +58,7 @@ function metadataChecksum(key: RevisionSnapshotKey, graph: DependencyGraph, meta
   return createHash("sha256")
     .update(
       JSON.stringify([
-        "revision-snapshot-v1",
+        key.analyzerVersion === analysisVersion ? "revision-snapshot-v2" : "revision-snapshot-v1",
         key.repositoryId,
         key.commitSha,
         key.analyzerVersion,
@@ -146,7 +146,10 @@ async function readRevisionSnapshot(
     const metadata = JSON.parse(saved.metadata) as SnapshotMetadata;
     const revision = { ...metadata, graph };
     if (
-      (key.analyzerVersion === analysisVersion && !metadata.bindingUses) ||
+      (key.analyzerVersion === analysisVersion &&
+        (!metadata.bindingUses ||
+          metadata.routes.routeAnalyzerVersion !== "typescript-routes-v4" ||
+          !Array.isArray(metadata.routes.middlewarePrefixes))) ||
       (metadata.bindingUses !== undefined &&
         (!bindingUsesSchema.safeParse(metadata.bindingUses).success ||
           metadata.bindingUses.some(

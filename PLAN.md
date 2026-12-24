@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending genuine GitHub OAuth and two-account verification. Days 41 and 42 are **COMPLETED**. Day 43 is **NOT STARTED**. [Progress tracker](PROGRESS.md) · [Release verification](docs/day40-release-verification.md)
+**Status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending genuine GitHub OAuth and two-account verification. Days 41–43 are **COMPLETED**. Day 44 is **NOT STARTED**. [Progress tracker](PROGRESS.md) · [Release verification](docs/day40-release-verification.md)
 
 ---
 
@@ -142,6 +142,8 @@ Implement a small, explicit rule set for common patterns:
 - Express middleware registration where statically recognizable.
 - Next.js `app/**/route.ts` and `pages/api/**` route files within a project supported by repository metadata.
 - Controller and decorator framework detection is outside current coverage.
+
+Use each pin’s test inventory to exclude test registrations and applications before resolving mounts. Keep production routers and static test dependencies. Consider reachable Express middleware prefixes when testing whether a missing method/path may still respond. Mark overlapping removals indeterminate unless an explicit registration establishes availability.
 
 Route findings carry framework, method, route template, source provenance and supported handler links in the report and snapshot metadata.
 
@@ -752,7 +754,7 @@ Optional evidence-grounded AI remains outside the 30-day critical path.
 
 <a id="29-corrective-roadmap-days-3140"></a>
 
-## 29. Corrective roadmap (Days 31–42)
+## 29. Corrective roadmap (Days 31–43)
 
 The Days 1–30 schedule records the original local-first scope. The loopback application remains the supported local deployment. A public multi-user deployment depends on verified authentication, authorization, user isolation, and operational safeguards. Day 40 audits release readiness for each deployment model.
 
@@ -770,13 +772,16 @@ The Days 1–30 schedule records the original local-first scope. The loopback ap
 | 40 | Final security, integration and release audit | — | Verify live Clerk GitHub consent, callback, sign-out and two-account isolation. Review end-to-end evidence and record release readiness and unresolved findings. |
 | 41 | Worker compiler coordination | IL-01 | Reproduce contention, verify one and eight concurrent jobs through the real compiler and disposable PostgreSQL and Redis, and confirm the retry and recovery behavior. |
 | 42 | Import retargeting | IL-02 | Verify pinned binding changes through unchanged callers, routes and tests. Check aliases, namespace members, barrels, type-only uses, unchanged siblings and uncertain resolution. Verify historical reads and snapshot replay. |
-| 43 | — | — | NOT STARTED |
+| 43 | Express middleware and test-only contracts | IL-03, IL-04 | Reproduce both false removals. Verify overlapping and disjoint middleware, genuine deletions, custom test conventions, production mounts, endpoint counts, risk evidence, historical reads and snapshot replay. |
+| 44 | — | — | NOT STARTED |
 
 Day 40 verified the compiled loopback pipeline and public GitHub comparisons with signed test sessions. Completion requires the owner to configure the development Clerk instance and pass live OAuth and two-account checks. Portfolio and presentation decisions use the recorded evidence. Public multi-user deployment remains NO-GO. [Day 40 checkpoint](PROGRESS.md#day-40-checkpoint--in-progress) · [Live acceptance steps](README.md#verify-github-sign-in)
 
 Day 41 reproduced Astra finding IL-01 on the baseline. With the process-local compiler queue, all 36 cold comparisons across worker settings 1–8 completed on their first attempt. The one- and eight-job regression tests check report correctness, snapshot publication and worker drain. The compiled analyzer tests cover queue capacity and timeout handoff. Existing tests cover fencing, recovery and snapshot reuse. [Day 41 measurements and verification](PROGRESS.md#day-41-checkpoint--completed)
 
 Day 42 reproduced Astra finding IL-02 and verified the corrected import-only comparison through the compiled analyzer and reverse BFS. The endpoint points to the edited import hunk. The test recommendation and risk evidence follow the runtime path. Type-only and unchanged sibling controls, missing and ambiguous targets, named and star barrels, and compatible snapshot replay passed. The comparison requires resolved uses on both pins and a shared edit hunk. All 580 tests and the quality checks passed. [Day 42 evidence](PROGRESS.md#day-42-checkpoint--completed)
+
+Day 43 reproduced both Astra findings through the compiled analyzer and report pipeline. The middleware replacement preserved a possible GET response and the test-only deletion produced no public endpoint delta. The mixed fixture confirmed a separate production deletion and linked the severity floor to that deletion alone. The worker replayed the corrected report with two snapshot hits and zero compiler requests. Static analysis cannot establish which requests middleware answers. [Day 43 evidence](PROGRESS.md#day-43-checkpoint--completed)
 
 Day 37 acceptance includes PostgreSQL-serialized per-owner and global admission, a shared request budget for authenticated writes, process-level worker bounds, and cleanup of abandoned Git scratch. Equivalent GitHub requests share in-flight work while submission refreshes mutable refs. API, worker and reconciler pair each PostgreSQL installation to an isolated Redis queue prefix. Polling uses an owner-scoped status projection and requests the bounded report when the selected run completes. Administrative retention previews bounded batches, protects active and retained references, and preserves IDs and generations. Verification includes two PostgreSQL databases sharing Redis, historical migration compatibility and recovery after a matched PostgreSQL and Redis backup restore. Live GitHub OAuth stays on Day 40.
 

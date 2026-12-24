@@ -5,6 +5,7 @@ import type { ImpactOptions } from "@impactlens/graph-engine";
 import {
   analysisConfigurationHash,
   analysisVersion,
+  bindingImpactAnalysisVersion,
   usesProjectAnalysis,
   dependencyImpactAnalysisVersion,
   labelledImpactAnalysisVersion,
@@ -71,7 +72,12 @@ async function analyzeRevision(
   const compilerStarted = timings ? performance.now() : 0;
   if (timings) timings.compilerRequests = (timings.compilerRequests ?? 0) + 1;
   try {
-    const indexed = await analyzer.identifyRoutes(files, revision, testRoots);
+    const indexed = await analyzer.identifyRoutes(
+      files,
+      revision,
+      testRoots,
+      version === analysisVersion,
+    );
     analysis = indexTests
       ? {
           ...indexed,
@@ -134,7 +140,7 @@ async function analyzeRevision(
       ),
     );
     const bindingUses =
-      version === analysisVersion
+      version === analysisVersion || version === bindingImpactAnalysisVersion
         ? analysis.dependencies.flatMap(({ source, evidence, bindingSites }) =>
             source.symbolId && bindingSites
               ? [
@@ -155,6 +161,7 @@ async function analyzeRevision(
       routeAnalyzerVersion,
       routes,
       routeObservations,
+      middlewarePrefixes,
     } = analysis;
     return {
       ...coverage,
@@ -167,6 +174,7 @@ async function analyzeRevision(
         routeAnalyzerVersion,
         routes,
         routeObservations,
+        middlewarePrefixes,
       },
     };
   } catch (error) {
