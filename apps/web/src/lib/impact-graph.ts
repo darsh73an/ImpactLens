@@ -22,12 +22,13 @@ export function indexGraphFindings(findings: readonly Finding[], evidence: Evide
   return byEndpoint;
 }
 
-export function graphWitness(finding: Finding | undefined, nodeId: string, preferRuntime: boolean) {
-  if (!finding) return;
+export function graphWitness(finding: Finding | undefined, nodeId: string, usage: GraphFilter) {
+  if (!finding || (usage !== "all" && usage !== finding.usage)) return;
   const { shortestPath, runtimePath } = finding;
-  if (runtimePath?.nodeId === nodeId && (preferRuntime || shortestPath.nodeId !== nodeId))
+  if (runtimePath?.nodeId === nodeId && (usage === "runtime" || shortestPath.nodeId !== nodeId))
     return runtimePath;
-  if (shortestPath.nodeId === nodeId) return shortestPath;
+  if (shortestPath.nodeId === nodeId && (usage !== "runtime" || shortestPath.usage === "runtime"))
+    return shortestPath;
 }
 
 export function selectGraphEvidence(
@@ -59,14 +60,23 @@ export function selectGraphEvidence(
     );
   }
 
+  const selection = focus?.mode === mode ? focus : undefined;
+  let filteredWitness: Witness | undefined;
   const candidates = findings.flatMap(({ shortestPath, runtimePath, usage: findingUsage }) => {
     if (usage !== "all" && usage !== findingUsage) return [];
-    if (usage === "runtime") {
-      const witness = runtimePath ?? shortestPath;
+    if (usage !== "all") {
+      const witness = usage === "runtime" ? (runtimePath ?? shortestPath) : shortestPath;
+      if (
+        usage === "runtime" &&
+        (witness.usage !== "runtime" ||
+          witness.steps.some((id) => evidence.edges.get(id)?.edge.usage !== "runtime"))
+      )
+        return [];
+      if (witness.nodeId === selection?.nodeId) filteredWitness = witness;
       return matches(witness.nodeId) ? [witness] : [];
     }
     if (matches(shortestPath.nodeId)) return [shortestPath];
-    return usage === "all" && runtimePath && matches(runtimePath.nodeId) ? [runtimePath] : [];
+    return runtimePath && matches(runtimePath.nodeId) ? [runtimePath] : [];
   });
   const matchingRoots = eligibleRoots.filter(({ id }) => matches(id));
   const shownNodes = new Map<string, number>();
@@ -100,9 +110,12 @@ export function selectGraphEvidence(
     return true;
   }
 
-  const focused = focus ? add(focus.nodeId, focus.witness) : false;
+  const witness = usage === "all" ? selection?.witness : filteredWitness;
+  const isolated = isolate && !!witness;
+  const focused =
+    selection && (witness || !selection.witness) ? add(selection.nodeId, witness) : false;
   let included = 0;
-  if (!isolate) {
+  if (!isolated) {
     const ordered = [...candidates].sort((a, b) => a.distance - b.distance);
     for (const witness of ordered) {
       if (add(witness.nodeId, witness)) included++;
@@ -116,6 +129,8 @@ export function selectGraphEvidence(
     edges: shownEdges,
     changed,
     focused,
+    witness,
+    isolated,
     included,
     candidates: matchingRoots.length + candidates.length,
   };

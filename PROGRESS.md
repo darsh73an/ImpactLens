@@ -6,8 +6,9 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 45, COMPLETED
-- **Current milestone** — IL-07 and IL-10 Redis startup and execution lineage
+- **Current day** — Day 46, COMPLETED
+- **Current milestone** — IL-08 and IL-09 Runtime graph evidence and history freshness
+- **Next day** — Day 47, NOT STARTED
 - **Day 40 acceptance** — Live GitHub OAuth and two-account verification remain pending. [Owner acceptance steps](README.md#verify-github-sign-in)
 - **Last updated:** 2026-12-24
 
@@ -1025,4 +1026,18 @@ The coordinated repeat ran one burst at each concurrency setting from 1 through 
 
 **Verification.** On Linux x86-64 with Node 22.23.5, `npm test -- --maxWorkers=1 --reporter=verbose` passed all **604 tests across 41 files** in 169.77 seconds, including **66 service-backed tests across seven files**, with zero failures or skips. All 11 migrations applied to three marked disposable PostgreSQL 18.7 databases in UTC. Redis 8.0.5 used a dedicated loopback port. The disposable services were stopped and their temporary data was removed. Development data was preserved.
 
-**Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 46 is **NOT STARTED**. Day 40 still awaits live GitHub OAuth and two-account acceptance.
+**Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 46 was **NOT STARTED** at this checkpoint. Day 40 still awaits live GitHub OAuth and two-account acceptance.
+
+### Day 46 checkpoint — COMPLETED
+
+**Baseline on `8f138ef`.** Four regression cases failed before implementation. Under Runtime, selecting a one-hop type-only witness showed the shortcut by itself with path isolation enabled. With isolation off, the same shortcut appeared alongside the two runtime edges. The history component rendered Processing for a selected response that was one second older than the Completed row, and again when the two timestamps matched. In both cases the stale status was applied before the history status filter.
+
+**IL-08.** The Runtime projection validates the saved witness and each edge’s usage. The canvas, highlight, path isolation and inspector use the same filtered witness. In the fixture, Runtime showed two runtime edges and zero type-only edges with isolation on or off. All usages could still switch between the one-hop shortest path and the two-hop all-runtime path. Regression coverage includes a saved witness labelled runtime with a type-only edge and a file whose two paths end at different nodes.
+
+**IL-09.** History pages, selected rows and status polls share one freshness comparison based on `updatedAt`. Completed and failed states win timestamp ties against queued and processing states. The delayed poll fixture returned Processing after a newer or equally timed Completed history response. The row stayed in the Completed filter, the Processing filter excluded it, and the selected run proceeded to report loading. Refresh and pagination retained the newer status. Unit tests cover both terminal outcomes and clock-offset forms of the same instant. Component tests verify both directions of the selected-row overlay.
+
+**Chromium.** Chromium 160.0.8195.19 passed light and dark at 1440 px desktop and 390 px touch-mobile widths. The isolated Next.js preview used a fixture session and intercepted analysis API responses to control timing. All four runs checked graph filters, path toggles, highlighted edges, source links, zoom and fit, theme switching, initial loading, status and report retries, history filtering and pagination, and history error recovery. The document width matched the viewport in all four runs and no uncaught page errors were reported. Graph and history screenshots were inspected.
+
+**Quality and isolation.** Node 22.23.5 ran `npm test -- --maxWorkers=1 --reporter=verbose` in 180.26 seconds. All **613 tests across 41 files** passed, including **66 service-backed tests across seven files**, with zero failures or skips. All 11 migrations applied to each of three marked disposable UTC PostgreSQL 18.7 databases. Redis 8.0.5 ran on its own loopback port. The disposable services and browser preview were stopped. Development data was preserved. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed.
+
+**Day 47 is NOT STARTED.** Day 40 still awaits live GitHub OAuth and two-account acceptance.

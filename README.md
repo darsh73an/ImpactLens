@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending live GitHub OAuth and two-account acceptance. Days 41–45 are **COMPLETED**. Day 46 is **NOT STARTED**. The supported deployment is Linux loopback. [Day 40 verification](docs/day40-release-verification.md) · [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
+> **Project status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending live GitHub OAuth and two-account acceptance. Days 41–46 are **COMPLETED**. Day 47 is **NOT STARTED**. The supported deployment is Linux loopback. [Day 40 verification](docs/day40-release-verification.md) · [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
 
 ---
 
@@ -430,6 +430,8 @@ Day 43 reproduced IL-03 and IL-04. Both baseline comparisons raised the High bre
 Day 44 traced constructor and instance field dependencies to `GET /api/current` at distance two. The custom suffix fixture’s test gap fell from 66.67 to 50, matching the default convention. A changed custom test generated no self-recommendation. The Git replay used two snapshots and zero compiler requests. All 601 tests passed across 41 files, including 63 service-backed tests. [Day 44 verification](PROGRESS.md#day-44-checkpoint--completed)
 
 Day 45 verified that the first healthy Redis submission reached BullMQ and that a run accepted during an outage completed on the first attempt after reconciliation. With generations 2 and 3 deleted, history, status and report detail all returned generation 1 as generation 4’s predecessor. The full suite passed 604 tests across 41 files, including 66 service-backed tests. [Day 45 verification](PROGRESS.md#day-45-checkpoint--completed)
+
+Day 46 corrected IL-08 and IL-09. The Runtime graph and its inspector showed two runtime hops in the fixture with a one-hop type-only shortcut. Completed runs stayed visible in filtered history after older or equally timed Processing responses. Chromium passed both flows in light and dark at desktop and mobile widths. [Day 46 verification](PROGRESS.md#day-46-checkpoint--completed)
 
 On the original v4 480-source workload, median submit-to-commit latency was **2,735.79 ms** before persistence optimization, **2,309.44 ms** with optimized full indexing, and **1,513.85 ms** with optimized base reuse. This is a **44.7% combined decrease**, including a **34.4% within-implementation decrease** from enabling retained-base reuse. The matching p95 values were 2,875.30, 2,544.99 and 1,627.05 ms. The archived warm series had 32 complete jobs per mode. Memory varied by fixture and mode. Day 28 recorded **707 complete and 10 partial fixture reports across 717 measured jobs**, plus two separate partial Express diagnostics. [Archived v4 evidence and attribution](docs/day39-verification.md#historical-v4-attribution)
 

@@ -12,6 +12,7 @@ import {
 import {
   getAnalysis,
   getHistory,
+  preferFreshJob,
   rerunAnalysis,
   submitComparison,
   validateComparison,
@@ -78,6 +79,7 @@ const renderHistory = (
   data: Parameters<typeof History>[0]["data"],
   busy: boolean,
   error: string | null = null,
+  overrides: Partial<Parameters<typeof History>[0]> = {},
 ) =>
   renderToStaticMarkup(
     createElement(History, {
@@ -91,10 +93,43 @@ const renderHistory = (
       repositories: [],
       selectedId: job.id,
       selectedJob: { ...job, status: "processing" },
+      ...overrides,
     }),
   );
 
 describe("dashboard state rendering", () => {
+  it.each(["2026-12-01T00:00:01.000Z", job.updatedAt])(
+    "keeps a completed history row when the selected processing response predates or ties %s",
+    (updatedAt) => {
+      const data = {
+        analyses: [{ ...job, status: "completed" as const, updatedAt }],
+        nextCursor: null,
+      };
+      expect(renderHistory(data, false)).toContain('data-status="completed"');
+      const completed = renderHistory(data, false, null, { filters: { status: "completed" } });
+      expect(completed).toContain('data-status="completed"');
+      expect(completed).toContain('aria-current="true"');
+      expect(renderHistory(data, false, null, { filters: { status: "processing" } })).toContain(
+        "No comparisons match these filters",
+      );
+    },
+  );
+
+  it("also filters out a processing row when the selected run completed at the same instant", () => {
+    const processing = { ...job, status: "processing" as const };
+    const completed = { ...job, status: "completed" as const };
+    const data = { analyses: [processing], nextCursor: null };
+    expect(renderHistory(data, false, null, { selectedJob: completed })).toContain(
+      'data-status="completed"',
+    );
+    expect(
+      renderHistory(data, false, null, {
+        filters: { status: "processing" },
+        selectedJob: completed,
+      }),
+    ).toContain("No comparisons match these filters");
+  });
+
   it("offers deletion only for terminal executions", () => {
     for (const status of ["queued", "processing"] as const) {
       expect(renderRun({ ...job, status })).not.toContain("Delete analysis");
@@ -419,5 +454,22 @@ describe("dashboard API client", () => {
     await expect(getAnalysis(`analysis-${"b".repeat(64)}`, signal)).rejects.toMatchObject({
       code: "INVALID_RESPONSE",
     });
+  });
+});
+
+describe("job freshness", () => {
+  const processing = { ...job, status: "processing" as const };
+
+  it.each(["completed", "failed"] as const)("prefers %s on a timestamp tie", (status) => {
+    const terminal = { ...job, status, updatedAt: "2026-12-01T01:00:00+01:00" };
+    expect(preferFreshJob(terminal, processing)).toBe(terminal);
+    expect(preferFreshJob(processing, terminal)).toBe(terminal);
+  });
+
+  it("compares timestamps before status and accepts newer pending updates", () => {
+    const terminal = { ...job, status: "completed" as const };
+    const newer = { ...processing, updatedAt: "2026-12-01T00:00:01.000Z" };
+    expect(preferFreshJob(newer, terminal)).toBe(newer);
+    expect(preferFreshJob(terminal, newer)).toBe(newer);
   });
 });

@@ -157,17 +157,18 @@ export function DependencyGraph({
     const findings = mode === "symbols" ? revision.affectedSymbols : revision.affectedFiles;
     return indexGraphFindings(findings, evidence);
   }, [mode, revision, evidence]);
-  const finding = focus && findingById.get(focus.nodeId);
-  const witness =
-    focus && (focus.witness ?? graphWitness(finding, focus.nodeId, usage === "runtime"));
-  const selection = focus ? { ...focus, witness } : undefined;
+  const selectedFinding = focus && findingById.get(focus.nodeId);
+  const finding = usage === "all" || selectedFinding?.usage === usage ? selectedFinding : undefined;
   const graph = selectGraphEvidence(revision, evidence, {
     mode,
     usage,
     query,
-    focus: selection,
-    isolate: isolate && !!witness,
+    focus: focus
+      ? { ...focus, witness: focus.witness ?? graphWitness(finding, focus.nodeId, usage) }
+      : undefined,
+    isolate,
   });
+  const { witness, isolated } = graph;
   const selectedNode = focus && evidence.nodes.get(focus.nodeId);
   const selectedEdges = new Set(witness?.steps);
   const pathDepths = new Map(witness ? [[witness.startId, 0]] : []);
@@ -192,9 +193,7 @@ export function DependencyGraph({
         const changed = graph.changed.has(id);
         const affected = findingById.get(id);
         const affectedPath =
-          id === focus?.nodeId && witness
-            ? witness
-            : graphWitness(affected, id, usage === "runtime");
+          id === focus?.nodeId && witness ? witness : graphWitness(affected, id, usage);
         const spread = row - (ids.length - 1) / 2;
         const status = changed
           ? "Changed"
@@ -260,7 +259,7 @@ export function DependencyGraph({
     if (id) setFocus({ nodeId: id, mode });
   }
 
-  const canvasKey = `${String(vertical)}:${mode}:${usage}:${query}:${isolate ? (witness?.steps.join() ?? "") : ""}`;
+  const canvasKey = `${String(vertical)}:${mode}:${usage}:${query}:${isolated ? (witness?.steps.join() ?? "") : ""}`;
   return (
     <>
       <div className="report-filters graph-filters">
@@ -324,7 +323,7 @@ export function DependencyGraph({
       {nodes.length ? (
         <div
           className="graph-canvas"
-          data-isolated={isolate && !!witness && !vertical}
+          data-isolated={isolated && !vertical}
           aria-label="Dependency graph canvas"
         >
           <ReactFlow<ReportNode>
@@ -367,7 +366,7 @@ export function DependencyGraph({
       <div className="graph-caption">
         <p role="status">
           {nodes.length} nodes · {edges.length} edges
-          {isolate && witness
+          {isolated
             ? " · Selected path"
             : ` · ${String(graph.included)} of ${String(graph.candidates)} matching findings`}
         </p>
@@ -398,7 +397,7 @@ export function DependencyGraph({
             <label className="report-check">
               <input
                 type="checkbox"
-                checked={isolate}
+                checked={isolated}
                 onChange={(event) => {
                   setIsolate(event.target.checked);
                 }}
@@ -417,7 +416,7 @@ export function DependencyGraph({
               {graph.changed.has(selectedNode.id) && <Tag tone="changed">Changed · 0 hops</Tag>}
             </div>
             <Declaration node={selectedNode} pins={pins} side={side} />
-            {finding?.runtimePath && (
+            {usage === "all" && finding?.runtimePath && (
               <label className="report-check">
                 <input
                   type="checkbox"

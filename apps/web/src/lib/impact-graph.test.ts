@@ -109,6 +109,51 @@ describe("report graph projection", () => {
     ).toBe(0);
   });
 
+  it.each([true, false])(
+    "keeps a focused type-only shortcut out of Runtime (isolate %s)",
+    (isolate) => {
+      const shortcut = step("dependent", "root", "type-only");
+      const runtime = [step("middle", "root"), step("dependent", "middle")];
+      const hit = { ...finding([shortcut]), runtimePath: finding(runtime).shortestPath };
+      const { revision, index } = fixture(
+        ["root", "middle", "dependent"],
+        [shortcut, ...runtime],
+        [hit],
+      );
+      const graph = selectGraphEvidence(revision, index, {
+        ...filters,
+        usage: "runtime",
+        isolate,
+        focus: { mode: "files", nodeId: hit.shortestPath.nodeId, witness: hit.shortestPath },
+      });
+      expect([...graph.edges]).toEqual(runtime.map(({ edge }) => edge.id));
+      expect(graph.focused).toBe(true);
+      expect(graph.witness).toBe(hit.runtimePath);
+      expect(graph.isolated).toBe(isolate);
+    },
+  );
+
+  it("rejects mixed edges even when a saved witness is labelled runtime", () => {
+    const shortcut = step("dependent", "root", "type-only");
+    const hit = finding([shortcut]);
+    const witness = { ...hit.shortestPath, usage: "runtime" as const };
+    const { revision, index } = fixture(
+      ["root", "dependent"],
+      [shortcut],
+      [{ ...hit, shortestPath: witness }],
+    );
+    const graph = selectGraphEvidence(revision, index, {
+      ...filters,
+      usage: "runtime",
+      isolate: true,
+      focus: { mode: "files", nodeId: witness.nodeId, witness },
+    });
+    expect([...graph.nodes.keys()]).toEqual(["root"]);
+    expect(graph.edges.size).toBe(0);
+    expect(graph.witness).toBeUndefined();
+    expect(graph.isolated).toBe(false);
+  });
+
   it("bounds the canvas, keeps chosen witnesses whole, and finds targets beyond the default slice", () => {
     const edges = Array.from({ length: 100 }, (_, index) => step(`leaf-${String(index)}`, "root"));
     const hits = edges.map((item) => finding([item]));
@@ -225,6 +270,7 @@ it("finds the selected runtime endpoint when a file has two witnesses", () => {
   const findings = indexGraphFindings(revision.affectedFiles, index);
   expect(findings.get("short")).toBe(hit);
   expect(findings.get(endpoint)).toBe(hit);
-  expect(graphWitness(findings.get(endpoint), endpoint, false)).toBe(hit.runtimePath);
-  expect(graphWitness(findings.get("short"), "short", true)).toBe(hit.shortestPath);
+  expect(graphWitness(findings.get(endpoint), endpoint, "all")).toBe(hit.runtimePath);
+  expect(graphWitness(findings.get("short"), "short", "all")).toBe(hit.shortestPath);
+  expect(graphWitness(findings.get("short"), "short", "runtime")).toBeUndefined();
 });

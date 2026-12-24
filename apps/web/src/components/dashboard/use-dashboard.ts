@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
 import type { HistoryFilters } from "@impactlens/shared";
 
@@ -11,6 +11,7 @@ import {
   getHistory,
   getRecentRepositories,
   isPending,
+  preferFreshJob,
   runIdPattern,
 } from "../../lib/analysis-client";
 import type { AnalysisHistory, AnalysisJob } from "../../lib/analysis-client";
@@ -108,12 +109,16 @@ type RunSnapshot = {
 export function useRun(
   id: string | null,
   submitted: AnalysisJob | null,
+  historyJob: AnalysisJob | undefined,
   updateHistory: (job: AnalysisJob) => void,
 ) {
   const [snapshot, setSnapshot] = useState<RunSnapshot | null>(null);
   const [revision, setRevision] = useState(0);
   const seed = submitted?.id === id ? submitted : null;
   const invalid = id !== null && !runIdPattern.test(id);
+  const reconcileHistory = useEffectEvent((job: AnalysisJob) =>
+    historyJob?.id === job.id ? preferFreshJob(historyJob, job) : job,
+  );
 
   useEffect(() => {
     if (!id || invalid) return;
@@ -142,8 +147,9 @@ export function useRun(
 
     async function readRun(runId: string) {
       try {
-        const job = await getAnalysisStatus(runId, controller.signal);
+        const response = await getAnalysisStatus(runId, controller.signal);
         if (controller.signal.aborted) return;
+        const job = reconcileHistory(current ? preferFreshJob(current, response) : response);
         current = job;
         consecutiveErrors = 0;
         setSnapshot({ id: runId, job, error: null, reportLoading: job.status === "completed" });
@@ -235,14 +241,11 @@ export function useHistory() {
           const stored = new Map(previous.analyses.map((job) => [job.id, job]));
           const fresh = page.analyses.map((job) => {
             const known = stored.get(job.id);
-            return known && known.updatedAt > job.updatedAt ? known : job;
+            return known ? preferFreshJob(known, job) : job;
           });
-          return {
-            analyses: cursor
-              ? [...previous.analyses, ...fresh.filter(({ id }) => !stored.has(id))]
-              : fresh,
-            nextCursor: page.nextCursor,
-          };
+          if (!cursor) return { ...page, analyses: fresh };
+          for (const job of fresh) stored.set(job.id, job);
+          return { ...page, analyses: [...stored.values()] };
         });
         setError(null);
         setCompleted(request);
@@ -261,20 +264,12 @@ export function useHistory() {
     ({ id, updatedAt, status, attempts, startedAt, finishedAt, error }: AnalysisJob) => {
       setData((previous) => {
         const row = previous?.analyses.find((job) => job.id === id);
-        if (
-          !previous ||
-          !row ||
-          row.updatedAt > updatedAt ||
-          (row.updatedAt === updatedAt && row.status === status)
-        )
-          return previous;
+        if (!previous || !row) return previous;
+        const incoming = { ...row, updatedAt, status, attempts, startedAt, finishedAt, error };
+        if (preferFreshJob(row, incoming) === row) return previous;
         return {
           ...previous,
-          analyses: previous.analyses.map((job) =>
-            job.id === id
-              ? { ...job, updatedAt, status, attempts, startedAt, finishedAt, error }
-              : job,
-          ),
+          analyses: previous.analyses.map((job) => (job.id === id ? incoming : job)),
         };
       });
     },

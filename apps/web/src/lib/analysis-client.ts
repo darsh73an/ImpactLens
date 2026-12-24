@@ -24,6 +24,18 @@ export function isPending(job: AnalysisJob) {
   return job.status === "queued" || job.status === "processing";
 }
 
+function jobTimestamp(job: AnalysisJob) {
+  const timestamp = Date.parse(job.updatedAt);
+  return Number.isNaN(timestamp) ? -Infinity : timestamp;
+}
+
+export function preferFreshJob(known: AnalysisJob, incoming: AnalysisJob) {
+  const lastUpdate = jobTimestamp(known);
+  const incomingUpdate = jobTimestamp(incoming);
+  if (lastUpdate !== incomingUpdate) return lastUpdate > incomingUpdate ? known : incoming;
+  return !isPending(known) && isPending(incoming) ? known : incoming;
+}
+
 export class AnalysisRequestError extends Error {
   constructor(
     message: string,

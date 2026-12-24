@@ -1,6 +1,6 @@
 import type { AnalysisStatus, HistoryFilters, RevisionLabel } from "@impactlens/shared";
 
-import type { AnalysisHistory, AnalysisJob } from "../../lib/analysis-client";
+import { preferFreshJob, type AnalysisHistory, type AnalysisJob } from "../../lib/analysis-client";
 import { Icon } from "./icons";
 import { RunStatus } from "./run-status";
 import { runHref, selectRun } from "./use-dashboard";
@@ -35,7 +35,7 @@ export function History({
 }: Props) {
   const filtered = !!(filters.repositoryUrl || filters.status);
   const analyses = (data?.analyses ?? [])
-    .map((job) => (selectedJob?.id === job.id ? selectedJob : job))
+    .map((job) => (selectedJob?.id === job.id ? preferFreshJob(job, selectedJob) : job))
     .filter((job) => !filters.status || job.status === filters.status);
   const repositoryOptions = [
     ...new Set([...repositories, ...(filters.repositoryUrl ? [filters.repositoryUrl] : [])]),

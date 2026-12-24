@@ -79,7 +79,8 @@ function Workspace() {
   const [submitted, setSubmitted] = useState<AnalysisJob | null>(null);
   const [notice, setNotice] = useState("");
   const { updateJob, removeJob, recentRepositories, ...history } = useHistory();
-  const { forget, ...run } = useRun(id, submitted, updateJob);
+  const historyJob = history.data?.analyses.find((job) => job.id === id);
+  const { forget, ...run } = useRun(id, submitted, historyJob, updateJob);
 
   useEffect(() => {
     if (id && window.location.hash === "#run-details") {
