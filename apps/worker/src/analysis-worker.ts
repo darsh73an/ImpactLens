@@ -4,6 +4,7 @@ import { UnrecoverableError, Worker } from "bullmq";
 import type { Job } from "bullmq";
 import { Redis } from "ioredis";
 
+import { identifyRoutesWithCompilerQueue, typeScriptAnalyzer } from "@impactlens/code-analyzer";
 import {
   analysisAttempts,
   analysisConfigurationHash,
@@ -45,6 +46,8 @@ import { writeRevisionEvidence } from "./revision-snapshot-store.js";
 import type { RevisionSnapshotStore, SnapshotPublication } from "./revision-snapshot-store.js";
 
 const maxStalledCount = 1;
+// Each active delivery requests one revision at a time and keeps its Redis lock while waiting.
+const workerAnalyzer = { ...typeScriptAnalyzer, identifyRoutes: identifyRoutesWithCompilerQueue };
 
 type Delivery = Job<Record<string, never>, void>;
 
@@ -62,7 +65,7 @@ export function startAnalysisWorker({
   workspace,
   concurrency = 1,
   analyze = (comparison, version) =>
-    preparePinnedImpact(comparison, undefined, version, { snapshots, workspace }),
+    preparePinnedImpact(comparison, workerAnalyzer, version, { snapshots, workspace }),
   prefix,
   lockDuration = 30_000,
   stalledInterval = 5_000,

@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending genuine GitHub OAuth and two-account verification. [Progress tracker](PROGRESS.md) · [Release verification](docs/day40-release-verification.md)
+**Status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending genuine GitHub OAuth and two-account verification. Day 41 is **COMPLETED**. Day 42 is **NOT STARTED**. [Progress tracker](PROGRESS.md) · [Release verification](docs/day40-release-verification.md)
 
 ---
 
@@ -750,7 +750,9 @@ This is the historical schedule. Day 6 records the scope revision. The progress 
 
 Optional evidence-grounded AI remains outside the 30-day critical path.
 
-## 29. Corrective roadmap (Days 31–40)
+<a id="29-corrective-roadmap-days-3140"></a>
+
+## 29. Corrective roadmap (Days 31–42)
 
 The Days 1–30 schedule records the original local-first scope. The loopback application remains the supported local deployment. A public multi-user deployment depends on verified authentication, authorization, user isolation, and operational safeguards. Day 40 audits release readiness for each deployment model.
 
@@ -766,8 +768,12 @@ The Days 1–30 schedule records the original local-first scope. The loopback ap
 | 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | Verify each remaining finding with targeted regression coverage. |
 | 39 | Benchmark verification and documentation corrections | D1–D7 | Verify archived calculations, measure a bounded v7 workload, guard disposable services and align the documentation with evidence. |
 | 40 | Final security, integration and release audit | — | Verify live Clerk GitHub consent, callback, sign-out and two-account isolation. Review end-to-end evidence and record release readiness and unresolved findings. |
+| 41 | Worker compiler coordination | IL-01 | Reproduce contention, verify one and eight concurrent jobs through the real compiler and disposable PostgreSQL and Redis, and confirm the retry and recovery behavior. |
+| 42 | — | — | NOT STARTED |
 
 Day 40 verified the compiled loopback pipeline and public GitHub comparisons with signed test sessions. Completion requires the owner to configure the development Clerk instance and pass live OAuth and two-account checks. Portfolio and presentation decisions use the recorded evidence. Public multi-user deployment remains NO-GO. [Day 40 checkpoint](PROGRESS.md#day-40-checkpoint--in-progress) · [Live acceptance steps](README.md#verify-github-sign-in)
+
+Day 41 reproduced Astra finding IL-01 on the baseline. With the process-local compiler queue, all 36 cold comparisons across worker settings 1–8 completed on their first attempt. The one- and eight-job regression tests check report correctness, snapshot publication and worker drain. The compiled analyzer tests cover queue capacity and timeout handoff. Existing tests cover fencing, recovery and snapshot reuse. [Day 41 measurements and verification](PROGRESS.md#day-41-checkpoint--completed)
 
 Day 37 acceptance includes PostgreSQL-serialized per-owner and global admission, a shared request budget for authenticated writes, process-level worker bounds, and cleanup of abandoned Git scratch. Equivalent GitHub requests share in-flight work while submission refreshes mutable refs. API, worker and reconciler pair each PostgreSQL installation to an isolated Redis queue prefix. Polling uses an owner-scoped status projection and requests the bounded report when the selected run completes. Administrative retention previews bounded batches, protects active and retained references, and preserves IDs and generations. Verification includes two PostgreSQL databases sharing Redis, historical migration compatibility and recovery after a matched PostgreSQL and Redis backup restore. Live GitHub OAuth stays on Day 40.
 

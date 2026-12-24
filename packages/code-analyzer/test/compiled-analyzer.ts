@@ -10,6 +10,6 @@ declare module "vitest" {
 
 // Use Node's loader so the trusted production entry point starts a compiled worker.
 const require = createRequire(import.meta.url);
-export const { typeScriptAnalyzer } = require(
+export const { identifyRoutesWithCompilerQueue, typeScriptAnalyzer } = require(
   inject("compiledAnalyzerPath"),
 ) as typeof import("../src/index.js");

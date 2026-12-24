@@ -7,7 +7,7 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
 import { createTypeScriptProject } from "../src/compiler-project.js";
-import { typeScriptAnalyzer } from "./compiled-analyzer.js";
+import { identifyRoutesWithCompilerQueue, typeScriptAnalyzer } from "./compiled-analyzer.js";
 import type { LanguageAnalyzer, RepositoryFile } from "../src/index.js";
 import { parserLimits } from "../src/repository-files.js";
 
@@ -352,6 +352,43 @@ describe("compiler safety and resource limits", { timeout: testTimeout }, () => 
     } finally {
       vi.useRealTimers();
     }
+    await expect(parse([])).resolves.toMatchObject({ files: [] });
+  });
+
+  it("hands a timed-out compiler slot to a waiting revision with its own deadline", async () => {
+    const revision = { repositoryId: "fixture", commitSha: "a".repeat(40) };
+    const files = [{ path: "main.ts", text: "export const main = true;" }];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const active = identifyRoutesWithCompilerQueue(files, revision);
+    const waiting = identifyRoutesWithCompilerQueue(files, revision);
+    try {
+      const timedOut = expect(active).rejects.toMatchObject({ code: "PARSER_TIMEOUT" });
+      vi.advanceTimersByTime(parserLimits.timeoutMs);
+      // Restore the real clock before the first thread exits and hands off the slot.
+      vi.useRealTimers();
+      await timedOut;
+    } finally {
+      vi.useRealTimers();
+      await expect(waiting).resolves.toMatchObject({ revision, files: [{ path: "main.ts" }] });
+    }
+  });
+
+  it("bounds the compiler queue and releases each slot in order after input errors", async () => {
+    const revision = { repositoryId: "fixture", commitSha: "a".repeat(40) };
+    const active = identifyRoutesWithCompilerQueue([], revision);
+    const order: number[] = [];
+    const waiting = Array.from({ length: 7 }, async (_, index) => {
+      // Reject during input validation so only the active request needs a compiler thread.
+      await expect(
+        identifyRoutesWithCompilerQueue([{ path: "../invalid.ts", text: "" }], revision),
+      ).rejects.toMatchObject({ code: "INVALID_SOURCE_TREE" });
+      order.push(index);
+    });
+    await expect(identifyRoutesWithCompilerQueue([], revision)).rejects.toMatchObject({
+      code: "PARSER_BUSY",
+    });
+    await Promise.all([active, ...waiting]);
+    expect(order).toEqual([0, 1, 2, 3, 4, 5, 6]);
     await expect(parse([])).resolves.toMatchObject({ files: [] });
   });
 });

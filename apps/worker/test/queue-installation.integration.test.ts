@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,15 +12,17 @@ import {
   QueueNamespaceMismatch,
 } from "@impactlens/shared/analysis";
 import type { PinnedComparison } from "@impactlens/shared/analysis";
-import { createAnalysisStore } from "@impactlens/shared/analysis-store";
+import { createAnalysisStore, publicJob } from "@impactlens/shared/analysis-store";
 import { createDatabase } from "@impactlens/shared/database";
 import { Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { expect, it, vi } from "vitest";
 
 import { startInstalledAnalysisWorker } from "../src/analysis-worker.js";
+import { createGitRunner } from "../src/diff-git.js";
 import { createGitScratch } from "../src/git-scratch.js";
 import { buildImpactReport } from "../src/impact-report.js";
+import { createRevisionSnapshotStore } from "../src/revision-snapshot-store.js";
 import { emptyReportRevision } from "./impact-report-fixture.js";
 
 const firstUrl = process.env.IMPACTLENS_TEST_DATABASE_URL;
@@ -195,6 +197,121 @@ it.skipIf(!secondUrl || !redisUrl)(
       await rm(scratchRoot, { recursive: true, force: true });
     }
   },
+);
+
+it.skipIf(!secondUrl || !redisUrl).each([1, 8])(
+  "drains cold compiler reports on the first attempt at concurrency %i",
+  async (concurrency) => {
+    if (!secondUrl || !redisUrl) throw new Error("Require disposable services");
+    const db = createDatabase(secondUrl);
+    const store = createAnalysisStore(db, { queue: { namespace: queueName, redisUrl } });
+    const queue = createInstallationQueue(redisUrl, store.queuePrefix);
+    const directory = await mkdtemp(join(tmpdir(), "impactlens-day41-compiler-"));
+    const inputs = Array.from({ length: concurrency }, () => comparison("compiler-concurrency"));
+    const repositoryIds = inputs.map(({ repositoryUrl }) => repositoryUrl);
+    let worker: ReturnType<typeof startInstalledAnalysisWorker> | undefined;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    try {
+      const source = join(directory, "source");
+      const bare = join(directory, "bare");
+      await mkdir(source);
+      const git = (...args: string[]) =>
+        execFileSync("/usr/bin/git", args, {
+          cwd: source,
+          encoding: "utf8",
+          env: {
+            HOME: directory,
+            GIT_CONFIG_NOSYSTEM: "1",
+            GIT_CONFIG_GLOBAL: "/dev/null",
+            GIT_AUTHOR_NAME: "Compiler Fixture",
+            GIT_AUTHOR_EMAIL: "compiler@example.test",
+            GIT_COMMITTER_NAME: "Compiler Fixture",
+            GIT_COMMITTER_EMAIL: "compiler@example.test",
+          },
+        }).trim();
+      git("init", "--quiet", "--template=");
+      await writeFile(
+        join(source, "consumer.ts"),
+        'import { value } from "./value";\nexport function read() { return value(); }\n',
+      );
+      await writeFile(join(source, "value.ts"), "export function value() { return 1; }\n");
+      git("add", "--all");
+      git("commit", "--quiet", "-m", "base");
+      const baseSha = git("rev-parse", "HEAD");
+      await writeFile(join(source, "value.ts"), "export function value() { return 2; }\n");
+      git("commit", "--quiet", "-am", "head");
+      const headSha = git("rev-parse", "HEAD");
+      git("clone", "--quiet", "--bare", "--template=", source, bare);
+
+      const runs = await Promise.all(
+        inputs.map(({ repositoryUrl }) => store.submit({ repositoryUrl, baseSha, headSha })),
+      );
+      await vi.waitFor(() => queue.checkConnection(), wait);
+      await Promise.all(runs.map(({ id }) => queue.enqueue(id)));
+      let prepared = 0;
+      const snapshots = createRevisionSnapshotStore(db);
+      worker = startInstalledAnalysisWorker({
+        redisUrl,
+        store,
+        concurrency,
+        snapshots,
+        // The burst spans several renewals while deliveries wait for the compiler.
+        lockDuration: 3_000,
+        async workspace(task) {
+          const run = createGitRunner(bare);
+          // The fixture already holds the pinned Git objects. All reads and analysis are real.
+          const result = await task((args, ...limits) =>
+            args[0] === "fetch" ? Promise.resolve(Buffer.alloc(0)) : run(args, ...limits),
+          );
+          prepared++;
+          await gate;
+          return result;
+        },
+      });
+      await vi.waitFor(() => {
+        expect(prepared).toBe(concurrency);
+      }, wait);
+      const drained = worker.close();
+      release();
+      await drained;
+
+      for (const { id } of runs) {
+        const job = await store.get(id);
+        if (!job) throw new Error("Missing completed analysis");
+        expect(job).toMatchObject({
+          status: "completed",
+          errorCode: null,
+          attempts: 1,
+        });
+        const delivery = await queue.getJob(id);
+        expect(delivery).toMatchObject({ attemptsMade: 1, attemptsStarted: 1 });
+        await expect(delivery?.getState()).resolves.toBe("completed");
+        expect(publicJob(job).result).toMatchObject({
+          complete: true,
+          files: [{ kind: "modified", new: { path: "value.ts" } }],
+          revisions: { head: { affectedFiles: [{ path: "consumer.ts", usage: "runtime" }] } },
+        });
+      }
+      expect(
+        await db.revisionSnapshot.count({ where: { repositoryId: { in: repositoryIds } } }),
+      ).toBe(concurrency * 2);
+    } finally {
+      release();
+      await worker?.close();
+      await queue.close();
+      await db.analysisJob.deleteMany({ where: { repositoryUrl: { in: repositoryIds } } });
+      await db.dependencyGraphRevision.deleteMany({
+        where: { repositoryId: { in: repositoryIds } },
+      });
+      await db.$disconnect();
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+  45_000,
 );
 
 async function disposableRedis(directory: string) {

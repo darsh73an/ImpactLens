@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 
 import { z } from "zod";
 
+import { maxCoordinatedCompilerRequests } from "@impactlens/code-analyzer";
 import { parseQueueNamespace, redisEndpointHash } from "@impactlens/shared/analysis";
 
 export class WorkerStartupError extends Error {}
@@ -74,7 +75,7 @@ export function parseWorkerResources(env: NodeJS.ProcessEnv) {
   }
   return {
     namespace,
-    concurrency: integer(env, "WORKER_CONCURRENCY", 1, 1, 8),
+    concurrency: integer(env, "WORKER_CONCURRENCY", 1, 1, maxCoordinatedCompilerRequests),
     scratchRoot: resolve(root),
     gitCpu: integer(env, "WORKER_GIT_CPU_SECONDS", 10, 1, 10),
     gitAddressBytes: integer(env, "WORKER_GIT_ADDRESS_MIB", 384, 64, 384) * 1024 * 1024,

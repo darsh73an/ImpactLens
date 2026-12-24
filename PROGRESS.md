@@ -6,10 +6,10 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 40 of 40, IN PROGRESS
-- **Current milestone** — Final security, integration and release verification
-- **Next action** — Configure the Clerk development instance and complete manual GitHub consent, callback, sign-out and isolation checks with two real accounts. [Owner acceptance steps](README.md#verify-github-sign-in)
-- **Last updated:** 2026-12-09
+- **Current day** — Day 41, COMPLETED
+- **Current milestone** — IL-01 compiler coordination
+- **Day 40 acceptance** — Live GitHub OAuth and two-account verification remain pending. [Owner acceptance steps](README.md#verify-github-sign-in)
+- **Last updated:** 2026-12-24
 
 Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
 
@@ -157,6 +157,8 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 38 | Remaining analyzer and dashboard improvements | M4–M7, M14 | COMPLETED |
 | 39 | Benchmark verification and documentation corrections | D1–D7 | COMPLETED |
 | 40 | Final security, integration and release audit | — | IN PROGRESS. Signed-session and public-repository checks recorded. Genuine GitHub OAuth and live two-account acceptance pending. |
+| 41 | Worker compiler coordination | IL-01 | COMPLETED |
+| 42 | — | — | NOT STARTED |
 
 ---
 
@@ -923,3 +925,30 @@ The Day 37 baseline was 550 passing tests across 41 files, including 57 service-
 - **Chromium verification.** Production build fixture covered both themes at 1440, 1280, 820, 390 and 320 px. All six report tabs, graph selection and pan/fit controls, repository and revision controls, history filters/errors, queued/processing/completed/failed states, rerun, confirmed deletion and failure retry passed. Additional flows verified partial-analysis warnings, source links, manual SHA, revision reset, long labels, theme persistence and cross-tab synchronization. Live Clerk sign-in and sign-up widgets passed at the same five widths. Account menu positioning and Escape dismissal passed at 1440, 820, 390 and 320 px. Axe reported no WCAG 2.1 A/AA violations on auth screens at desktop and mobile.
 - **Quality verification.** The complete serial suite passed **562 tests in 41 files**, including **58 service-backed integration tests**, with zero failures. Frontend tests passed **42 tests in six files**. Typecheck, lint, formatting, production build and `git diff --check` passed. The suite used marked disposable PostgreSQL and Redis. Temporary test services, browser profiles and generated screenshots were removed.
 - **Remaining live verification.** The visual dashboard used an analysis fixture and Clerk test session. Genuine GitHub OAuth consent, callback and account-specific dashboard behavior remain pending the Day 40 owner checkpoint above.
+
+### Day 41 checkpoint — COMPLETED
+
+**IL-01 reproduced.** The baseline `b891f0c` rejected overlapping requests to the process-wide compiler. The worker classified `PARSER_BUSY` as retryable and exhausted the three-attempt budget on five jobs. PostgreSQL and BullMQ both reported those five terminal failures as `ANALYSIS_UNAVAILABLE`. A repeat using a temporary copy of the baseline and the same integration fixture confirmed 18 `PARSER_BUSY` exceptions in the eight-job burst before further changes to the working tree.
+
+**Correction.** The worker uses a process-local FIFO for revision compiler requests, with one active thread and at most seven waiters. Each delivery submits at most one revision at a time. It keeps its BullMQ lock and PostgreSQL attempt token while waiting. The compiler starts its own 5-second deadline when it creates the thread and hands off the slot after exit, including on timeout. The worker publishes through the existing fenced PostgreSQL transaction, and compatible snapshots bypass the compiler. Standalone analyzer calls retain their fail-fast behavior.
+
+| Worker concurrency and implementation | Completed / failed | PostgreSQL attempts / BullMQ starts / BullMQ attempts made | Retries | Worker start to last terminal observation | Gate release to last terminal observation |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1, baseline | 1 / 0 | 1 / 1 / 1 | 0 | 1.413 s | 1.260 s |
+| 1, coordinated | 1 / 0 | 1 / 1 / 1 | 0 | 1.313 s | 1.159 s |
+| 8, baseline | 3 / 5 | 21 / 21 / 21 | 13 | 5.622 s | 5.048 s |
+| 8, coordinated | 8 / 0 | 8 / 8 / 8 | 0 | 9.673 s | 8.933 s |
+| 1, baseline repeat | 1 / 0 | 1 / 1 / 1 | 0 | 1.561 s | 1.408 s |
+| 1, coordinated repeat | 1 / 0 | 1 / 1 / 1 | 0 | 1.515 s | 1.359 s |
+| 8, baseline repeat | 3 / 5 | 21 / 21 / 21 | 13 | 5.992 s | 5.404 s |
+| 8, coordinated repeat | 8 / 0 | 8 / 8 / 8 | 0 | 11.386 s | 10.848 s |
+
+Each burst used distinct repository IDs, two pinned revisions, two TypeScript files per revision, and empty snapshot keys. The fixture preloads a bare Git repository and releases deliveries together after reading the pinned sources. Git reads, compiler analysis, report and graph publication, and BullMQ delivery use real implementations. Timings exclude submission and enqueue. The repeat polled PostgreSQL and Redis every 50 ms for matching terminal outcomes. Retries equal total attempts minus submitted jobs. The eight-job baseline published three reports and the coordinated run published eight. Local load varied during the repeat, which overlapped lint and typechecking at intermediate settings.
+
+The coordinated repeat ran one burst at each concurrency setting from 1 through 8. All 36 jobs completed on their first attempt with zero `PARSER_BUSY` exceptions. The permanent one- and eight-job tests start graceful close before releasing the gate, use 3-second Redis locks and assert complete reports, runtime impact evidence and two persisted snapshots per comparison. The compiled analyzer tests cover timeout handoff, the seven-waiter limit, FIFO progress after invalid inputs and rejection of a ninth request.
+
+**Limits.** This fixture measures one local worker and small cold comparisons with preloaded Git objects. It provides no live GitHub latency or production throughput measurement. A revision can wait behind up to seven compiler runs. Two revisions per job can extend total drain time beyond the existing 45-second process shutdown cap on near-limit workloads. The existing lock expiry, reconciliation and attempt limits govern recovery after an interrupted drain.
+
+**Verification.** On Linux x86-64 with Node 22.23.5, `npm test -- --maxWorkers=1 --reporter=verbose` passed 566 tests across 41 files in 137.05 seconds, including 60 service-backed tests across seven files, with zero failures or skips. The repeat added the queue capacity and FIFO test to the earlier 565-test suite. Recovery, fencing, shutdown and snapshot reuse passed. All 11 migrations applied to each of three disposable PostgreSQL 18.7 databases in UTC. Redis 8.0.5 ran on a dedicated loopback port. Both services stopped and their temporary data was removed. Development data was untouched.
+
+**Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 42 is **NOT STARTED**.

@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending live GitHub OAuth and two-account acceptance. The supported deployment is Linux loopback. [Day 40 verification](docs/day40-release-verification.md) · [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
+> **Project status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending live GitHub OAuth and two-account acceptance. Day 41 is **COMPLETED**. Day 42 is **NOT STARTED**. The supported deployment is Linux loopback. [Day 40 verification](docs/day40-release-verification.md) · [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
 
 ---
 
@@ -310,6 +310,8 @@ PostgreSQL serializes new execution admission across API replicas and counts que
 | `WORKER_GIT_CPU_SECONDS` | 10 | Per Git process CPU limit, configurable from 1 to 10 seconds |
 | `WORKER_GIT_ADDRESS_MIB` | 384 | Per Git process address space limit, configurable from 64 to 384 MiB |
 
+The worker can prepare and publish up to `WORKER_CONCURRENCY` executions concurrently. Cache misses share one compiler thread per process through a FIFO with room for seven waiting revision requests. Waiting keeps the delivery active without spending another attempt. The 5-second per-revision compiler deadline starts when the thread starts. Compatible snapshot hits bypass the compiler.
+
 Git uses one shallow fetch, a 30-second workspace deadline, a per-file write limit of 64 MiB or the configured scratch limit if lower, and an additional 4,096-entry workspace ceiling. Compiler and graph limits still apply. The worker removes scratch on completion or failure. Startup and minute sweeps remove only worker-owned directories at least two minutes old whose owner process is gone, using Linux boot ID and process start time to handle PID reuse. Assign separate private roots to workers in separate PID namespaces. After stopping legacy workers and their Git children, an operator can inspect old `impactlens-diff-*` directories and remove individually verified leftovers.
 
 Run the worker with a dedicated, unprivileged Linux account. Give it access to its scratch directory and the required service credentials. Use a service manager or container to set total memory, CPU and process limits, and place scratch on a size-limited volume or filesystem quota. The workspace scanner checks periodically, so short bursts can exceed its configured cutoff. A filesystem quota supplies the hard aggregate ceiling across processes and crash leftovers. Allow for all worker slots and Git child processes when sizing the quota.
@@ -376,7 +378,7 @@ For service-backed verification and benchmarks, create dedicated disposable Post
 
 ### Shutdown and restart
 
-Press Ctrl+C in the dashboard terminal, then the API terminal, then the worker terminal. Allow the worker up to 45 seconds to drain active work. From the repository root run:
+Press Ctrl+C in the dashboard terminal, then the API terminal, then the worker terminal. Allow the worker up to 45 seconds to drain active work, including deliveries waiting for the compiler. If the process exits before the drain completes, BullMQ stall recovery and PostgreSQL reconciliation handle unfinished deliveries under the existing attempt limits. From the repository root run:
 
 ```bash
 npm run infra:down
@@ -410,6 +412,8 @@ The Compose volumes retain development data. Restart with `npm run infra:up`, `n
 ## 10. Verified benchmark & quality metrics
 
 On the Day 39 v7 160-source fixture, both modes produced 20 complete reports with zero partial or failed jobs. Retained-base reuse halved compiler requests (40 to 20) and lowered median worker execution through commit from 1,126.17 to 708.14 ms (37.1%). The p95 fell from 1,242.89 to 804.33 ms. Peak worker RSS rose from 341.84 to 350.94 MiB. The serial runner measures from the start of durable submission through PostgreSQL commit. Compiler, queue and claim, worker execution, and publication clocks are recorded separately. The local HTTP fixture measures endpoint response time and bytes. Browser-observed submission-to-completion time includes additional stages and has no equivalent benchmark here. [Measurement definitions and results](docs/day39-verification.md)
+
+The Day 41 IL-01 baseline produced 18 `PARSER_BUSY` errors, 13 retries and five terminal failures across eight jobs. With compiler coordination, all eight published complete reports on their first attempt. A single job completed on its first attempt in both runs. The local fixture used two TypeScript files per revision and cold snapshots. [Day 41 measurements](PROGRESS.md#day-41-checkpoint--completed)
 
 On the original v4 480-source workload, median submit-to-commit latency was **2,735.79 ms** before persistence optimization, **2,309.44 ms** with optimized full indexing, and **1,513.85 ms** with optimized base reuse. This is a **44.7% combined decrease**, including a **34.4% within-implementation decrease** from enabling retained-base reuse. The matching p95 values were 2,875.30, 2,544.99 and 1,627.05 ms. The archived warm series had 32 complete jobs per mode. Memory varied by fixture and mode. Day 28 recorded **707 complete and 10 partial fixture reports across 717 measured jobs**, plus two separate partial Express diagnostics. [Archived v4 evidence and attribution](docs/day39-verification.md#historical-v4-attribution)
 
