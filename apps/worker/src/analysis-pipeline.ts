@@ -5,6 +5,7 @@ import type { ImpactOptions } from "@impactlens/graph-engine";
 import {
   analysisConfigurationHash,
   analysisVersion,
+  usesProjectAnalysis,
   dependencyImpactAnalysisVersion,
   labelledImpactAnalysisVersion,
   testImpactAnalysisVersion,
@@ -42,10 +43,9 @@ async function analyzeRevision(
 ): Promise<ReportRevision> {
   const { files, omissions, otherFiles } = sources;
   const inputs = { selectedFiles: files.length, omissions, otherFiles };
-  const discovery =
-    version === analysisVersion
-      ? readTestDiscovery(sources)
-      : { patterns: previousTestDiscovery, issue: undefined };
+  const discovery = usesProjectAnalysis(version)
+    ? readTestDiscovery(sources)
+    : { patterns: previousTestDiscovery, issue: undefined };
   const testStems = indexTests
     ? Object.fromEntries(
         [...files, ...omissions].flatMap(({ path }) => {
@@ -75,7 +75,7 @@ async function analyzeRevision(
     analysis = indexTests
       ? {
           ...indexed,
-          dependencyAnalyzerVersion: `${indexed.dependencyAnalyzerVersion}-test-roots-${version === analysisVersion ? "v2" : "v1"}`,
+          dependencyAnalyzerVersion: `${indexed.dependencyAnalyzerVersion}-test-roots-${usesProjectAnalysis(version) ? "v2" : "v1"}`,
         }
       : indexed;
   } catch (error) {
@@ -133,6 +133,21 @@ async function analyzeRevision(
         analysis,
       ),
     );
+    const bindingUses =
+      version === analysisVersion
+        ? analysis.dependencies.flatMap(({ source, evidence, bindingSites }) =>
+            source.symbolId && bindingSites
+              ? [
+                  {
+                    sourceId: source.symbolId,
+                    start: evidence.range.start.offset,
+                    end: evidence.range.end.offset,
+                    sites: bindingSites,
+                  },
+                ]
+              : [],
+          )
+        : undefined;
     const {
       revision: routeRevision,
       analyzerVersion,
@@ -143,6 +158,7 @@ async function analyzeRevision(
     } = analysis;
     return {
       ...coverage,
+      bindingUses,
       graph,
       routes: {
         revision: routeRevision,
@@ -250,7 +266,7 @@ export async function preparePinnedImpact(
   const { repositoryUrl: repositoryId, baseSha, headSha } = comparison;
   const equal = baseSha === headSha;
   const indexTests =
-    version === analysisVersion ||
+    usesProjectAnalysis(version) ||
     version === labelledImpactAnalysisVersion ||
     version === dependencyImpactAnalysisVersion ||
     version === testImpactAnalysisVersion;

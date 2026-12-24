@@ -31,9 +31,12 @@ type Lookup =
   | { specifier: ts.StringLiteralLike; name?: string; commonjs?: boolean };
 
 type NamedExport = { declaration: ts.ExportSpecifier; typeOnly: boolean };
-type Binding = { status: "resolved"; typeOnly: boolean; namedExports?: readonly NamedExport[] } & (
-  { symbol: ts.Symbol } | { source: ts.SourceFile }
-);
+type Binding = {
+  status: "resolved";
+  typeOnly: boolean;
+  namedExports?: readonly NamedExport[];
+  sites?: readonly ts.Node[];
+} & ({ symbol: ts.Symbol } | { source: ts.SourceFile });
 type BindingResult = Binding | DependencyUncertainty;
 type ModuleResult = ts.SourceFile | DependencyUncertainty;
 type ExportStar = { specifier: ts.StringLiteralLike; typeOnly: boolean };
@@ -182,6 +185,7 @@ export function createBindingResolver(
     initialTypeOnly = false,
     collectNamedExports = trackNamedExports,
   ): BindingResult {
+    const sites = new Set<ts.Node>();
     const pending: { lookup: Lookup; typeOnly: boolean; pastNamedExport: boolean }[] = [];
     const seenSymbols = new Map<ts.Symbol, number>();
     const seenExports = new Map<ts.SourceFile, Map<string, number>>();
@@ -239,6 +243,7 @@ export function createBindingResolver(
           if (target) {
             const nextTypeOnly = typeOnly || ts.isTypeOnlyImportOrExportDeclaration(declaration);
             const namedExport = ts.isExportSpecifier(declaration);
+            if (collectNamedExports && ts.isImportSpecifier(declaration)) sites.add(declaration);
             if (!pastNamedExport && namedExport) {
               const previous = candidates.get(declaration);
               candidates.set(declaration, {
@@ -252,6 +257,16 @@ export function createBindingResolver(
         continue;
       }
 
+      if (collectNamedExports && "specifier" in lookup) {
+        const parent = lookup.specifier.parent;
+        // Named re-exports have their own graph nodes and export-binding paths.
+        if (
+          !ts.isExportDeclaration(parent) ||
+          !parent.exportClause ||
+          ts.isNamespaceExport(parent.exportClause)
+        )
+          sites.add(lookup.specifier);
+      }
       const source =
         "source" in lookup ? lookup.source : resolveModule(lookup.specifier, lookup.commonjs);
       if ("status" in source) {
@@ -292,6 +307,7 @@ export function createBindingResolver(
     }
 
     if (result && unavailable) return ambiguous;
+    if (result && sites.size) result = { ...result, sites: [...sites] };
     if (result && candidates.size) {
       const namedExports: NamedExport[] = [];
       for (const [declaration, { symbol, typeOnly }] of candidates) {
@@ -312,7 +328,10 @@ export function createBindingResolver(
   }
 
   function resolveNamespaceMember(binding: Binding & { source: ts.SourceFile }, name: string) {
-    const member = resolve({ source: binding.source, name }, binding.typeOnly);
+    let member = resolve({ source: binding.source, name }, binding.typeOnly);
+    if (member.status === "resolved" && binding.sites) {
+      member = { ...member, sites: [...binding.sites, ...(member.sites ?? [])] };
+    }
     if (member.status !== "resolved" || !binding.namedExports?.length) return member;
     const aliases = new Map<ts.ExportSpecifier, NamedExport>();
     for (const list of [binding.namedExports, member.namedExports ?? []]) {

@@ -989,3 +989,237 @@ it("reports incomplete test discovery when its pinned configuration is invalid",
     expect.objectContaining({ code: "TEST_DISCOVERY_CONFIG_UNSUPPORTED" }),
   );
 });
+
+async function retarget(
+  before: string,
+  after: string,
+  body: string,
+  path = "service.ts",
+  extra: { path: string; text: string }[] = [],
+  hunks = [{ old: { start: 1, count: 1 }, new: { start: 1, count: after.split("\n").length } }],
+) {
+  const shared = [
+    ...reportFixture.head.filter(({ path }) => path === "package.json"),
+    ...extra,
+    {
+      path: "old.ts",
+      text: "export function value(){return 1}\nexport interface Shape { a: number }\nexport const stable = 1; export function other(){return 3} export default value;",
+    },
+    {
+      path: "new.ts",
+      text: 'export function value(){return 2}\nexport interface Shape { b: number }\nexport { stable } from "./old"; export default value;',
+    },
+    {
+      path: activeRoute,
+      text: 'import { read } from "../../../service";\nexport function GET(){return read()}',
+    },
+    { path: "client.test.ts", text: 'import { read } from "./service";\nread()' },
+  ];
+  const input = (line: string) => ({
+    files: [...shared, { path, text: line + "\n" + body }],
+    otherFiles: 0,
+    omissions: [],
+  });
+  return analyzeComparisonSources(
+    {
+      ...diff,
+      files: [
+        changedFile(
+          { kind: "modified", old: fileVersion(path, "1"), new: fileVersion(path, "2") },
+          hunks,
+        ),
+      ],
+    },
+    { base: input(before), head: input(after) },
+    typeScriptAnalyzer,
+  );
+}
+
+it("propagates a retargeted import to an unchanged caller, endpoint and test", async () => {
+  const result = await retarget(
+    'import { value } from "./old";',
+    'import { value } from "./new";',
+    "export function read(){return value()}",
+  );
+  const head = result.revisions.head;
+  expect(symbolLabels(head)).toEqual([
+    ["GET", 2, "runtime"],
+    ["read", 1, "runtime"],
+  ]);
+  expect(head.changedSymbols).toEqual([]);
+  expect(head.affectedEndpoints).toHaveLength(1);
+  expect(head.affectedEndpoints[0]).toMatchObject({
+    route: { path: "/api/current" },
+    handlerImpact: {
+      distance: 2,
+      change: { head: { path: "service.ts", range: { start: 1, count: 1 } } },
+    },
+  });
+  expect(result.testRecommendations?.recommendations).toMatchObject([
+    { path: "client.test.ts", relationship: "confirmed" },
+  ]);
+  expect(result.riskFactors.D).toMatchObject({
+    score: 15,
+    evidence: { confirmedEndpoints: 1, maxRuntimeDepth: 2 },
+  });
+  expect(result.riskFactors.T).toMatchObject({
+    score: 50,
+    evidence: { eligibleSymbols: 2, linkedSymbols: 1 },
+  });
+  const witness = head.affectedEndpoints[0].handlerImpact?.path;
+  if (!witness) throw new Error("Missing retargeted endpoint witness");
+  expect(evidenceLabels(head, witness)).toEqual([
+    ["service.ts", 2, "REFERENCES"],
+    [activeRoute, 2, "CALLS"],
+  ]);
+  const firstEdge = head.evidence.edges.find(({ edge }) => edge.id === witness.steps[0]);
+  expect(firstEdge).toMatchObject({
+    sourcePath: "service.ts",
+    edge: {
+      binding: {
+        base: { path: "old.ts", name: "value", usage: "runtime", kind: "CALLS" },
+        head: { path: "new.ts", name: "value", usage: "runtime", kind: "CALLS" },
+      },
+    },
+  });
+});
+
+it.each([
+  [
+    'import { value as run, stable } from "./old";',
+    'import { value as run, stable } from "./new";',
+    "export function read(){return run()}\nexport function sibling(){return stable}",
+  ],
+  [
+    'import * as ns from "./old";',
+    'import * as ns from "./new";',
+    "export function read(){return ns.value()}\nexport function sibling(){return ns.stable}",
+  ],
+  [
+    'import { value as run } from "./old";',
+    'import { other as run } from "./old";',
+    "export function read(){return run()}",
+  ],
+  ['import run from "./old";', 'import run from "./new";', "export function read(){return run()}"],
+  [
+    'import { value as run } from "./old";',
+    'import { value as run } from "./new";\nimport {stable} from "./old";',
+    "export function read(){return run()}",
+  ],
+])("tracks only the changed binding in %s", async (before, after, body) => {
+  const result = await retarget(before, after, body);
+  expect(symbolLabels(result.revisions.head)).toEqual([
+    ["GET", 2, "runtime"],
+    ["read", 1, "runtime"],
+  ]);
+});
+
+it("anchors the endpoint to the import hunk after an unrelated earlier change", async () => {
+  const result = await retarget(
+    '// before\n\n\nimport { value } from "./old";',
+    '// after\n\n\nimport { value } from "./new";',
+    "export function read(){return value()}",
+    "service.ts",
+    [],
+    [1, 4].map((start) => ({ old: { start, count: 1 }, new: { start, count: 1 } })),
+  );
+  expect(result.revisions.head.affectedEndpoints[0].handlerImpact?.change).toEqual({
+    base: { path: "service.ts", range: { start: 4, count: 1 } },
+    head: { path: "service.ts", range: { start: 4, count: 1 } },
+  });
+});
+
+it("propagates through a star barrel and a second intermediate barrel", async () => {
+  const result = await retarget(
+    'export * from "./old";',
+    'export * from "./new";',
+    "",
+    "barrel.ts",
+    [
+      { path: "bridge.ts", text: 'export * from "./barrel";' },
+      {
+        path: "service.ts",
+        text: 'import { value, stable } from "./bridge";\nexport function read(){return value()}\nexport function sibling(){return stable}',
+      },
+    ],
+  );
+  expect(symbolLabels(result.revisions.head)).toEqual([
+    ["GET", 2, "runtime"],
+    ["read", 1, "runtime"],
+  ]);
+});
+
+it("keeps type-only retargeting out of runtime endpoint and test-gap evidence", async () => {
+  const result = await retarget(
+    'import type { Shape } from "./old";',
+    'import type { Shape } from "./new";',
+    "export function read(): Shape {return {} as Shape}",
+  );
+  const head = result.revisions.head;
+  expect(symbolLabels(head)).toEqual([
+    ["GET", 2, "type-only"],
+    ["read", 1, "type-only"],
+  ]);
+  expect(head.affectedEndpoints).toEqual([]);
+  expect(result.riskFactors.T.evidence?.eligibleSymbols).toBe(0);
+  expect(result.riskFactors.D.evidence).toMatchObject({
+    confirmedEndpoints: 0,
+    maxRuntimeDepth: 0,
+  });
+});
+
+it("keeps runtime and type-only retargeting distinct in one import", async () => {
+  const result = await retarget(
+    'import { value, type Shape } from "./old";',
+    'import { value, type Shape } from "./new";',
+    "export function read(){return value()}\nexport type Input = Shape;",
+  );
+  expect(symbolLabels(result.revisions.head)).toEqual([
+    ["GET", 2, "runtime"],
+    ["Input", 1, "type-only"],
+    ["read", 1, "runtime"],
+  ]);
+  expect(result.riskFactors.T.evidence?.eligibleSymbols).toBe(2);
+});
+
+it("ignores equivalent import spellings and unused retargeted imports", async () => {
+  const result = await retarget(
+    'import { value, stable } from "./old";',
+    'import { value, stable } from "./new";',
+    "export function read(){return stable}",
+  );
+  expect(symbolLabels(result.revisions.head)).toEqual([]);
+  expect(result.revisions.head.affectedEndpoints).toEqual([]);
+  expect(result.testRecommendations?.recommendations).toEqual([]);
+  const equivalent = await retarget(
+    'import { value } from "./old";',
+    'import { value } from "./old.ts";',
+    "export function read(){return value()}",
+  );
+  expect(symbolLabels(equivalent.revisions.head)).toEqual([]);
+});
+
+it.each([
+  ["missing", "unresolved"],
+  ["conflict", "ambiguous"],
+] as const)("does not assert a retarget for %s", async (module, status) => {
+  const result = await retarget(
+    'import { value } from "./old";',
+    'import { value } from "./' + module + '";',
+    "export function read(){return value()}",
+    "service.ts",
+    [{ path: "conflict.ts", text: 'export * from "./old"; export * from "./new";' }],
+  );
+  expect(symbolLabels(result.revisions.head)).toEqual([]);
+  expect(result.revisions.head.affectedEndpoints).toEqual([]);
+  const observations = result.revisions.head.observations[status];
+  expect(
+    observations.some(
+      (entry) =>
+        entry.kind === "dependency" &&
+        entry.sourcePath === "service.ts" &&
+        entry.observation.evidence.kind === "call",
+    ),
+  ).toBe(true);
+  expect(result.riskFactors.D.score).toBeNull();
+});

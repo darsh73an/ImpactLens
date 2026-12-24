@@ -6,8 +6,8 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 41, COMPLETED
-- **Current milestone** — IL-01 compiler coordination
+- **Current day** — Day 42, COMPLETED
+- **Current milestone** — IL-02 import retargeting
 - **Day 40 acceptance** — Live GitHub OAuth and two-account verification remain pending. [Owner acceptance steps](README.md#verify-github-sign-in)
 - **Last updated:** 2026-12-24
 
@@ -158,7 +158,8 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 39 | Benchmark verification and documentation corrections | D1–D7 | COMPLETED |
 | 40 | Final security, integration and release audit | — | IN PROGRESS. Signed-session and public-repository checks recorded. Genuine GitHub OAuth and live two-account acceptance pending. |
 | 41 | Worker compiler coordination | IL-01 | COMPLETED |
-| 42 | — | — | NOT STARTED |
+| 42 | Import retargeting | IL-02 | COMPLETED |
+| 43 | — | — | NOT STARTED |
 
 ---
 
@@ -951,4 +952,28 @@ The coordinated repeat ran one burst at each concurrency setting from 1 through 
 
 **Verification.** On Linux x86-64 with Node 22.23.5, `npm test -- --maxWorkers=1 --reporter=verbose` passed 566 tests across 41 files in 137.05 seconds, including 60 service-backed tests across seven files, with zero failures or skips. The repeat added the queue capacity and FIFO test to the earlier 565-test suite. Recovery, fencing, shutdown and snapshot reuse passed. All 11 migrations applied to each of three disposable PostgreSQL 18.7 databases in UTC. Redis 8.0.5 ran on a dedicated loopback port. Both services stopped and their temporary data was removed. Development data was untouched.
 
-**Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 42 is **NOT STARTED**.
+**Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 42 was **NOT STARTED** at this checkpoint.
+
+### Day 42 checkpoint — COMPLETED
+
+**IL-02 reproduced.** The compiled comparison pipeline on `7d61daf` changed only `import { value } from "./old";` to `import { value } from "./new";` in `service.ts`. The unchanged implementations returned 1 and 2. The caller `read`, the Next.js `GET` handler and `client.test.ts` were identical across pins.
+
+| Evidence | Baseline | Corrected |
+| --- | --- | --- |
+| Affected head symbols | 0 | `read` at distance 1 and `GET` at distance 2, both runtime |
+| Affected endpoints | 0 | 1, `GET /api/current` |
+| Recommended tests | 0 | 1, confirmed `client.test.ts` |
+| Dependency impact | 0 | 15, with two runtime symbols, two affected files, depth 2 and one endpoint |
+| Test evidence gap | Unavailable, zero eligible symbols | 50, one confirmed direct link among two eligible symbols |
+
+**Correction.** The compiler retains import and barrel sites for resolved declaration uses. The worker matches unchanged declarations by stable key and content fingerprint, then matches each use by its relative span and role. When a target or usage changes through the same edited hunk on both pins, a comparison-local reference connects the consumer to the changed module. The witness records the actual old and new targets and the edit. Existing reverse BFS propagates the impact. The report preserves the original named export paths, and namespace members use their own resolved targets. Risk weights stay at `risk-score-v2`.
+
+**Coverage.** Pipeline fixtures covered direct, default and aliased imports, a different export in the same module, moved use offsets, static namespace members, named and chained star barrels, multiple hunks, and mixed runtime and type-only uses. Unused imports, equivalent spellings and unchanged siblings produced no affected symbols. Missing and conflicting exports retained unresolved or ambiguous observations. Type-only paths contributed no runtime endpoint or eligible test-gap target.
+
+**Compatibility.** New comparisons use `impact-analysis-v8` and `typescript-dependencies-v6` with the existing test-root suffix. The report stays at `impact-report-v4`. Binding sites travel in checksummed snapshot metadata. The Git and PostgreSQL fixture replayed the corrected report with two hits and zero compiler requests. Historical v4–v7 execution IDs, reports, graphs and snapshots remained readable. Current comparisons fully indexed the same pins when only older snapshots existed.
+
+**Limits.** Confirmation needs resolved targets on both pins, an unchanged declaration with a fingerprint and matching binding sites in the same diff hunk. Changes driven solely by configuration, dynamic selection, unresolved targets and edits split across unrelated hunks can escape this comparison. Recommendations describe static evidence.
+
+**Verification.** Node 22.23.5 ran `npm test -- --maxWorkers=1 --reporter=verbose` in 176.41 seconds. All **580 tests across 41 files** passed, including **61 service-backed tests across seven files**, with zero failures or skips. Three marked disposable UTC PostgreSQL 18.7 databases received all 11 migrations. Redis 8.0.5 used a dedicated loopback port. Both services stopped and their temporary data was removed. Development data was untouched.
+
+**Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 43 is **NOT STARTED**. Day 40 still awaits live GitHub OAuth and two-account acceptance.

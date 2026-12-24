@@ -9,7 +9,6 @@ import type {
 import { buildDependencyGraph, impactLimits } from "@impactlens/graph-engine";
 import type {
   DependencyGraph,
-  GraphEdge,
   ImpactFinding,
   ImpactOptions,
   ImpactPath,
@@ -17,6 +16,7 @@ import type {
 import {
   analysisIdentity,
   analysisVersion,
+  usesProjectAnalysis,
   impactReportVersion,
   labelledImpactAnalysisVersion,
   labelledImpactReportVersion,
@@ -26,6 +26,7 @@ import {
   dependencyImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 
+import type { BindingUse, ComparisonEdge } from "./comparison-impact.js";
 import { analyzeComparisonRouteImpact, publicRouteKey } from "./comparison-route-impact.js";
 import type { ExactDiff, RevisionSources } from "./diff-types.js";
 import { calculateRiskFactors } from "./risk-factors.js";
@@ -43,6 +44,7 @@ export type ReportRevision = {
   testStems?: Readonly<Record<string, string>>;
   parserLimit?: SourceParseError["limit"];
   dependencyEvidence?: DependencyIndex["dependencyEvidence"];
+  bindingUses?: readonly BindingUse[];
   skipped: readonly { path: string; reason: "syntax-error" | "not-indexed" }[];
   diagnostics: ParseResult["diagnostics"];
   diagnosticsTruncated: boolean;
@@ -116,7 +118,7 @@ function reportRevision(
   const { findings, observations: routeObservations } = result.routes[side];
   const graph = "graph" in revision ? revision.graph : undefined;
   const nodeIds = new Set(changed.map(({ id }) => id));
-  const edges = new Map<string, { sourcePath: string; edge: GraphEdge }>();
+  const edges = new Map<string, { sourcePath: string; edge: ComparisonEdge }>();
   const completeCoverage = coverageComplete(revision);
 
   function witness({ steps, ...path }: ImpactPath) {
@@ -324,7 +326,10 @@ export function buildImpactReport(
   );
   const result = analyzeComparisonRouteImpact(
     { ...diff, files },
-    { base: baseInput.graph, head: headInput.graph },
+    {
+      base: { ...baseInput.graph, bindingUses: base.bindingUses },
+      head: { ...headInput.graph, bindingUses: head.bindingUses },
+    },
     { base: baseInput.routes, head: headInput.routes },
     options,
     timings,
@@ -361,7 +366,7 @@ export function buildImpactReport(
   const revisions = { base: project("base", baseSha, base), head: project("head", headSha, head) };
   const complete = revisions.base.complete && revisions.head.complete;
   const testRecommendations =
-    version === analysisVersion ||
+    usesProjectAnalysis(version) ||
     version === labelledImpactAnalysisVersion ||
     version === testImpactAnalysisVersion ||
     version === dependencyImpactAnalysisVersion
@@ -413,14 +418,13 @@ export function buildImpactReport(
     };
   });
   return {
-    reportVersion:
-      version === analysisVersion
-        ? impactReportVersion
-        : version === labelledImpactAnalysisVersion
-          ? labelledImpactReportVersion
-          : testRecommendations
-            ? testImpactReportVersion
-            : previousImpactReportVersion,
+    reportVersion: usesProjectAnalysis(version)
+      ? impactReportVersion
+      : version === labelledImpactAnalysisVersion
+        ? labelledImpactReportVersion
+        : testRecommendations
+          ? testImpactReportVersion
+          : previousImpactReportVersion,
     runId,
     repositoryUrl,
     baseSha,

@@ -133,6 +133,8 @@ export function resolveTypeScriptDependencies(
   const dependencies: StaticDependency[] = [];
   const uncertainSizes: number[] = [];
   const expressions = new WeakMap<ts.Node, BindingResult>();
+  // Keep receiver edges in the graph, but compare only the selected member.
+  const namespaceReceivers = new WeakSet<ts.Node>();
   let confirmed = 0;
   let confirmedBytes = 0;
   let uncertainBytes = 0;
@@ -165,8 +167,12 @@ export function resolveTypeScriptDependencies(
     }
     for (let i = pending.length - 1; i >= 0; i -= 1) {
       const { node: access, receiver, name } = pending[i];
-      if (name === undefined) result = dynamic;
-      else if (result.status === "resolved" && "source" in result) {
+      if (name === undefined) {
+        if (result.status === "resolved" && "source" in result)
+          namespaceReceivers.add(unwrapExpression(receiver));
+        result = dynamic;
+      } else if (result.status === "resolved" && "source" in result) {
+        namespaceReceivers.add(unwrapExpression(receiver));
         result = resolveNamespaceMember(result, name);
       } else if (result.status === "resolved" || result === missingSymbol) {
         const receiverType = checker.getTypeAtLocation(receiver);
@@ -282,6 +288,22 @@ export function resolveTypeScriptDependencies(
         evidence: { kind: evidence, range: sourceRange(source, node) },
         ...endpoint,
       };
+      if (
+        owner &&
+        endpoint.status === "resolved" &&
+        binding.status === "resolved" &&
+        binding.sites &&
+        !namespaceReceivers.has(node)
+      ) {
+        dependency.bindingSites = binding.sites.map((site) => {
+          countStep();
+          const file = site.getSourceFile();
+          const path = sources.get(file);
+          if (!path) throw new Error("Binding site is outside the indexed sources.");
+          const line = file.getLineAndCharacterOfPosition(site.getStart(file)).line + 1;
+          return { path, line };
+        });
+      }
       append(dependency);
       if (binding.status !== "resolved" || (!typeOnly && isTypeOnlyBinding(binding)))
         return dependency;
@@ -628,7 +650,7 @@ export function resolveTypeScriptDependencies(
     return true;
   });
   return {
-    dependencyAnalyzerVersion: "typescript-dependencies-v5",
+    dependencyAnalyzerVersion: "typescript-dependencies-v6",
     dependencies: retained,
     dependencyEvidence: {
       confirmed,

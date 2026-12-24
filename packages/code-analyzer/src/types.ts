@@ -141,6 +141,8 @@ export type StaticDependency = {
   usage: "runtime" | "type-only";
   source: DependencyEndpoint;
   evidence: DependencyEvidence;
+  /** Import and re-export sites visited while resolving this declaration use. */
+  bindingSites?: readonly { path: string; line: number }[];
 } & (
   { status: "resolved"; target: DependencyEndpoint } | (DependencyUncertainty & { target?: never })
 );

@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
 
 import type { SourceRevision } from "@impactlens/code-analyzer";
 import { parserLimits } from "@impactlens/code-analyzer";
 import { DependencyGraphError, dependencyGraphIdentity } from "@impactlens/graph-engine";
 import type { DependencyGraph } from "@impactlens/graph-engine";
+import { analysisVersion } from "@impactlens/shared/analysis";
 import type { createDatabase, DatabaseTransaction } from "@impactlens/shared/database";
 
 import { validateRouteIndex } from "./comparison-route-impact.js";
@@ -19,6 +21,7 @@ type SnapshotMetadata = Pick<
   | "testFiles"
   | "testStems"
   | "dependencyEvidence"
+  | "bindingUses"
   | "skipped"
   | "diagnostics"
   | "diagnosticsTruncated"
@@ -39,6 +42,15 @@ export type SnapshotLookup =
   | { status: "invalid"; invalid: InvalidSnapshot };
 
 export type SnapshotPublication = { row: SnapshotRow; invalid?: InvalidSnapshot };
+
+const bindingUsesSchema = z.array(
+  z.object({
+    sourceId: z.string(),
+    start: z.int().nonnegative(),
+    end: z.int().positive(),
+    sites: z.array(z.object({ path: z.string(), line: z.int().positive() })).min(1),
+  }),
+);
 
 const maxMetadataBytes = 8 * 1024 * 1024;
 
@@ -134,6 +146,12 @@ async function readRevisionSnapshot(
     const metadata = JSON.parse(saved.metadata) as SnapshotMetadata;
     const revision = { ...metadata, graph };
     if (
+      (key.analyzerVersion === analysisVersion && !metadata.bindingUses) ||
+      (metadata.bindingUses !== undefined &&
+        (!bindingUsesSchema.safeParse(metadata.bindingUses).success ||
+          metadata.bindingUses.some(
+            (use) => graph.nodes.get(use.sourceId)?.kind !== "symbol" || use.end <= use.start,
+          ))) ||
       !Array.isArray(metadata.inputs.omissions) ||
       !Array.isArray(metadata.skipped) ||
       !Array.isArray(metadata.diagnostics) ||

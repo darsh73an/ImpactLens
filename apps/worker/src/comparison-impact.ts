@@ -1,10 +1,24 @@
+import { createHash } from "node:crypto";
+import type { StaticDependency } from "@impactlens/code-analyzer";
 import { timeStage } from "./analysis-timing.js";
 import type { AnalysisTimings } from "./analysis-timing.js";
 import { traceImpact } from "@impactlens/graph-engine";
-import type { DependencyGraph, GraphNode, ImpactOptions } from "@impactlens/graph-engine";
+import type {
+  DependencyGraph,
+  GraphNode,
+  GraphEdge,
+  ImpactOptions,
+} from "@impactlens/graph-engine";
 
-import type { ChangedFile, ExactDiff, LineRange } from "./diff-types.js";
+import type { ChangedFile, DiffHunk, ExactDiff, LineRange } from "./diff-types.js";
 
+export type BindingUse = {
+  sourceId: string;
+  start: number;
+  end: number;
+  sites: NonNullable<StaticDependency["bindingSites"]>;
+};
+export type RevisionGraph = DependencyGraph & { bindingUses?: readonly BindingUse[] };
 type Side = "base" | "head";
 type SymbolNode = Extract<GraphNode, { kind: "symbol" }>;
 type ModuleNode = Extract<GraphNode, { kind: "module" }>;
@@ -119,10 +133,133 @@ function bindingTarget(graph: DependencyGraph, node: SymbolNode) {
   return edge && target ? { key: target.key, usage: edge.usage } : undefined;
 }
 
+function bindingHunk(hunks: readonly DiffHunk[], side: "old" | "new", line: number) {
+  let low = 0;
+  let high = hunks.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const range = hunks[middle][side];
+    if (range.start + range.count <= line) low = middle + 1;
+    else high = middle;
+  }
+  const hunk = hunks.at(low);
+  return hunk && hunk[side].start <= line ? hunk : undefined;
+}
+
+type ResolvedUse = {
+  edge: GraphEdge;
+  target: GraphNode;
+  sites: BindingUse["sites"];
+};
+
+function resolvedUses(graph: RevisionGraph) {
+  const uses = new Map<string, ResolvedUse>();
+  const sites = new Map(
+    graph.bindingUses?.map((use) => [[use.sourceId, use.start, use.end].join(":"), use.sites]),
+  );
+  for (const edge of graph.edges) {
+    if (edge.evidence.kind === "export-binding") continue;
+    const { start, end } = edge.evidence.range;
+    const origin = sites.get([edge.sourceId, start.offset, end.offset].join(":"));
+    if (!origin) continue;
+    const source = graph.nodes.get(edge.sourceId);
+    const target = graph.nodes.get(edge.targetId);
+    if (source?.kind !== "symbol" || !target) continue;
+    const content = source.symbol.correspondence?.content;
+    if (!content) continue;
+    // Relative offsets survive insertions above the declaration and distinguish sibling uses.
+    const offset = start.offset - source.symbol.range.start.offset;
+    const key = JSON.stringify([
+      source.key,
+      content,
+      edge.kind,
+      edge.evidence.kind,
+      offset,
+      end.offset - start.offset,
+    ]);
+    uses.set(key, { edge, target, sites: origin });
+  }
+  return uses;
+}
+
+// Keep the actual pinned dependency in the witness, including aliases in the same file.
+function bindingEvidence(use: ResolvedUse) {
+  const { target, edge } = use;
+  return {
+    path: target.path,
+    id: target.id,
+    ...(target.kind === "symbol" && { name: target.symbol.name }),
+    usage: edge.usage,
+    kind: edge.kind,
+    edgeId: edge.id,
+  };
+}
+
+export type ComparisonEdge = GraphEdge & {
+  binding?: {
+    base: ReturnType<typeof bindingEvidence>;
+    head: ReturnType<typeof bindingEvidence>;
+    hunk: DiffHunk;
+  };
+};
+
+/** Add only comparison-local links from unchanged uses to the edited import or barrel. */
+function withRetargetedUses(
+  base: RevisionGraph,
+  head: RevisionGraph,
+  files: Map<string, IndexedFile>,
+  changed: Map<string, ChangedNode>,
+  hunks: Map<string, readonly DiffHunk[]>,
+) {
+  if (!base.bindingUses?.length || !head.bindingUses?.length || !hunks.size) return head;
+  const previous = resolvedUses(base);
+  const additions = new Map<string, GraphEdge[]>();
+  for (const [key, use] of resolvedUses(head)) {
+    const before = previous.get(key);
+    if (!before || changed.has(use.edge.sourceId)) continue;
+    if (before.target.key === use.target.key && before.edge.usage === use.edge.usage) continue;
+
+    // Both resolutions must pass through the same edited hunk, even if the use moved.
+    const oldSites = new Set(
+      before.sites.map(({ path, line }) => bindingHunk(hunks.get(path) ?? [], "old", line)),
+    );
+    for (const { path, line } of use.sites) {
+      const hunk = bindingHunk(hunks.get(path) ?? [], "new", line);
+      const module = files.get(path)?.module;
+      if (!hunk || !oldSites.has(hunk) || !module || !changed.has(module.id)) continue;
+      // A use references the edited binding. Its actual call or reference targets are
+      // recorded separately because the edited module itself may not be callable.
+      const edge: ComparisonEdge = {
+        ...use.edge,
+        kind: "REFERENCES",
+        evidence: { kind: "reference", range: use.edge.evidence.range },
+        id: createHash("sha256")
+          .update(JSON.stringify([base.id, head.id, module.id, before.edge.id, use.edge.id]))
+          .digest("hex"),
+        targetId: module.id,
+        binding: { base: bindingEvidence(before), head: bindingEvidence(use), hunk },
+      };
+      const list = additions.get(module.id) ?? [];
+      list.push(edge);
+      additions.set(module.id, list);
+      break;
+    }
+  }
+  if (!additions.size) return head;
+  const incoming = new Map(head.incoming);
+  for (const [id, edges] of additions) {
+    incoming.set(
+      id,
+      [...(incoming.get(id) ?? []), ...edges].sort((a, b) => compareText(a.id, b.id)),
+    );
+  }
+  return { ...head, incoming };
+}
+
 /** Map an exact diff using graphs indexed under the canonical repository URL. */
 export function analyzeComparisonImpact(
   { repositoryUrl, baseSha, headSha, files }: ExactDiff,
-  { base, head }: { base: DependencyGraph; head: DependencyGraph },
+  { base, head }: { base: RevisionGraph; head: RevisionGraph },
   options?: ImpactOptions,
   timings?: AnalysisTimings,
 ) {
@@ -140,6 +277,7 @@ export function analyzeComparisonImpact(
   const indexes = { base: fileIndex(base), head: fileIndex(head) };
   const changed = { base: new Map<string, ChangedNode>(), head: new Map<string, ChangedNode>() };
   const omissions: MappingOmission[] = [];
+  const hunks = new Map<string, readonly DiffHunk[]>();
 
   function unchangedExportBinding(node: SymbolNode, previous: SymbolNode | undefined) {
     if (!previous) return false;
@@ -208,6 +346,7 @@ export function analyzeComparisonImpact(
     }
 
     const path = change.new.path;
+    hunks.set(path, change.lines.hunks);
     const next = indexed("head", path);
     const previous = oldRanges.length
       ? indexed("base", path)
@@ -291,7 +430,10 @@ export function analyzeComparisonImpact(
   }
 
   const baseResult = analyze("base", base);
-  const headResult = analyze("head", head);
+  const headResult = analyze(
+    "head",
+    withRetargetedUses(base, head, indexes.head, changed.head, hunks),
+  );
   return {
     repositoryUrl,
     baseSha,

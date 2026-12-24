@@ -2,6 +2,7 @@ import type { AnalysisTimings } from "./analysis-timing.js";
 import type { ApiRoute, RouteIndex, RouteSource } from "@impactlens/code-analyzer";
 import type { DependencyGraph, ImpactOptions, ImpactPath } from "@impactlens/graph-engine";
 
+import type { ComparisonEdge, RevisionGraph } from "./comparison-impact.js";
 import { analyzeComparisonImpact } from "./comparison-impact.js";
 import type { ChangedFile, ExactDiff, LineRange } from "./diff-types.js";
 
@@ -365,7 +366,17 @@ function mapRevision(
           break;
         }
         const path = paths.get(id);
-        const change = path && roots.get(path.startId);
+        if (!path) continue;
+        const first: ComparisonEdge | undefined = path.steps.at(0)?.edge;
+        const hunk = first?.binding?.hunk;
+        const root = roots.get(path.startId);
+        const change =
+          hunk && root?.head && root.base
+            ? {
+                base: { path: root.base.path, range: hunk.old },
+                head: { path: root.head.path, range: hunk.new },
+              }
+            : root;
         if (change && (!handlerImpact?.path || path.distance < handlerImpact.path.distance)) {
           handlerImpact = { handler, path, change };
         }
@@ -399,7 +410,7 @@ function mapRevision(
 /** Project Day 17's revision-local symbol witnesses onto public endpoint registrations. */
 export function analyzeComparisonRouteImpact(
   diff: ExactDiff,
-  graphs: { base: DependencyGraph; head: DependencyGraph },
+  graphs: { base: RevisionGraph; head: RevisionGraph },
   indexes: { base: RouteIndex; head: RouteIndex },
   options?: ImpactOptions,
   timings?: AnalysisTimings,
