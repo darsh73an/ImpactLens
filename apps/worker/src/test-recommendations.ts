@@ -122,7 +122,12 @@ function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: Repor
 
   function addRuntimeSymbol(id: string) {
     const node = graph?.nodes.get(id);
-    if (node?.kind === "symbol" && sourceStem(node.path) && isRuntimeSymbol(node.symbol))
+    if (
+      node?.kind === "symbol" &&
+      !index.has(node.path) &&
+      sourceStem(node.path) &&
+      isRuntimeSymbol(node.symbol)
+    )
       runtimeSymbols.add(id);
   }
 
@@ -141,7 +146,7 @@ function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: Repor
     ["changedSymbols", "changed-symbol"],
   ] as const) {
     for (const [offset, { id, path }] of revision[key].entries()) {
-      if (testSourceStem(path)) continue;
+      if (index.has(path)) continue;
       const finding = `/revisions/${side}/${key}/${String(offset)}`;
       const node = graph?.nodes.get(id);
       const usage =
@@ -164,7 +169,7 @@ function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: Repor
     for (const [offset, { path, shortestPath, runtimePath }] of revision[key].entries()) {
       const witness = runtimePath ?? shortestPath;
       const root = graph?.nodes.get(witness.startId);
-      if (!root || testSourceStem(root.path) || testSourceStem(path)) continue;
+      if (!root || index.has(root.path) || index.has(path)) continue;
       const nodeId = kind === "affected-file" ? modules.get(path)?.id : witness.nodeId;
       if (!nodeId) continue;
       const finding = `/revisions/${side}/${key}/${String(offset)}`;
@@ -183,7 +188,7 @@ function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: Repor
       if (
         handler.role !== "handler" ||
         endpoints.has(id) ||
-        testSourceStem(graph?.nodes.get(id)?.path ?? "")
+        index.has(graph?.nodes.get(id)?.path ?? "")
       )
         continue;
       const target = targets.get(id)?.find(({ usage }) => usage === "runtime");
@@ -209,7 +214,7 @@ function analyzeRevisionTests(side: Side, revision: ImpactRevision, input: Repor
     for (const edge of outgoing) {
       const matches = targets.get(edge.targetId);
       const target = graph?.nodes.get(edge.targetId);
-      if (!matches || !target) continue;
+      if (!matches || !target || index.has(target.path)) continue;
       dependencies.set(edge.id, { sourcePath: source.path, targetPath: target.path, edge });
       for (const match of matches) {
         if (match.kind === "affected-endpoint-handler" && edge.usage !== "runtime") continue;

@@ -236,6 +236,7 @@ export interface RouteAnalyzer<
     revision: SourceRevision,
     additionalRootPaths?: readonly string[],
     excludeTestRoutes?: boolean,
+    legacyConstruction?: boolean,
   ) => Promise<Result & SymbolIndex & DependencyIndex & RouteIndex>;
 }
 
@@ -302,6 +303,7 @@ export type CompilerRequest = {
   operation?: "dependencies" | "routes";
   additionalRootPaths?: readonly string[];
   excludeTestRoutes?: boolean;
+  legacyConstruction?: boolean;
 };
 
 export type CompilerResult =

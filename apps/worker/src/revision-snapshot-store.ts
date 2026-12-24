@@ -5,7 +5,7 @@ import type { SourceRevision } from "@impactlens/code-analyzer";
 import { parserLimits } from "@impactlens/code-analyzer";
 import { DependencyGraphError, dependencyGraphIdentity } from "@impactlens/graph-engine";
 import type { DependencyGraph } from "@impactlens/graph-engine";
-import { analysisVersion } from "@impactlens/shared/analysis";
+import { usesTestRouteExclusions } from "@impactlens/shared/analysis";
 import type { createDatabase, DatabaseTransaction } from "@impactlens/shared/database";
 
 import { validateRouteIndex } from "./comparison-route-impact.js";
@@ -58,7 +58,9 @@ function metadataChecksum(key: RevisionSnapshotKey, graph: DependencyGraph, meta
   return createHash("sha256")
     .update(
       JSON.stringify([
-        key.analyzerVersion === analysisVersion ? "revision-snapshot-v2" : "revision-snapshot-v1",
+        usesTestRouteExclusions(key.analyzerVersion)
+          ? "revision-snapshot-v2"
+          : "revision-snapshot-v1",
         key.repositoryId,
         key.commitSha,
         key.analyzerVersion,
@@ -146,7 +148,7 @@ async function readRevisionSnapshot(
     const metadata = JSON.parse(saved.metadata) as SnapshotMetadata;
     const revision = { ...metadata, graph };
     if (
-      (key.analyzerVersion === analysisVersion &&
+      (usesTestRouteExclusions(key.analyzerVersion) &&
         (!metadata.bindingUses ||
           metadata.routes.routeAnalyzerVersion !== "typescript-routes-v4" ||
           !Array.isArray(metadata.routes.middlewarePrefixes))) ||

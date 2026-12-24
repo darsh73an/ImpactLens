@@ -18,7 +18,8 @@ export const dependencyImpactAnalysisVersion = "impact-analysis-v5";
 export const labelledImpactAnalysisVersion = "impact-analysis-v6";
 export const projectImpactAnalysisVersion = "impact-analysis-v7";
 export const bindingImpactAnalysisVersion = "impact-analysis-v8";
-export const analysisVersion = "impact-analysis-v9";
+export const testRouteImpactAnalysisVersion = "impact-analysis-v9";
+export const analysisVersion = "impact-analysis-v10";
 export const previousImpactReportVersion = "impact-report-v1";
 export const testImpactReportVersion = "impact-report-v2";
 export const labelledImpactReportVersion = "impact-report-v3";
@@ -38,13 +39,25 @@ export const defaultTestDiscovery = {
 } as const;
 const legacyAnalysisConfigHash = sha256(JSON.stringify({}));
 const projectAnalysisConfigHash = sha256(JSON.stringify({ testDiscovery: defaultTestDiscovery }));
-export const analysisConfigHash = sha256(
+const testRouteConfigHash = sha256(
   JSON.stringify({ testDiscovery: defaultTestDiscovery, excludeTestRoutes: true }),
 );
 
+export const analysisConfigHash = sha256(
+  JSON.stringify({
+    testDiscovery: defaultTestDiscovery,
+    excludeTestRoutes: true,
+    constructionImpact: true,
+  }),
+);
+
+export function usesTestRouteExclusions(version: string) {
+  return version === analysisVersion || version === testRouteImpactAnalysisVersion;
+}
+
 export function usesProjectAnalysis(version: string) {
   return (
-    version === analysisVersion ||
+    usesTestRouteExclusions(version) ||
     version === bindingImpactAnalysisVersion ||
     version === projectImpactAnalysisVersion
   );
@@ -52,6 +65,7 @@ export function usesProjectAnalysis(version: string) {
 
 export function analysisConfigurationHash(version: string) {
   if (version === analysisVersion) return analysisConfigHash;
+  if (version === testRouteImpactAnalysisVersion) return testRouteConfigHash;
   return usesProjectAnalysis(version) ? projectAnalysisConfigHash : legacyAnalysisConfigHash;
 }
 export const analysisIdPattern = /^analysis-[0-9a-f]{64}(?![\s\S])/;

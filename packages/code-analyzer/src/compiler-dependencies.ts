@@ -118,11 +118,24 @@ function hasDeclareModifier(node: ts.ClassLikeDeclaration) {
   );
 }
 
+function constructedClass(node: ts.Node) {
+  if (ts.isClassLike(node)) return node;
+  const expression = ts.isExportAssignment(node)
+    ? node.expression
+    : ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)
+      ? node.initializer
+      : undefined;
+  if (!expression) return;
+  const value = unwrapExpression(expression);
+  if (ts.isClassExpression(value)) return value;
+}
+
 export function resolveTypeScriptDependencies(
   program: ts.Program,
   host: CompilerResolutionHost,
   declarations: ReadonlyMap<ts.Node, SourceSymbol>,
   sources: ReadonlyMap<ts.SourceFile, string>,
+  legacyConstruction = false,
 ): DependencyIndex {
   const { checker, resolve, resolveNamespaceMember, countStep } = createBindingResolver(
     program,
@@ -135,6 +148,28 @@ export function resolveTypeScriptDependencies(
   const expressions = new WeakMap<ts.Node, BindingResult>();
   // Keep receiver edges in the graph, but compare only the selected member.
   const namespaceReceivers = new WeakSet<ts.Node>();
+  const initializers = new WeakMap<ts.ClassLikeDeclaration, SourceSymbol[]>();
+
+  function constructionTargets(node: ts.ClassLikeDeclaration) {
+    const cached = initializers.get(node);
+    if (cached) return cached;
+    const targets: SourceSymbol[] = [];
+    for (const member of node.members) {
+      countStep();
+      const symbol = declarations.get(member);
+      if (symbol?.declarationSpace !== "runtime") continue;
+      if (
+        (ts.isConstructorDeclaration(member) && member.body) ||
+        (ts.isPropertyDeclaration(member) &&
+          member.initializer &&
+          !ts.getModifiers(member)?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword))
+      ) {
+        targets.push(symbol);
+      }
+    }
+    initializers.set(node, targets);
+    return targets;
+  }
   let confirmed = 0;
   let confirmedBytes = 0;
   let uncertainBytes = 0;
@@ -231,6 +266,7 @@ export function resolveTypeScriptDependencies(
       typeOnly: boolean,
       binding: BindingResult,
     ) {
+      let construction: ts.ClassLikeDeclaration | undefined;
       let endpoint:
         | Pick<Extract<StaticDependency, { status: "resolved" }>, "status" | "target">
         | DependencyUncertainty;
@@ -261,6 +297,8 @@ export function resolveTypeScriptDependencies(
               ? implementations[0]
               : undefined;
         const target = targetNode && declarations.get(targetNode);
+        if (!legacyConstruction && evidence === "construct" && targetNode)
+          construction = constructedClass(targetNode);
         if (candidates.length > 1 && !targetNode) endpoint = ambiguous;
         else if (
           kind === "EXTENDS" &&
@@ -305,6 +343,21 @@ export function resolveTypeScriptDependencies(
         });
       }
       append(dependency);
+      // Keep the callee span for binding comparisons. The full new expression
+      // witnesses execution of the instance members at this site only.
+      if (construction && endpoint.status === "resolved" && ts.isNewExpression(node.parent)) {
+        const range = sourceRange(source, node.parent);
+        for (const member of constructionTargets(construction)) {
+          append({
+            kind: "CALLS",
+            usage: "runtime",
+            source: dependency.source,
+            evidence: { kind: "construct", range },
+            status: "resolved",
+            target: { path: member.path, symbolId: member.id },
+          });
+        }
+      }
       if (binding.status !== "resolved" || (!typeOnly && isTypeOnlyBinding(binding)))
         return dependency;
       for (const alias of binding.namedExports ?? []) {
@@ -650,7 +703,9 @@ export function resolveTypeScriptDependencies(
     return true;
   });
   return {
-    dependencyAnalyzerVersion: "typescript-dependencies-v6",
+    dependencyAnalyzerVersion: legacyConstruction
+      ? "typescript-dependencies-v6"
+      : "typescript-dependencies-v7",
     dependencies: retained,
     dependencyEvidence: {
       confirmed,

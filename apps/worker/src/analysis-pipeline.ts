@@ -7,6 +7,7 @@ import {
   analysisVersion,
   bindingImpactAnalysisVersion,
   usesProjectAnalysis,
+  usesTestRouteExclusions,
   dependencyImpactAnalysisVersion,
   labelledImpactAnalysisVersion,
   testImpactAnalysisVersion,
@@ -76,7 +77,8 @@ async function analyzeRevision(
       files,
       revision,
       testRoots,
-      version === analysisVersion,
+      usesTestRouteExclusions(version),
+      version !== analysisVersion,
     );
     analysis = indexTests
       ? {
@@ -140,7 +142,7 @@ async function analyzeRevision(
       ),
     );
     const bindingUses =
-      version === analysisVersion || version === bindingImpactAnalysisVersion
+      usesTestRouteExclusions(version) || version === bindingImpactAnalysisVersion
         ? analysis.dependencies.flatMap(({ source, evidence, bindingSites }) =>
             source.symbolId && bindingSites
               ? [

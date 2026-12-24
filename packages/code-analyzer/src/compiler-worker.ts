@@ -7,8 +7,14 @@ import type { CompilerReply, CompilerRequest } from "./types.js";
 if (parentPort) {
   let reply: CompilerReply;
   try {
-    const { files, revision, operation, additionalRootPaths, excludeTestRoutes } =
-      workerData as CompilerRequest;
+    const {
+      files,
+      revision,
+      operation,
+      additionalRootPaths,
+      excludeTestRoutes,
+      legacyConstruction,
+    } = workerData as CompilerRequest;
     const project = createTypeScriptProject(files, additionalRootPaths);
     reply = {
       result: describeTypeScriptProject(
@@ -16,6 +22,7 @@ if (parentPort) {
         revision,
         operation,
         excludeTestRoutes ? additionalRootPaths : undefined,
+        legacyConstruction,
       ),
     };
   } catch (error) {

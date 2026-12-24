@@ -1463,3 +1463,223 @@ app.use(() => 1);
   ]);
   expect(result.riskAssessment.severityFloors).toMatchObject([{ reason: "breaking-public-api" }]);
 });
+
+it.each(["constructor() { const initial = value(); }", "field = value();"])(
+  "IL-05 propagates %s through construction to a handler and endpoint",
+  async (member) => {
+    const files = (value: number) =>
+      sourceFiles([
+        { path: "logic.ts", text: `export function value() { return ${String(value)}; }` },
+        {
+          path: "client.ts",
+          text: `import { value } from "./logic";
+export class Client { ${member} }`,
+        },
+        {
+          path: activeRoute,
+          text: `import { Client as Service } from "../../../client";
+export function GET() { return new Service(); }`,
+        },
+        { path: "client.test.ts", text: 'import { GET } from "./app/api/current/route"; GET();' },
+      ]);
+    const result = await analyzeComparisonSources(
+      { ...diff, files: [replaceLine("logic.ts", 1)] },
+      { base: files(1), head: files(2) },
+      typeScriptAnalyzer,
+    );
+    const head = result.revisions.head;
+    expect(symbolLabels(head)).toContainEqual(["GET", 2, "runtime"]);
+    const path = head.affectedEndpoints[0]?.handlerImpact?.path;
+    if (!path) throw new Error("Missing construction witness");
+    expect(evidenceLabels(head, path)).toEqual([
+      ["client.ts", 2, "CALLS"],
+      [activeRoute, 2, "CALLS"],
+    ]);
+    expect(head.affectedEndpoints).toMatchObject([
+      { route: { path: "/api/current" }, handlerImpact: { distance: 2 } },
+    ]);
+    expect(result.riskFactors.D.evidence.confirmedEndpoints).toBe(1);
+    expect(result.testRecommendations?.recommendations).toMatchObject([
+      { path: "client.test.ts", relationship: "confirmed" },
+    ]);
+  },
+);
+
+it("IL-06 scores equivalent pinned test inventories equally and excludes test targets", async () => {
+  async function compare(path: string, custom: boolean) {
+    const files = (value: number) =>
+      sourceFiles([
+        ...(custom ? [{ path: "impactlens.tests.json", text: '{"suffixes":[".check"]}' }] : []),
+        { path: "logic.ts", text: `export function value() { return ${String(value)}; }` },
+        {
+          path: "reader.ts",
+          text: 'import { value } from "./logic"; export function read() { return value(); }',
+        },
+        {
+          path,
+          text: `import { value } from "./logic";
+function verify() { return value(); }`,
+        },
+      ]);
+    return analyzeComparisonSources(
+      { ...diff, files: [replaceLine("logic.ts", 1)] },
+      { base: files(1), head: files(2) },
+      typeScriptAnalyzer,
+    );
+  }
+  const standard = await compare("logic.test.ts", false);
+  const custom = await compare("logic.check.ts", true);
+  expect(standard.riskFactors.T).toMatchObject({
+    score: 50,
+    evidence: { eligibleSymbols: 2, linkedSymbols: 1 },
+  });
+  expect(custom.riskFactors.T).toEqual(standard.riskFactors.T);
+  expect(custom.riskAssessment).toEqual(standard.riskAssessment);
+  expect(custom.testRecommendations?.gap.targets.map(({ symbolId }) => symbolId)).toEqual(
+    standard.testRecommendations?.gap.targets.map(({ symbolId }) => symbolId),
+  );
+  expect(custom.testRecommendations?.recommendations[0].reasons.map(({ kind }) => kind)).toEqual(
+    standard.testRecommendations?.recommendations[0].reasons.map(({ kind }) => kind),
+  );
+});
+
+it("IL-06 excludes a changed custom test from its own recommendations", async () => {
+  const path = "suite.check.ts";
+  const files = (value: number) =>
+    sourceFiles([
+      { path: "impactlens.tests.json", text: '{"suffixes":[".check"]}' },
+      { path, text: `function verify() { return ${String(value)}; }\nverify();` },
+    ]);
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine(path, 1)] },
+    { base: files(1), head: files(2) },
+    typeScriptAnalyzer,
+  );
+  expect(result.testRecommendations?.recommendations).toEqual([]);
+  expect(result.testRecommendations?.gap.targets).toEqual([]);
+});
+
+it("IL-05 limits construction to eager instance work and preserves uncertain and type-only uses", async () => {
+  const files = (value: number) =>
+    sourceFiles([
+      { path: "logic.ts", text: `export function value() { return ${String(value)}; }` },
+      {
+        path: "client.ts",
+        text: `import { value } from "./logic";
+export class Client {
+  static shared = value();
+  method() { return value(); }
+  callback = () => value();
+  constructor() { const deferred = () => value(); }
+  field!: typeof value;
+}
+export class Other { field = value(); }`,
+      },
+      {
+        path: activeRoute,
+        text: `import { Client } from "../../../client";
+import type { Other } from "../../../client";
+export function GET() { return new Client(); }
+export function POST() { return new Other(); }
+export function PUT() { return new (selectClass())(); }
+export function PATCH() { return new Missing(); }`,
+      },
+    ]);
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine("logic.ts", 1)] },
+    { base: files(1), head: files(2) },
+    typeScriptAnalyzer,
+  );
+  const head = result.revisions.head;
+  expect(symbolLabels(head)).toContainEqual(["field", 1, "type-only"]);
+  expect(symbolLabels(head)).toContainEqual(["method", 1, "runtime"]);
+  expect(head.affectedEndpoints).toEqual([]);
+  expect(result.riskFactors.D.evidence.confirmedEndpoints).toBe(0);
+  const uncertain = [...head.observations.unresolved, ...head.observations.dynamic].flatMap(
+    (entry) =>
+      entry.kind === "dependency" && entry.observation.evidence.kind === "construct"
+        ? [entry.observation.reason]
+        : [],
+  );
+  expect(uncertain.sort()).toEqual(["missing-symbol", "runtime-expression", "type-only-binding"]);
+});
+
+it("IL-05 follows a namespace class expression and only the executable overload", async () => {
+  const files = (value: number) =>
+    sourceFiles([
+      { path: "logic.ts", text: `export function value() { return ${String(value)}; }` },
+      {
+        path: "client.ts",
+        text: `import { value } from "./logic";
+export const Client = class {
+  constructor();
+  constructor(input = value()) {}
+  #initial = value();
+};`,
+      },
+      {
+        path: activeRoute,
+        text: `import * as lib from "../../../client";
+export function GET() { return new lib.Client(); }`,
+      },
+    ]);
+  const result = await analyzeComparisonSources(
+    { ...diff, files: [replaceLine("logic.ts", 1)] },
+    { base: files(1), head: files(2) },
+    typeScriptAnalyzer,
+  );
+  const head = result.revisions.head;
+  expect(symbolLabels(head)).toContainEqual(["GET", 2, "runtime"]);
+  expect(head.affectedEndpoints).toHaveLength(1);
+  const index = await typeScriptAnalyzer.resolveDependencies(files(2).files, {
+    repositoryId: diff.repositoryUrl,
+    commitSha: headSha,
+  });
+  const targets = index.dependencies.flatMap((dep) => {
+    if (dep.status !== "resolved" || dep.evidence.kind !== "construct") return [];
+    const symbol = index.symbols.find(({ id }) => id === dep.target.symbolId);
+    return [[symbol?.name, symbol?.declarationSpace]];
+  });
+  expect(targets).toEqual([
+    ["Client", "runtime"],
+    ["constructor", "runtime"],
+    ["#initial", "runtime"],
+  ]);
+});
+
+it("IL-06 uses the inventory at each pin for changed declarations and heuristic stems", async () => {
+  const path = "cases/service.ts";
+  const files = (directory: string, value: number) =>
+    sourceFiles([
+      { path: "impactlens.tests.json", text: JSON.stringify({ directories: [directory] }) },
+      {
+        path: value === 1 ? path : "cases/new.ts",
+        text: `export function service() { return ${String(value)}; }`,
+      },
+      { path: "cases/service.test.ts", text: "export function check() {}" },
+    ]);
+  const result = await analyzeComparisonSources(
+    {
+      ...diff,
+      files: [
+        changedFile({ kind: "deleted", old: fileVersion(path, "1"), new: null }, [
+          { old: { start: 1, count: 1 }, new: { start: 0, count: 0 } },
+        ]),
+        changedFile({ kind: "added", old: null, new: fileVersion("cases/new.ts", "2") }, [
+          { old: { start: 0, count: 0 }, new: { start: 1, count: 1 } },
+        ]),
+        {
+          ...replaceLine("impactlens.tests.json", 1),
+          analysis: { status: "skipped", reason: "unsupported_extension" },
+        },
+      ],
+    },
+    { base: files("checks", 1), head: files("cases", 2) },
+    typeScriptAnalyzer,
+  );
+  expect(result.testRecommendations?.recommendations).toMatchObject([
+    { path: "cases/service.test.ts", relationship: "heuristic", reasons: [{ side: "base" }] },
+  ]);
+  expect(result.testRecommendations?.gap.targets).toEqual([]);
+  expect(result.riskFactors.T.evidence?.eligibleSymbols).toBe(0);
+});

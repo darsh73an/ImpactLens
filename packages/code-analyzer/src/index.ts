@@ -103,6 +103,7 @@ async function analyze(
   additionalRootPaths?: readonly string[],
   waitForCompiler = false,
   excludeTestRoutes = false,
+  legacyConstruction = false,
 ) {
   if (parsing) {
     if (!waitForCompiler || compilerWaiters.length >= maxCoordinatedCompilerRequests - 1)
@@ -119,13 +120,14 @@ async function analyze(
       sourceLimit("source-files", additionalRootPaths.length, parserLimits.maxFiles);
     }
     if (!additionalRootPaths?.length)
-      return await runCompiler({ files: selected, revision, operation });
+      return await runCompiler({ files: selected, revision, operation, legacyConstruction });
     const requestedRoots = new Set(additionalRootPaths);
     return await runCompiler({
       files: selected,
       revision,
       operation,
       excludeTestRoutes,
+      legacyConstruction,
       additionalRootPaths: selected
         .filter(({ path }) => requestedRoots.has(path) && supportedSource(path))
         .map(({ path }) => path),
@@ -166,6 +168,7 @@ async function identifyRoutes(
   additionalRootPaths?: readonly string[],
   waitForCompiler = false,
   excludeTestRoutes = false,
+  legacyConstruction = false,
 ) {
   const result = await analyze(
     files,
@@ -174,14 +177,22 @@ async function identifyRoutes(
     additionalRootPaths,
     waitForCompiler,
     excludeTestRoutes,
+    legacyConstruction,
   );
   if (!("routes" in result)) throw new SourceParseError("PARSER_FAILED");
   return result;
 }
 
 export const identifyRoutesWithCompilerQueue: RouteAnalyzer<TypeScriptParseResult>["identifyRoutes"] =
-  (files, revision, additionalRootPaths, excludeTestRoutes) =>
-    identifyRoutes(files, revision, additionalRootPaths, true, excludeTestRoutes);
+  (files, revision, additionalRootPaths, excludeTestRoutes, legacyConstruction) =>
+    identifyRoutes(
+      files,
+      revision,
+      additionalRootPaths,
+      true,
+      excludeTestRoutes,
+      legacyConstruction,
+    );
 
 export const typeScriptAnalyzer: RouteAnalyzer<TypeScriptParseResult> = {
   supports: supportedSource,
@@ -200,6 +211,13 @@ export const typeScriptAnalyzer: RouteAnalyzer<TypeScriptParseResult> = {
     }
     return result;
   },
-  identifyRoutes: (files, revision, additionalRootPaths, excludeTestRoutes) =>
-    identifyRoutes(files, revision, additionalRootPaths, false, excludeTestRoutes),
+  identifyRoutes: (files, revision, additionalRootPaths, excludeTestRoutes, legacyConstruction) =>
+    identifyRoutes(
+      files,
+      revision,
+      additionalRootPaths,
+      false,
+      excludeTestRoutes,
+      legacyConstruction,
+    ),
 };

@@ -18,7 +18,11 @@ it("round-trips all symbol and dependency records from the compiled analyzer int
   );
 
   expect(graph.nodes.size).toBe(40);
-  expect(graph.edges.length + graph.uncertain.length).toBe(76);
+  expect(graph.edges.length + graph.uncertain.length).toBe(77);
+  const constructs = graph.edges.filter(({ evidence }) => evidence.kind === "construct");
+  expect(
+    constructs.map(({ targetId }) => result.symbols.find(({ id }) => id === targetId)?.name).sort(),
+  ).toEqual(["Report", "label"]);
   for (const symbol of result.symbols) {
     expect(graph.nodes.get(symbol.id)).toMatchObject({
       path: symbol.path,

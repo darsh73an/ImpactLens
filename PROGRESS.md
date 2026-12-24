@@ -6,8 +6,8 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 43, COMPLETED
-- **Current milestone** — IL-03 and IL-04 Express middleware and test-only contracts
+- **Current day** — Day 44, COMPLETED
+- **Current milestone** — IL-05 and IL-06 construction impact and pinned test inventory
 - **Day 40 acceptance** — Live GitHub OAuth and two-account verification remain pending. [Owner acceptance steps](README.md#verify-github-sign-in)
 - **Last updated:** 2026-12-24
 
@@ -160,7 +160,8 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 41 | Worker compiler coordination | IL-01 | COMPLETED |
 | 42 | Import retargeting | IL-02 | COMPLETED |
 | 43 | Express middleware and test-only contracts | IL-03, IL-04 | COMPLETED |
-| 44 | — | — | NOT STARTED |
+| 44 | Construction impact and pinned test inventory | IL-05, IL-06 | COMPLETED |
+| 45 | — | — | NOT STARTED |
 
 ---
 
@@ -994,3 +995,21 @@ The coordinated repeat ran one burst at each concurrency setting from 1 through 
 **Verification.** Node 22.23.5 ran `npm test -- --maxWorkers=1 --reporter=verbose` in 168.89 seconds. All **593 tests across 41 files** passed, including **62 service-backed tests across seven files**, with zero failures or skips. All 11 migrations applied to each of three marked disposable PostgreSQL 18.7 databases in UTC. Redis 8.0.5 ran on a dedicated loopback port. Both services stopped, their ports closed and the temporary data was removed. Development data was preserved.
 
 **Quality gates.** Lint, typecheck, formatting, production build and `git diff --check` passed. Day 44 is **NOT STARTED**. Day 40 still awaits live GitHub OAuth and two-account acceptance.
+
+### Day 44 checkpoint — COMPLETED
+
+**Baseline.** On `3908550`, the compiled analyzer and report pipeline traced a changed `value` function to the constructor and its local `initial` declaration, or to the instance field in the second fixture. Neither comparison reached `GET`. For the same production code, `logic.test.ts` yielded one linked declaration out of two and a test gap of 50. Renaming the test to `logic.check.ts` and enabling the suffix counted its unlinked `verify` declaration, raising the gap to 66.67. A changed `suite.check.ts` also recommended itself through its local call to `verify`.
+
+**IL-05.** A resolved construction retains the original callee edge for binding comparisons. Runtime `CALLS` edges cite the full `new` expression and target the constructor body and initialized instance fields. The existing reverse BFS reached `GET /api/current` at distance two in both fixtures and recommended `client.test.ts`. Tests covered imported aliases, a namespace class expression, constructor overloads, a default parameter and a private field. Static fields, unrelated methods and deferred callbacks produced no affected endpoint. Type-only references retained their usage. Missing, type-only and dynamically selected constructors retained uncertainty.
+
+**IL-06.** The inventory for each pin now controls changed and affected targets, witness roots, handler targets, stems and eligible runtime declarations. The default and custom suffix fixtures both scored 50 with one link among two targets and identical overall risk assessments. A changed custom test produced zero recommendations and zero eligible targets. A directory change between pins retained the base-only heuristic and excluded the newly discovered head test. The `risk-score-v2` weights are unchanged.
+
+**Replay.** The Git fixture combined a constructor and field with a custom `cases` directory. An Express registration reached the endpoint and counted four production targets with one link. Uncertain relationships withheld the score. The Next.js fixture reached `GET /user` at distance two, recommended `cases/client.ts` and scored 75 with the same counts. PostgreSQL restored two snapshots with zero compiler requests. The replay matched the published report after accounting for the execution ID. The graph round trip verified 77 relationships, including the new edge from `summary` to `Report.label`.
+
+**Compatibility.** New runs use `impact-analysis-v10` and `typescript-dependencies-v7` with the existing test-root suffix. The configuration hash includes construction impact. The report stays at `impact-report-v4` and the snapshot checksum stays at `revision-snapshot-v2`. The v9 configuration and checksum rules remain available for historical reads. The compatibility fixture read v4–v9 reports, graphs and snapshots. The v10 comparison of the same pins missed both historical snapshots and indexed both revisions.
+
+**Limits.** Construction edges cover directly resolved classes and their own executable members. Dynamic factories, inherited initialization and unindexed members can leave gaps. Static links establish potential impact. Test classification depends on each pin’s supported discovery settings.
+
+**Verification.** Node 22.23.5 ran `npm test -- --maxWorkers=1 --reporter=verbose` in 176.22 seconds. All **601 tests across 41 files** passed, including **63 service-backed tests across seven files**, with zero failures or skips. All 11 migrations applied to each of three marked disposable PostgreSQL 18.7 databases in UTC. Redis 8.0.5 used a dedicated loopback port. Both services stopped, their ports closed and temporary service data was removed. Development data was preserved.
+
+**Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 45 is **NOT STARTED**. Day 40 still awaits live GitHub OAuth and two-account acceptance.

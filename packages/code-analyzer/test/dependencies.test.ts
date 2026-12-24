@@ -70,7 +70,7 @@ export const count = 1;`,
     const index = await analyzer.indexSymbols(files(sources), revision);
     expect(result.symbols).toEqual(index.symbols);
     expect(result.revision).toEqual(revision);
-    expect(result.dependencyAnalyzerVersion).toBe("typescript-dependencies-v6");
+    expect(result.dependencyAnalyzerVersion).toBe("typescript-dependencies-v7");
   });
 
   it("resolves path aliases, namespace members and re-exports through excluded roots", async () => {

@@ -33,6 +33,7 @@ import {
   scoringImpactAnalysisVersion,
   testImpactAnalysisVersion,
   testImpactReportVersion,
+  testRouteImpactAnalysisVersion,
 } from "@impactlens/shared/analysis";
 import type { AnalysisQueue, PinnedComparison } from "@impactlens/shared/analysis";
 import { createAnalysisStore } from "@impactlens/shared/analysis-store";
@@ -869,7 +870,57 @@ app.use("/", () => 1);
     expect(saved).toEqual({ ...replay.report, runId: f.id });
   }, 20_000);
 
-  it("keeps historical v4 through v8 graphs and reports readable while the current analyzer fully indexes the same pins", async () => {
+  it("replays construction and custom test evidence from both pinned snapshots", async () => {
+    const sources = (value: number) => [
+      { path: "package.json", text: nextPackage },
+      { path: "impactlens.tests.json", text: '{"directories":["cases"]}' },
+      { path: "logic.ts", text: `export function value() { return ${String(value)}; }` },
+      {
+        path: "client.ts",
+        text: `import { value } from "./logic";
+export class Client { field = value(); constructor() { value(); } }`,
+      },
+      {
+        path: "app/user/route.ts",
+        text: `import { Client } from "../../client";
+export function GET() { return new Client(); }`,
+      },
+      {
+        path: "cases/client.ts",
+        text: 'import { GET } from "../app/user/route"; function verify() { GET(); }',
+      },
+    ];
+    const pins = await prepareGitFixture(cleanup, { base: sources(1), head: sources(2) });
+    const f = await setup(cleanup, 80, pins);
+    const snapshots = createRevisionSnapshotStore(f.database);
+    f.startWorker((comparison, version) =>
+      preparePinnedImpact(comparison, typeScriptAnalyzer, version, { snapshots }),
+    );
+    expect((await f.post()).status).toBe(202);
+    const saved = (await f.atStatus("completed")).result as ImpactReport;
+    expect(saved.revisions.head.affectedEndpoints).toMatchObject([
+      { route: { path: "/user" }, handlerImpact: { distance: 2 } },
+    ]);
+    expect(saved.testRecommendations?.recommendations).toMatchObject([
+      { path: "cases/client.ts", relationship: "confirmed" },
+    ]);
+    expect(saved.riskFactors.T).toMatchObject({
+      score: 75,
+      evidence: { eligibleSymbols: 4, linkedSymbols: 1 },
+    });
+    const timings: AnalysisTimings = {};
+    const replay = await preparePinnedImpact(
+      { ...pins, repositoryUrl: f.repositoryUrl },
+      typeScriptAnalyzer,
+      analysisVersion,
+      { snapshots, timings },
+    );
+    expect(timings.snapshotHits).toBe(2);
+    expect(timings.compilerRequests).toBeUndefined();
+    expect(saved).toEqual({ ...replay.report, runId: f.id });
+  }, 20_000);
+
+  it("keeps historical v4 through v9 graphs and reports readable while the current analyzer fully indexes the same pins", async () => {
     const initial = (value: number) => [
       {
         path: "entry.ts",
@@ -888,15 +939,17 @@ app.use("/", () => 1);
     const v6Identity = f.ownedIdentity(comparison, labelledImpactAnalysisVersion);
     const v7Identity = f.ownedIdentity(comparison, projectImpactAnalysisVersion);
     const v8Identity = f.ownedIdentity(comparison, bindingImpactAnalysisVersion);
+    const v9Identity = f.ownedIdentity(comparison, testRouteImpactAnalysisVersion);
     await f.database.analysisJob.createMany({
-      data: [oldIdentity, v5Identity, v6Identity, v7Identity, v8Identity],
+      data: [oldIdentity, v5Identity, v6Identity, v7Identity, v8Identity, v9Identity],
     });
     f.startWorker(async (pinned, version) => {
       if (version === analysisVersion)
         return preparePinnedImpact(pinned, typeScriptAnalyzer, version, { snapshots, timings });
       const v4 = version === testImpactAnalysisVersion;
       const v6 = version === labelledImpactAnalysisVersion;
-      const v8 = version === bindingImpactAnalysisVersion;
+      const v9 = version === testRouteImpactAnalysisVersion;
+      const v8 = version === bindingImpactAnalysisVersion || v9;
       const v7 = version === projectImpactAnalysisVersion || v8;
       const symbolVersion = v7
         ? "typescript-route-symbols-v3"
@@ -928,11 +981,13 @@ app.use("/", () => 1);
                 : v4
                   ? "typescript-dependencies-v3"
                   : "typescript-dependencies-v4",
-            routeAnalyzerVersion: v4
-              ? "typescript-routes-v1"
-              : v6 || v7
-                ? "typescript-routes-v3"
-                : "typescript-routes-v2",
+            routeAnalyzerVersion: v9
+              ? "typescript-routes-v4"
+              : v4
+                ? "typescript-routes-v1"
+                : v6 || v7
+                  ? "typescript-routes-v3"
+                  : "typescript-routes-v2",
           };
           oldIndexes.set(index.revision.commitSha, index);
           return index;
@@ -958,6 +1013,7 @@ app.use("/", () => 1);
               routeAnalyzerVersion: index.routeAnalyzerVersion,
               routes: index.routes,
               routeObservations: index.routeObservations,
+              ...(v9 && { middlewarePrefixes: index.middlewarePrefixes }),
             },
             inputs: { selectedFiles: 1, omissions: [], otherFiles: 0 },
             testFiles: [],
@@ -978,6 +1034,7 @@ app.use("/", () => 1);
     await f.queue.enqueue(v6Identity.id);
     await f.queue.enqueue(v7Identity.id);
     await f.queue.enqueue(v8Identity.id);
+    await f.queue.enqueue(v9Identity.id);
     const historical = await f.atStatus("completed", oldIdentity.id);
     const v5Report = await f.atStatus("completed", v5Identity.id);
     const v6Report = await f.atStatus("completed", v6Identity.id);
@@ -1005,12 +1062,20 @@ app.use("/", () => 1);
       reportVersion: impactReportVersion,
       configHash: analysisConfigurationHash(bindingImpactAnalysisVersion),
     });
-    const historicalRuns = [historical, v5Report, v6Report, v7Report, v8Report].map((run) => {
-      if (typeof run.analyzerVersion !== "string") throw new Error("Missing analyzer version");
-      const graph = (run.result as ImpactReport).revisions.head.graph;
-      if (!graph) throw new Error("Missing historical graph");
-      return { run, graph, key: { ...graph.scope, analyzerVersion: run.analyzerVersion } };
+    const v9Report = await f.atStatus("completed", v9Identity.id);
+    expect(v9Report.result).toMatchObject({
+      analyzerVersion: testRouteImpactAnalysisVersion,
+      reportVersion: impactReportVersion,
+      configHash: analysisConfigurationHash(testRouteImpactAnalysisVersion),
     });
+    const historicalRuns = [historical, v5Report, v6Report, v7Report, v8Report, v9Report].map(
+      (run) => {
+        if (typeof run.analyzerVersion !== "string") throw new Error("Missing analyzer version");
+        const graph = (run.result as ImpactReport).revisions.head.graph;
+        if (!graph) throw new Error("Missing historical graph");
+        return { run, graph, key: { ...graph.scope, analyzerVersion: run.analyzerVersion } };
+      },
+    );
     for (const { key } of historicalRuns) {
       expect(await snapshots.load(key)).toMatchObject({ status: "hit" });
       expect(await snapshots.load({ ...key, analyzerVersion: analysisVersion })).toEqual({
@@ -1225,7 +1290,7 @@ app.use("/", () => 1);
           .filter(({ commitSha }) => commitSha === sha)
           .map(({ dependencyAnalyzerVersion }) => dependencyAnalyzerVersion)
           .sort(),
-      ).toEqual(["typescript-dependencies-v6", "typescript-dependencies-v6-test-roots-v2"]);
+      ).toEqual(["typescript-dependencies-v6", "typescript-dependencies-v7-test-roots-v2"]);
     }
     const raw = await f.database.analysisJob.findUniqueOrThrow({ where: { id: f.id } });
     expect(raw.result).toEqual({ reportJson: JSON.stringify(completed.result) });

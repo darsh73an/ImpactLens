@@ -190,6 +190,7 @@ export function describeTypeScriptProject(
   revision?: SourceRevision,
   operation?: CompilerRequest["operation"],
   testPaths?: readonly string[],
+  legacyConstruction = false,
 ): CompilerResult {
   const { program, project: configs } = project;
   const { config } = configs;
@@ -263,6 +264,7 @@ export function describeTypeScriptProject(
     project.host,
     index.declarations,
     indexedSources,
+    legacyConstruction,
   );
   if (!routes) return { ...indexed, ...dependencies };
   return { ...indexed, ...dependencies, ...routes.collect(index.declarations) };
