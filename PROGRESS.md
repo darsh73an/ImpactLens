@@ -6,9 +6,8 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 46, COMPLETED
-- **Current milestone** — IL-08 and IL-09 Runtime graph evidence and history freshness
-- **Next day** — Day 47, NOT STARTED
+- **Current day** — Day 47, IN PROGRESS
+- **Current milestone** — Final development verification. Live OAuth acceptance deferred.
 - **Day 40 acceptance** — Live GitHub OAuth and two-account verification remain pending. [Owner acceptance steps](README.md#verify-github-sign-in)
 - **Last updated:** 2026-12-24
 
@@ -163,7 +162,8 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 43 | Express middleware and test-only contracts | IL-03, IL-04 | COMPLETED |
 | 44 | Construction impact and pinned test inventory | IL-05, IL-06 | COMPLETED |
 | 45 | Redis startup and execution lineage | IL-07, IL-10 | COMPLETED |
-| 46 | — | — | NOT STARTED |
+| 46 | Runtime graph evidence and history freshness | IL-08, IL-09 | COMPLETED |
+| 47 | Final development verification and handoff | IL-01–IL-11 | IN PROGRESS. Audit regression review passed and live OAuth acceptance was deferred. |
 
 ---
 
@@ -1040,4 +1040,16 @@ The coordinated repeat ran one burst at each concurrency setting from 1 through 
 
 **Quality and isolation.** Node 22.23.5 ran `npm test -- --maxWorkers=1 --reporter=verbose` in 180.26 seconds. All **613 tests across 41 files** passed, including **66 service-backed tests across seven files**, with zero failures or skips. All 11 migrations applied to each of three marked disposable UTC PostgreSQL 18.7 databases. Redis 8.0.5 ran on its own loopback port. The disposable services and browser preview were stopped. Development data was preserved. `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed.
 
-**Day 47 is NOT STARTED.** Day 40 still awaits live GitHub OAuth and two-account acceptance.
+Day 47 had yet to start at this checkpoint. Day 40 still awaited live GitHub OAuth and two-account acceptance.
+
+### Day 47 checkpoint — IN PROGRESS
+
+**Audit.** Re-ran the regressions for IL-01 through IL-10 and corrected IL-11 in the README. The built production page and bridge headers and a loopback HTTP probe confirmed the restrictive directives and inline allowances, separate shared read/write buckets, and `429` with `Retry-After`. [Finding-by-finding evidence](docs/day47-verification.md#astra-audit-disposition)
+
+**Public comparisons and dashboard.** `jshttp/etag` produced a complete v10 report and `jonschlinkert/is-number` produced a partial report with a complete exact diff. Both published on attempt one through real GitHub, the compiled worker, PostgreSQL and BullMQ. A signed-session browser preview verified all six report sections, branch/tag discovery, SHA submission, history, graph filters and pinned links, rerun lineage and confirmed deletion. Light and dark passed at 1440, 820, 390 and 320 px. README screenshots show the current interface. [Public pins and browser evidence](docs/day47-verification.md#public-repositories-and-dashboard)
+
+**Performance.** On the existing 160-source v10 fixture, each mode produced 20 complete first-attempt reports with the same report hash. Retained-base reuse reduced compiler requests from 40 to 20 and median worker execution through PostgreSQL commit from 1,244.24 to 735.64 ms (40.9%). Median durable submit through commit fell from 1,251.87 to 742.48 ms (40.7%). [Benchmark and raw data](docs/day47-verification.md#current-benchmark)
+
+**Quality and lifecycle.** Passed 611 tests across 40 files, including 66 service-backed tests, with zero failures or skips. All 11 migrations applied cleanly and Prisma reported no modeled schema drift. Lint, typecheck, formatting, build and `git diff --check` passed. Full and production-only npm audit both reported zero advisories after two targeted transitive resolutions. Verified app shutdown and Compose persistence across restart on a disposable stack. Removed the unused Card scaffold and its dependency chain. Development data was preserved. [Verification checks](docs/day47-verification.md#gates-migration-and-lifecycle)
+
+**Live OAuth.** The real Clerk widget opened GitHub's login page. The owner deferred single-account consent, callback, profile and sign-out as well as the live two-account check. Automated signed-session isolation and the separate public-repository verification passed. Day 47 remains open, along with Day 40's original two-account criterion. [Live acceptance steps](README.md#verify-github-sign-in)

@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending live GitHub OAuth and two-account acceptance. Days 41–46 are **COMPLETED**. Day 47 is **NOT STARTED**. The supported deployment is Linux loopback. [Day 40 verification](docs/day40-release-verification.md) · [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
+> **Project status** — Days 1–39 and 41–46 are complete. Day 47 is **IN PROGRESS** with live GitHub OAuth acceptance deferred. Automated account isolation passed. Day 40’s original live two-account acceptance remains open. The supported deployment is Linux loopback. [Day 47 verification](docs/day47-verification.md) · [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
 
 ---
 
@@ -189,13 +189,15 @@ ImpactLens/
 
 ## 6. Dashboard screenshots
 
-| Graph & shortest path (Desktop, Light) | Risk breakdown & severity floor (Desktop, Light) |
+| Runtime dependency graph (Desktop, Light) | Risk breakdown (Desktop, Light) |
 |---|---|
-| ![Dependency graph and shortest impact path](docs/evidence/day25/desktop-graph-light.png) | ![Risk breakdown and severity floor](docs/evidence/day25/desktop-risk-light.png) |
+| ![Dependency graph and shortest runtime path](docs/evidence/day47/desktop-graph-light.png) | ![Risk breakdown for a public repository](docs/evidence/day47/desktop-risk-light.png) |
 
-| Graph view (Tablet, Dark) | Ranked test recommendations (Mobile, Dark) |
+| Graph view (Tablet, Dark) | Partial test evidence (Mobile, Dark) |
 |---|---|
-| ![Tablet dark dependency graph](docs/evidence/day25/tablet-graph-dark.png) | ![Mobile dark test recommendations](docs/evidence/day25/mobile-tests-dark.png) |
+| ![Tablet dark dependency graph](docs/evidence/day47/tablet-graph-dark.png) | ![Mobile dark report with incomplete test evidence](docs/evidence/day47/mobile-tests-dark.png) |
+
+Day 47 captures show current v10 reports for `jshttp/etag` and `jonschlinkert/is-number`. The browser preview used a fixture session and actual public-repository reports. [Browser verification](docs/day47-verification.md#public-repositories-and-dashboard)
 
 ---
 
@@ -258,11 +260,11 @@ For watch mode, run `npm run dev -w @impactlens/api`, `npm run dev -w @impactlen
 
 ### Verify GitHub sign-in
 
-Day 40's production-path smoke used signed test sessions. Complete this acceptance with two different GitHub accounts in separate browser profiles and use fresh analysis runs created for verification.
+Use a fresh browser profile for single-account live acceptance. The second profile and GitHub account are for live isolation verification when available. Use fresh analysis runs created for verification. Day 47 uses the automated signed-session isolation evidence while the live two-account check is deferred.
 
 1. Open `http://127.0.0.1:3000` in a fresh browser profile. Confirm the dashboard redirects to `/sign-in` and its history endpoint returns `401`.
 2. Choose **Continue with GitHub**. Verify the browser reaches GitHub's genuine OAuth authorization flow and complete consent manually. On return to ImpactLens, check the signed-in profile in the avatar menu and run the complete comparison below. Reopen the result in History and retain its run ID for the second account check.
-3. In a separate profile, sign in through GitHub with a different account that creates a distinct Clerk user. Verify the first report is absent from History and cannot be opened by its saved dashboard link. While signed in as the second account, check the bridge endpoints below using the first account's run ID. Expected results are `404` for all four. Submit the same comparison and verify that the second account receives a different run ID.
+3. For optional live isolation verification, sign in through GitHub with a different account in a separate profile. Verify the first report is absent from History and its saved dashboard link is unavailable. While signed in as the second account, check the bridge endpoints below using the first account's run ID. Expected results are `404` for all four. Submit the same comparison and verify that the second account receives a different run ID.
 4. Return to the first account. Rerun its saved comparison and confirm the successor has its own ID and the original SHAs. Delete only the disposable successor through the confirmation dialog. Verify the original report is still present.
 5. Sign out from the account menu in each profile. Reload `/` and confirm redirection to `/sign-in`. Each history endpoint should return `401`. If a live session expires while the workspace is open, confirm protected history and report access require sign-in again. The signed-session fixture separately rejects expired tokens. The command below checks malformed bearer rejection at the direct API without using a real token.
 
@@ -401,9 +403,9 @@ The Compose volumes retain development data. Restart with `npm run infra:up`, `n
 1. Start PostgreSQL, Redis, the built API (`127.0.0.1:3001`), the built worker, and the built Next.js dashboard (`http://127.0.0.1:3000`).
 2. Open `http://127.0.0.1:3000` in a browser and sign in.
 3. Enter `https://github.com/jshttp/etag` and select **Check repository**.
-4. Choose **Commit SHA** for both revisions. Enter `5df2cfdd46d310ccf51638d5b702375cbd99da44` as base and `359c06c4eb43ce384514e12cd47fea431a284d16` as head. Select **Run analysis**. The recorded v7 run completed in one attempt with one changed file, seven affected head files, and 70% factor-weight coverage.
+4. Choose **Commit SHA** for both revisions. Enter `5df2cfdd46d310ccf51638d5b702375cbd99da44` as base and `359c06c4eb43ce384514e12cd47fea431a284d16` as head. Select **Run analysis**. The Day 47 v10 run completed in one attempt with one changed file, seven affected head files, and 70% factor-weight coverage.
 5. Inspect the **Changes**, **Graph** and **Risk** views. Open **Recommended tests** to see how the report represents unavailable test evidence. Reload and reopen the run from **History** to verify persistence.
-6. For a partial result, compare `https://github.com/jonschlinkert/is-number` from `7ed43573445149edf10f56967e8d943520ebb1db` to `8f544bf4c9f310c32c733706002730d44c6632a8`. The recorded run retained the two-file exact diff and both graphs, with a declaration ambiguity in `test.js`. [Day 40 workflow evidence](docs/day40-release-verification.md#authentication-and-end-to-end-results)
+6. For a partial result, compare `https://github.com/jonschlinkert/is-number` from `7ed43573445149edf10f56967e8d943520ebb1db` to `8f544bf4c9f310c32c733706002730d44c6632a8`. The v10 run retained the two-file exact diff and both graphs, with a declaration ambiguity in `test.js`. [Day 47 workflow evidence](docs/day47-verification.md#public-repositories-and-dashboard)
 
 ---
 
@@ -411,7 +413,8 @@ The Compose volumes retain development data. Restart with `npm run infra:up`, `n
 
 - **Loopback-only local surface:** Express binds `127.0.0.1` and enforces `Host`, `Origin`, and `Sec-Fetch-Site` checks on both the API and the Next.js same-origin bridge; CORS is omitted and foreign origins receive `403`.
 - **Authentication and ownership** use Clerk sessions. The bridge obtains the session token server-side, and Express verifies the bearer token against the configured issuer and allowed browser origins. PostgreSQL scopes submissions, history, reports, graph evidence, reruns and deletion to the authenticated owner. Operational health and readiness routes use the loopback boundary.
-- **Hardened headers & bounded budgets:** Responses set `Cache-Control: no-store`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and strict CSP. Express enforces 4 KiB uncompressed JSON limits, 10s header / 15s request timeouts, 4.5s PostgreSQL statement timeouts, and per-route rate limits (`429` + `Retry-After`).
+- **Response headers and CSP:** Express and the dashboard set no-store caching, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. Express and the Next.js API bridge use `default-src 'none'; frame-ancestors 'none'`. Dashboard pages allow scripts from the same origin, the configured Clerk Frontend API and challenge providers, plus inline scripts for Next.js bootstrap and theme restoration. `script-src-attr 'none'` blocks inline event-handler attributes. Pages also allow inline styles. Development adds `'unsafe-eval'` to the script policy. The page policy blocks objects, base URLs and embedding the dashboard in a frame. It limits outgoing frames, network connections, images and workers to the sources listed in the policy. [Dashboard CSP](apps/web/src/proxy.ts) · [Express headers](apps/api/src/app.ts)
+- **Shared HTTP budgets:** Each Express process applies two shared 60-second windows under `/api/v1/analyses`, before session verification. All POST and DELETE requests share 60 requests per window and 16 active requests. Other methods share 180 requests per window and eight active requests. Routes and accounts in the same bucket compete for that process’s capacity. Express returns `429` and `Retry-After` when a bucket is full. The Next.js bridge separately limits concurrent input reads, and PostgreSQL enforces per-owner submission and rerun budgets and installation-wide creation and outstanding limits. Express also applies 4 KiB uncompressed JSON limits, 10-second header and 15-second request timeouts, and a 4.5-second PostgreSQL statement timeout. [Express buckets](apps/api/src/comparison-validation.ts) · [Bridge limits](apps/web/src/lib/analysis-proxy.ts)
 - **Strict public GitHub validation:** Accepts only credential-free HTTPS `github.com` URLs, rejects redirects, bounds response reads to 256 KiB, and verifies public visibility and ref reachability.
 - **No untrusted code execution:** Repository source, `package.json`, `tsconfig.json`, and tests are read strictly as text. Git runs with argument arrays in an isolated temporary bare directory with hooks, redirects, interactive prompts, checkouts, and submodules disabled, bounded by a 30s deadline, 10 CPU seconds, 384 MiB address space, and 64 MiB per-file write caps.
 
@@ -419,7 +422,7 @@ The Compose volumes retain development data. Restart with `npm run infra:up`, `n
 
 ## 10. Verified benchmark & quality metrics
 
-On the Day 39 v7 160-source fixture, both modes produced 20 complete reports with zero partial or failed jobs. Retained-base reuse halved compiler requests (40 to 20) and lowered median worker execution through commit from 1,126.17 to 708.14 ms (37.1%). The p95 fell from 1,242.89 to 804.33 ms. Peak worker RSS rose from 341.84 to 350.94 MiB. The serial runner measures from the start of durable submission through PostgreSQL commit. Compiler, queue and claim, worker execution, and publication clocks are recorded separately. The local HTTP fixture measures endpoint response time and bytes. Browser-observed submission-to-completion time includes additional stages and has no equivalent benchmark here. [Measurement definitions and results](docs/day39-verification.md)
+On the Day 47 v10 fixture with 160 source files per revision, full indexing and retained-base reuse each produced 20 complete first-attempt reports with matching report hashes. Reuse halved compiler requests from 40 to 20. Median worker execution through PostgreSQL commit fell from **1,244.24 to 735.64 ms (40.9%)**, with p95 of 1,279.08 and 751.82 ms. Median durable submit through commit fell from **1,251.87 to 742.48 ms (40.7%)**, with p95 of 1,287.56 and 760.29 ms. Observed worker peak RSS was 374.84 and 356.92 MiB, respectively. The serial fixture used a local Git bundle. Browser latency and live GitHub transport are outside these measurements. The final suite passed **611 tests across 40 files**, including **66 service-backed tests**. [Current benchmark and verification](docs/day47-verification.md#current-benchmark) · [Historical v7 series](docs/day39-verification.md#current-v7-benchmark)
 
 The Day 41 IL-01 baseline produced 18 `PARSER_BUSY` errors, 13 retries and five terminal failures across eight jobs. With compiler coordination, all eight published complete reports on their first attempt. A single job completed on its first attempt in both runs. The local fixture used two TypeScript files per revision and cold snapshots. [Day 41 measurements](PROGRESS.md#day-41-checkpoint--completed)
 
@@ -452,7 +455,7 @@ On the original v4 480-source workload, median submit-to-commit latency was **2,
 
 ## 12. Deployment readiness
 
-The supported deployment is a loopback Next.js dashboard, Express API and worker with local services. College presentation and resume use are **GO** with the recorded scope. A live interview demo and reliable local use are **CONDITIONAL GO** after the owner completes GitHub OAuth and two-account verification. Public multi-user deployment is **NO-GO** pending production authentication and isolation evidence, hardened ingress, worker isolation and hard quotas, GitHub capacity controls, and account and storage lifecycle operations. [Release decisions](docs/day40-release-verification.md#project-ratings-and-release-decisions) · [Scope decisions](PLAN.md#1-scope-decision)
+The supported deployment is a Linux loopback Next.js dashboard, Express API and worker with local services. College presentation and resume use are **GO** with the recorded scope. A live interview demo and local use are **CONDITIONAL GO** pending single-account GitHub OAuth acceptance and available GitHub capacity. Live two-account isolation remains deferred. Public multi-user deployment is **NO-GO** pending production authentication and isolation evidence, hardened ingress, worker isolation and hard quotas, GitHub capacity controls, and account and storage lifecycle operations. [Current readiness](docs/day47-verification.md#readiness-and-remaining-limitations) · [Scope decisions](PLAN.md#1-scope-decision)
 
 ---
 
@@ -460,8 +463,8 @@ The supported deployment is a loopback Next.js dashboard, Express API and worker
 
 ImpactLens is a local JS/TS static change-impact analyzer that compares pinned public GitHub commits and presents dependency paths, route findings, ranked test suggestions and evidence-weighted risk in a Next.js dashboard.
 
-- Built a TypeScript Compiler API pipeline that reads pinned Git objects, persists typed PostgreSQL graphs and traces bounded reverse-BFS paths to affected code and supported routes.
-- Implemented checksummed revision reuse with full-index fallback, cutting compiler requests by **50%** and median worker execution through commit by **37.1%** on two 20-job local v7 series with 160 source files per revision.
-- Built owner-scoped history and reruns with fenced PostgreSQL publication and BullMQ recovery. Verified **562 passing tests across 41 files, including 58 service-backed integration tests**, with zero failures and skips.
+- Built a TypeScript Compiler API analyzer that reads pinned Git objects and traces bounded reverse-BFS paths over typed PostgreSQL graphs. The v10 labelled fixture recovered **12 impacted symbols, 12 files and four endpoints** with zero extra or missing findings.
+- Implemented checksummed revision snapshot reuse with full-index fallback, halving compiler requests and reducing median worker execution through commit by **40.9%** across two **20-job** v10 series with **160 source files per revision**.
+- Built owner-scoped analysis history and reruns with fenced PostgreSQL publication and BullMQ recovery. Verified **611 tests, including 66 service-backed integration tests**, covering ownership, recovery and persistence.
 
-Use the measured workload, sample counts and timing boundaries when discussing these figures. Avoid claims of production-scale throughput, general analyzer accuracy, guaranteed regression or test coverage, universal memory savings, and verified hosted or live OAuth readiness. [Resume and interview evidence](docs/day39-verification.md#resume-and-interview-evidence)
+Use the measured workload, sample counts and timing boundaries when discussing these figures. [Day 47 verification](docs/day47-verification.md)

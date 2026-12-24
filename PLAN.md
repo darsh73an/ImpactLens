@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending genuine GitHub OAuth and two-account verification. Days 41–46 are **COMPLETED**. Day 47 is **NOT STARTED**. [Progress tracker](PROGRESS.md) · [Release verification](docs/day40-release-verification.md)
+**Status** — Days 1–39 and 41–46 are complete. Days 40 and 47 are **IN PROGRESS** with live OAuth acceptance deferred. [Progress tracker](PROGRESS.md) · [Day 47 verification](docs/day47-verification.md)
 
 ---
 
@@ -776,7 +776,7 @@ The Days 1–30 schedule records the original local-first scope. The loopback ap
 | 44 | Construction impact and pinned test inventory | IL-05, IL-06 | Reproduce both findings. Verify constructor and field paths to HTTP handlers, deferred and type-only controls, unresolved targets, equivalent test-gap scoring, historical reads and snapshot replay. |
 | 45 | Redis startup and execution lineage | IL-07, IL-10 | Reproduce deferred enqueue on a healthy cold Redis connection and disagreeing predecessor IDs after deletion. Verify shared bounded startup, outage recovery, and consistent predecessor lookup across history pages, status and detail. |
 | 46 | Runtime graph evidence and history freshness | IL-08, IL-09 | COMPLETED. Reproduced the focused graph leak and stale selected-job overlay. Verified shortest and all-runtime paths, older and equally timed responses, filtered history, and retries in Chromium at desktop and mobile widths. |
-| 47 | — | — | NOT STARTED |
+| 47 | Final development verification and handoff | IL-11, IL-01–IL-10 regression review | IN PROGRESS. Audit regressions, the current benchmark, public repository and dashboard flows, and quality gates passed. Live Clerk GitHub consent, callback, profile, sign-out and two-account checks were deferred at the owner's request. Signed-session isolation passed. [Verification report](docs/day47-verification.md) |
 
 Day 40 verified the compiled loopback pipeline and public GitHub comparisons with signed test sessions. Completion requires the owner to configure the development Clerk instance and pass live OAuth and two-account checks. Portfolio and presentation decisions use the recorded evidence. Public multi-user deployment remains NO-GO. [Day 40 checkpoint](PROGRESS.md#day-40-checkpoint--in-progress) · [Live acceptance steps](README.md#verify-github-sign-in)
 
