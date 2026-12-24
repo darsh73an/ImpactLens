@@ -13,7 +13,8 @@ import {
   redisEndpointHash,
 } from "./analysis.js";
 import type { AnalysisErrorCode, PinnedComparison } from "./analysis.js";
-import type { Prisma, PrismaClient } from "./generated/prisma/client.js";
+import { Prisma } from "./generated/prisma/client.js";
+import type { PrismaClient } from "./generated/prisma/client.js";
 import type { AnalysisJobResponse, HistoryFilters, RevisionLabel } from "./index.js";
 
 const jobSummary = {
@@ -258,22 +259,46 @@ export function createAnalysisStore(
     return tx.analysisJob.create({ data: { ...execution, ...labels, ownerId }, select });
   }
 
+  async function withPredecessors<T extends JobSummary>(jobs: T[], ownerId: string | null) {
+    const ids = jobs.filter(({ generation }) => generation > 1).map(({ id }) => id);
+    const owner =
+      ownerId === null
+        ? Prisma.sql`previous.owner_id IS NULL`
+        : Prisma.sql`previous.owner_id = ${ownerId}::uuid`;
+    // Resolve one indexed predecessor per candidate, independent of the history filters and cursor.
+    const predecessors = ids.length
+      ? await database.$queryRaw<{ id: string; previousRunId: string }[]>`
+          SELECT run.id, predecessor.id AS "previousRunId"
+          FROM analysis_jobs AS run
+          CROSS JOIN LATERAL (
+            SELECT previous.id
+            FROM analysis_jobs AS previous
+            WHERE ${owner}
+              AND previous.repository_url = run.repository_url
+              AND previous.base_sha = run.base_sha
+              AND previous.head_sha = run.head_sha
+              AND previous.analyzer_version = run.analyzer_version
+              AND previous.config_hash = run.config_hash
+              AND previous.generation < run.generation
+              AND previous.deleted_at IS NULL
+            ORDER BY previous.generation DESC
+            LIMIT 1
+          ) AS predecessor
+          WHERE run.id = ANY(${ids}::text[])
+        `
+      : [];
+    const byId = new Map(predecessors.map(({ id, previousRunId }) => [id, previousRunId]));
+    return jobs.map((job) => ({ ...job, previousRunId: byId.get(job.id) ?? null }));
+  }
+
   async function getJob(id: string, ownerId: string | null, full: boolean) {
     const job = await database.analysisJob.findUnique({
       where: { id, ownerId, deletedAt: null },
       select: { ...jobSummary, ...revisionLabels, ...(full && { result: true }) },
     });
-    if (!job || job.generation === 1) return job;
-    const previous = await database.analysisJob.findFirst({
-      where: {
-        ...comparisonScope(job, job.analyzerVersion, job.configHash, ownerId),
-        generation: { lt: job.generation },
-        deletedAt: null,
-      },
-      orderBy: { generation: "desc" },
-      select: { id: true },
-    });
-    return { ...job, previousRunId: previous?.id ?? null };
+    if (!job) return null;
+    const [resolved] = await withPredecessors([job], ownerId);
+    return resolved;
   }
 
   return {
@@ -352,24 +377,7 @@ export function createAnalysisStore(
         take: analysisHistoryPageSize + 1,
         select: { ...jobSummary, ...revisionLabels },
       });
-      const predecessors = jobs.map((job) => ({
-        ...job,
-        previousRunId: previousExecutionId(job),
-      }));
-      const ids = predecessors.flatMap(({ previousRunId }) =>
-        previousRunId ? [previousRunId] : [],
-      );
-      if (!ids.length) return predecessors;
-      const visible = await database.analysisJob.findMany({
-        where: { id: { in: ids }, ownerId, deletedAt: null },
-        select: { id: true },
-      });
-      const visibleIds = new Set(visible.map(({ id }) => id));
-      return predecessors.map((job) => ({
-        ...job,
-        previousRunId:
-          job.previousRunId && visibleIds.has(job.previousRunId) ? job.previousRunId : null,
-      }));
+      return withPredecessors(jobs, ownerId);
     },
 
     async submit(comparison: ComparisonSubmission, ownerId: string | null = null) {

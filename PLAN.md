@@ -5,7 +5,7 @@
 **Project:** ImpactLens — Intelligent Code Change Impact Analyzer  
 **Primary objective:** Compare two manually selected revisions of a public GitHub repository, identify changed symbols, trace supported dependencies, recommend regression tests, and produce an explainable risk report.
 
-**Status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending genuine GitHub OAuth and two-account verification. Days 41–43 are **COMPLETED**. Day 44 is **COMPLETED**. Day 45 is **NOT STARTED**. [Progress tracker](PROGRESS.md) · [Release verification](docs/day40-release-verification.md)
+**Status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending genuine GitHub OAuth and two-account verification. Days 41–45 are **COMPLETED**. Day 46 is **NOT STARTED**. [Progress tracker](PROGRESS.md) · [Release verification](docs/day40-release-verification.md)
 
 ---
 
@@ -754,7 +754,7 @@ Optional evidence-grounded AI remains outside the 30-day critical path.
 
 <a id="29-corrective-roadmap-days-3140"></a>
 
-## 29. Corrective roadmap (Days 31–44)
+## 29. Corrective roadmap (Days 31–46)
 
 The Days 1–30 schedule records the original local-first scope. The loopback application remains the supported local deployment. A public multi-user deployment depends on verified authentication, authorization, user isolation, and operational safeguards. Day 40 audits release readiness for each deployment model.
 
@@ -774,7 +774,8 @@ The Days 1–30 schedule records the original local-first scope. The loopback ap
 | 42 | Import retargeting | IL-02 | Verify pinned binding changes through unchanged callers, routes and tests. Check aliases, namespace members, barrels, type-only uses, unchanged siblings and uncertain resolution. Verify historical reads and snapshot replay. |
 | 43 | Express middleware and test-only contracts | IL-03, IL-04 | Reproduce both false removals. Verify overlapping and disjoint middleware, genuine deletions, custom test conventions, production mounts, endpoint counts, risk evidence, historical reads and snapshot replay. |
 | 44 | Construction impact and pinned test inventory | IL-05, IL-06 | Reproduce both findings. Verify constructor and field paths to HTTP handlers, deferred and type-only controls, unresolved targets, equivalent test-gap scoring, historical reads and snapshot replay. |
-| 45 | — | — | NOT STARTED |
+| 45 | Redis startup and execution lineage | IL-07, IL-10 | Reproduce deferred enqueue on a healthy cold Redis connection and disagreeing predecessor IDs after deletion. Verify shared bounded startup, outage recovery, and consistent predecessor lookup across history pages, status and detail. |
+| 46 | — | — | NOT STARTED |
 
 Day 40 verified the compiled loopback pipeline and public GitHub comparisons with signed test sessions. Completion requires the owner to configure the development Clerk instance and pass live OAuth and two-account checks. Portfolio and presentation decisions use the recorded evidence. Public multi-user deployment remains NO-GO. [Day 40 checkpoint](PROGRESS.md#day-40-checkpoint--in-progress) · [Live acceptance steps](README.md#verify-github-sign-in)
 
@@ -785,6 +786,8 @@ Day 42 reproduced Astra finding IL-02 and verified the corrected import-only com
 Day 43 reproduced both Astra findings through the compiled analyzer and report pipeline. The middleware replacement preserved a possible GET response and the test-only deletion produced no public endpoint delta. The mixed fixture confirmed a separate production deletion and linked the severity floor to that deletion alone. The worker replayed the corrected report with two snapshot hits and zero compiler requests. Static analysis cannot establish which requests middleware answers. [Day 43 evidence](PROGRESS.md#day-43-checkpoint--completed)
 
 Day 44 reproduced IL-05 and IL-06. The constructor and field fixtures reached `GET /api/current` in two steps. Default and custom test suffixes both yielded a gap of 50 with one link among two production declarations. A changed test produced no self-recommendation. The Git replay matched the saved report with two hits and zero compiler requests. Historical v4–v9 reads and all 601 tests passed. Dynamic construction and inherited initialization can still leave gaps. [Day 44 evidence](PROGRESS.md#day-44-checkpoint--completed)
+
+Day 45 reproduced IL-07 and IL-10. The Redis fixtures verified shared startup, bounded failure, connection cleanup, reconnect and reconciliation. The PostgreSQL fixtures verified that history and detail resolve the same surviving predecessor across deleted generations, with one lookup query for a full history batch. All 604 tests passed, including 66 service-backed tests. [Day 45 evidence](PROGRESS.md#day-45-checkpoint--completed)
 
 Day 37 acceptance includes PostgreSQL-serialized per-owner and global admission, a shared request budget for authenticated writes, process-level worker bounds, and cleanup of abandoned Git scratch. Equivalent GitHub requests share in-flight work while submission refreshes mutable refs. API, worker and reconciler pair each PostgreSQL installation to an isolated Redis queue prefix. Polling uses an owner-scoped status projection and requests the bounded report when the selected run completes. Administrative retention previews bounded batches, protects active and retained references, and preserves IDs and generations. Verification includes two PostgreSQL databases sharing Redis, historical migration compatibility and recovery after a matched PostgreSQL and Redis backup restore. Live GitHub OAuth stays on Day 40.
 

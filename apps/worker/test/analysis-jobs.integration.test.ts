@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createConnection, createServer as createTcpServer } from "node:net";
+import type { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -1792,10 +1793,14 @@ export function GET() { return new Client(); }`,
         headSha: index.toString(16).padStart(40, "0"),
       }),
     );
+    const successors = identities.map((identity) => ({
+      ...analysisExecution(identity, identity.analyzerVersion, identity.configHash, 2, f.ownerId),
+      ownerId: f.ownerId,
+    }));
     await f.database.analysisJob.createMany({
-      data: identities.map((identity) => ({
+      data: [...identities, ...successors].map((identity) => ({
         ...identity,
-        createdAt,
+        createdAt: new Date(createdAt.getTime() + identity.generation),
         status: "failed",
         errorCode: "DIFF_LIMIT",
         finishedAt: createdAt,
@@ -1812,15 +1817,33 @@ export function GET() { return new Client(); }`,
     expect(first.analyses[0]).not.toHaveProperty("result");
     expect(first.nextCursor).toBe(first.analyses.at(-1)?.id);
     expect(first.nextCursor).not.toBeNull();
+    // Every predecessor is on a later page than the first page's successors.
+    const queries = vi.spyOn(f.database, "$queryRaw");
+    const page = await f.store.list(undefined, f.ownerId);
+    expect(page).toHaveLength(26);
+    expect(queries).toHaveBeenCalledOnce();
+    queries.mockRestore();
     const second = await history(first.nextCursor ?? undefined);
-    expect(second.nextCursor).toBeNull();
-    expect([...first.analyses, ...second.analyses].map(({ id }) => id)).toEqual([
-      f.id,
-      ...identities
+    expect(second.nextCursor).not.toBeNull();
+    const third = await history(second.nextCursor ?? undefined);
+    expect(third.nextCursor).toBeNull();
+    const byId = new Map([
+      [f.id, null],
+      ...identities.map(({ id }) => [id, null] as const),
+      ...successors.map(({ id }, index) => [id, identities[index].id] as const),
+    ]);
+    const actual = [...first.analyses, ...second.analyses, ...third.analyses];
+    const descendingIds = (rows: { id: string }[]) =>
+      rows
         .map(({ id }) => id)
         .sort()
-        .reverse(),
+        .reverse();
+    expect(actual.map(({ id }) => id)).toEqual([
+      f.id,
+      ...descendingIds(successors),
+      ...descendingIds(identities),
     ]);
+    for (const { id, previousRunId } of actual) expect(previousRunId).toBe(byId.get(id));
     expect(await f.atStatus("completed")).toEqual(completed);
   }, 15_000);
 
@@ -2149,10 +2172,75 @@ export function GET() { return new Client(); }`,
     expect(compare).not.toHaveBeenCalled();
   }, 20_000);
 
+  it("enqueues the first API submission on a fresh healthy Redis connection", async () => {
+    const f = await setup(cleanup);
+    const resolvePrefix = vi.fn(() => Promise.resolve(f.prefix));
+    const queue = createInstallationQueue(f.redisUrl, resolvePrefix);
+    cleanup.push(() => queue.close());
+    const warn = vi.spyOn(console, "warn");
+    const api = await f.startApi(queue);
+    expect((await f.post("head", api.request)).status).toBe(202);
+    expect(await f.store.readDelivery(f.id)).toMatchObject({ status: "queued", attempts: 0 });
+    expect(await (await f.queue.getJob(f.id))?.getState()).toBe("waiting");
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("enqueue_deferred"));
+    await Promise.all([queue.checkConnection(), queue.checkConnection()]);
+    expect(resolvePrefix).toHaveBeenCalledOnce();
+  });
+
+  it("bounds stalled Redis initialization and releases shared connections on timeout and close", async () => {
+    const sockets = new Set<Socket>();
+    let connections = 0;
+    const server = createTcpServer((socket) => {
+      // Accept TCP and consume the handshake without responding.
+      connections++;
+      sockets.add(socket);
+      socket.resume();
+      socket.on("close", () => sockets.delete(socket));
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    cleanup.push(async () => {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+      await once(server, "close");
+    });
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Missing listener address");
+    const queue = createAnalysisQueue(`redis://127.0.0.1:${String(address.port)}`);
+    cleanup.push(() => queue.close());
+
+    const started = performance.now();
+    const pending = [
+      queue.checkConnection(),
+      queue.enqueue("never-written"),
+      queue.getJob("missing"),
+    ];
+    const outcomes = await Promise.allSettled(pending);
+    expect(outcomes.map(({ status }) => status)).toEqual(["rejected", "rejected", "rejected"]);
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(connections).toBe(1);
+    await vi.waitFor(() => {
+      expect(sockets.size).toBe(0);
+    });
+
+    const next = expect(queue.checkConnection()).rejects.toThrow();
+    await vi.waitFor(() => {
+      expect(sockets.size).toBe(1);
+    });
+    expect(connections).toBe(2);
+    await queue.close();
+    await next;
+    await vi.waitFor(() => {
+      expect(sockets.size).toBe(0);
+    });
+    await expect(queue.checkConnection()).rejects.toThrow("closed");
+  });
+
   it("redelivers after Redis connectivity returns and preserves the queued run during outage", async () => {
     const f = await setup(cleanup);
     const upstream = new URL(f.redisUrl);
     let available = false;
+    const sockets = new Set<Socket>();
     const proxy = createTcpServer((incoming) => {
       if (!available) {
         incoming.destroy();
@@ -2162,9 +2250,13 @@ export function GET() { return new Client(); }`,
         host: upstream.hostname,
         port: Number(upstream.port || 6379),
       });
+      sockets.add(incoming);
       incoming.on("error", () => outgoing.destroy());
       outgoing.on("error", () => incoming.destroy());
-      incoming.on("close", () => outgoing.destroy());
+      incoming.on("close", () => {
+        sockets.delete(incoming);
+        outgoing.destroy();
+      });
       outgoing.on("close", () => incoming.destroy());
       incoming.pipe(outgoing).pipe(incoming);
     });
@@ -2191,6 +2283,16 @@ export function GET() { return new Client(); }`,
     available = true;
     expect(await f.atStatus("completed")).toMatchObject({ attempts: 1 });
     await f.atQueueState("completed");
+    await queue.checkConnection();
+
+    available = false;
+    for (const socket of sockets) socket.destroy();
+    await vi.waitFor(async () => {
+      await expect(queue.checkConnection()).rejects.toThrow();
+    }, waitOptions);
+    available = true;
+    await vi.waitFor(() => queue.checkConnection(), waitOptions);
+    expect(await (await queue.getJob(f.id))?.getState()).toBe("completed");
   }, 15_000);
 
   it("recreates a missing delivery and rejects writes from stale attempts", async () => {

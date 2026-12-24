@@ -6,8 +6,8 @@
 
 - **Original local-first plan:** Days 1–30 and milestones M0–M6 are DONE. The verification history remains below.
 - **Overall status:** Corrective roadmap IN PROGRESS
-- **Current day** — Day 44, COMPLETED
-- **Current milestone** — IL-05 and IL-06 construction impact and pinned test inventory
+- **Current day** — Day 45, COMPLETED
+- **Current milestone** — IL-07 and IL-10 Redis startup and execution lineage
 - **Day 40 acceptance** — Live GitHub OAuth and two-account verification remain pending. [Owner acceptance steps](README.md#verify-github-sign-in)
 - **Last updated:** 2026-12-24
 
@@ -161,7 +161,8 @@ The audit findings below use the independent audit IDs. The original milestone I
 | 42 | Import retargeting | IL-02 | COMPLETED |
 | 43 | Express middleware and test-only contracts | IL-03, IL-04 | COMPLETED |
 | 44 | Construction impact and pinned test inventory | IL-05, IL-06 | COMPLETED |
-| 45 | — | — | NOT STARTED |
+| 45 | Redis startup and execution lineage | IL-07, IL-10 | COMPLETED |
+| 46 | — | — | NOT STARTED |
 
 ---
 
@@ -1012,4 +1013,16 @@ The coordinated repeat ran one burst at each concurrency setting from 1 through 
 
 **Verification.** Node 22.23.5 ran `npm test -- --maxWorkers=1 --reporter=verbose` in 176.22 seconds. All **601 tests across 41 files** passed, including **63 service-backed tests across seven files**, with zero failures or skips. All 11 migrations applied to each of three marked disposable PostgreSQL 18.7 databases in UTC. Redis 8.0.5 used a dedicated loopback port. Both services stopped, their ports closed and temporary service data was removed. Development data was preserved.
 
-**Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 45 is **NOT STARTED**. Day 40 still awaits live GitHub OAuth and two-account acceptance.
+**Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 45 was **NOT STARTED** at this checkpoint. Day 40 still awaits live GitHub OAuth and two-account acceptance.
+
+### Day 45 checkpoint — COMPLETED
+
+**Baseline on `d9713e7`.** A fresh API queue submitted a run and returned HTTP 202 with a durable queued row. Redis was healthy, but the API logged `enqueue_deferred` and the delivery was missing from BullMQ. In PostgreSQL, the API deleted generations 2 and 3 of a four-generation comparison. Status returned generation 1 as generation 4’s predecessor, while filtered history returned `null`. Both regression tests failed before implementation changes. A repeat from an isolated copy of the baseline confirmed that report detail also returned generation 1 while history returned `null`.
+
+**IL-07.** Concurrent callers share initial connection setup and wait up to two seconds for Redis and BullMQ to become ready. The existing two-second Redis command timeout, disabled offline queue and reconnect behavior for established clients still apply. A failed initial attempt releases its connection so the next call can retry. The fixtures verified immediate BullMQ delivery of the first healthy submission, one TCP connection for three concurrent calls while Redis readiness stalled, and socket release on timeout and close. With Redis unavailable, the API kept the queued row at zero attempts. Reconciliation completed it on the first attempt after recovery. The same producer also reconnected after a second outage.
+
+**IL-10.** History, status and detail use the same predecessor lookup by owner, repository, ordered pins, analyzer version and configuration hash. One PostgreSQL query handles up to 26 history candidates, with at most one surviving predecessor per candidate. The pagination fixture verified one batch query for 26 candidates and found predecessors on later pages. After deletion of generations 2 and 3, history, status and detail returned generation 1 for generation 4. After deletion of generation 1, they returned `null`, with another owner and a different configuration present as isolation controls. Deleted runs stayed unavailable.
+
+**Verification.** On Linux x86-64 with Node 22.23.5, `npm test -- --maxWorkers=1 --reporter=verbose` passed all **604 tests across 41 files** in 169.77 seconds, including **66 service-backed tests across seven files**, with zero failures or skips. All 11 migrations applied to three marked disposable PostgreSQL 18.7 databases in UTC. Redis 8.0.5 used a dedicated loopback port. The disposable services were stopped and their temporary data was removed. Development data was preserved.
+
+**Quality gates.** `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build` and `git diff --check` passed. Day 46 is **NOT STARTED**. Day 40 still awaits live GitHub OAuth and two-account acceptance.

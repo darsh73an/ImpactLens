@@ -6,7 +6,7 @@
 
 **ImpactLens** compares two manually selected revisions (branch, tag, or commit SHA) of a public GitHub repository. Using the TypeScript Compiler API in an isolated worker thread, it extracts JavaScript and TypeScript symbols, builds a revision-scoped dependency graph in PostgreSQL, runs bounded reverse breadth-first traversal to surface direct and transitive impact paths, recommends relevant regression tests, and computes an explainable risk score with explicit uncertainty reporting.
 
-> **Project status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending live GitHub OAuth and two-account acceptance. Days 41–43 are **COMPLETED**. Day 44 is **COMPLETED**. Day 45 is **NOT STARTED**. The supported deployment is Linux loopback. [Day 40 verification](docs/day40-release-verification.md) · [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
+> **Project status** — Days 1–39 are complete. Day 40 is **IN PROGRESS** pending live GitHub OAuth and two-account acceptance. Days 41–45 are **COMPLETED**. Day 46 is **NOT STARTED**. The supported deployment is Linux loopback. [Day 40 verification](docs/day40-release-verification.md) · [PROGRESS.md](PROGRESS.md) · [PLAN.md](PLAN.md)
 
 ---
 
@@ -81,7 +81,7 @@ Filter **Comparison history** by repository and status. History and report detai
 
 ### Comparison identity and reruns
 
-The signed-in owner, canonical repository URL, ordered base/head SHAs, analyzer version and configuration hash identify a comparison. Ordinary submissions by one owner reuse the earliest surviving execution. Submitting the same comparison after deleting every execution creates a new generation and run ID. Each deliberate rerun adds a numbered execution under the same comparison with its own run ID, attempts, status and report. The owner can reopen saved executions through their links and History. New executions store the first accepted revision labels and kinds alongside the two exact pins. Repeated submissions that resolve to the same comparison return its saved labels. Reruns copy the source execution’s labels and use its stored pins.
+The signed-in owner, canonical repository URL, ordered base/head SHAs, analyzer version and configuration hash identify a comparison. Ordinary submissions by one owner reuse the earliest surviving execution. Submitting the same comparison after deleting every execution creates a new generation and run ID. Each deliberate rerun adds a numbered execution under the same comparison with its own run ID, attempts, status and report. History, status and report detail return the ID of the nearest surviving earlier generation of that comparison, even when history filters or pagination hide it. New executions store the first accepted revision labels and kinds alongside the two exact pins. Repeated submissions that resolve to the same comparison return its saved labels. Reruns copy the source execution’s labels and use its stored pins.
 
 Select **Run again** on a completed or failed run to open its successor and follow its progress. **Retry loading** refreshes the selected run's status. Requests to `POST /api/v1/analyses/:id/rerun` with the same terminal source ID return its first surviving successor or create a new generation. Target the successor once it is terminal to create the next generation. Reruns use the stored pins and existing analyzer/configuration identity. Compatible snapshots can be reused for either revision. Missing, partial or invalid snapshots fall back to indexing.
 
@@ -293,6 +293,8 @@ Both the API and worker require valid `DATABASE_URL`, `REDIS_URL`, and `ANALYSIS
 
 With valid configuration, both processes stay live during service outages. Readiness returns HTTP 503 with the unavailable component names and recovers when checks pass. The checks are bounded and omit service addresses and credentials. Set `WORKER_HEALTH_PORT` to change the worker's loopback listener. API readiness covers durable persistence and queue access. Worker readiness is checked on the worker itself. The API can still persist requests while Redis is down for later reconciliation.
 
+The first queue operations share an initial Redis connection attempt with a two-second readiness deadline. Redis commands have a separate two-second timeout. During an outage the API retains accepted executions in PostgreSQL so the worker can restore their Redis deliveries when service returns.
+
 For a one-off Redis diagnostic, run `npm run start -w @impactlens/worker -- --probe-redis`. It reports the probe result and exits without starting a consumer or a readiness listener.
 
 ### Operational limits and admission
@@ -426,6 +428,8 @@ The Day 42 IL-02 fixture changed only the import of `value` in `service.ts`. The
 Day 43 reproduced IL-03 and IL-04. Both baseline comparisons raised the High breaking-API floor. GET `/user` returned HTTP 200 with either Express registration. The corrected report marked the middleware replacement indeterminate and counted zero public changes for the deleted test application. A production deletion still raised the floor. [Day 43 verification](PROGRESS.md#day-43-checkpoint--completed)
 
 Day 44 traced constructor and instance field dependencies to `GET /api/current` at distance two. The custom suffix fixture’s test gap fell from 66.67 to 50, matching the default convention. A changed custom test generated no self-recommendation. The Git replay used two snapshots and zero compiler requests. All 601 tests passed across 41 files, including 63 service-backed tests. [Day 44 verification](PROGRESS.md#day-44-checkpoint--completed)
+
+Day 45 verified that the first healthy Redis submission reached BullMQ and that a run accepted during an outage completed on the first attempt after reconciliation. With generations 2 and 3 deleted, history, status and report detail all returned generation 1 as generation 4’s predecessor. The full suite passed 604 tests across 41 files, including 66 service-backed tests. [Day 45 verification](PROGRESS.md#day-45-checkpoint--completed)
 
 On the original v4 480-source workload, median submit-to-commit latency was **2,735.79 ms** before persistence optimization, **2,309.44 ms** with optimized full indexing, and **1,513.85 ms** with optimized base reuse. This is a **44.7% combined decrease**, including a **34.4% within-implementation decrease** from enabling retained-base reuse. The matching p95 values were 2,875.30, 2,544.99 and 1,627.05 ms. The archived warm series had 32 complete jobs per mode. Memory varied by fixture and mode. Day 28 recorded **707 complete and 10 partial fixture reports across 717 measured jobs**, plus two separate partial Express diagnostics. [Archived v4 evidence and attribution](docs/day39-verification.md#historical-v4-attribution)
 

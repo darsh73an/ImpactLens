@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
@@ -172,56 +173,104 @@ export function isAnalysisErrorCode(code: string): code is AnalysisErrorCode {
   return Object.hasOwn(analysisErrors, code);
 }
 
+const redisTimeoutMs = 2_000;
+
 export function createAnalysisQueue(
   redisUrl: string,
   { prefix, retryDelayMs = analysisRetryDelayMs }: { prefix?: string; retryDelayMs?: number } = {},
 ) {
-  const connection = new Redis(redisUrl, {
-    connectTimeout: 2_000,
-    commandTimeout: 2_000,
-    enableOfflineQueue: false,
-    maxRetriesPerRequest: 0,
-    retryStrategy: (attempt) => Math.min(attempt * 250, 2_000),
-  });
-  // BullMQ propagates Redis errors to the queue; callers receive bounded command failures.
-  connection.on("error", () => {});
-  const queue = new Queue<Record<string, never>, void, typeof analysisJobName>(analysisQueueName, {
-    connection,
-    prefix,
-    skipMetasUpdate: true,
-    defaultJobOptions: {
-      attempts: analysisAttempts,
-      backoff: { type: "exponential", delay: retryDelayMs },
-      removeOnComplete: { age: 86_400, count: 1_000 },
-      removeOnFail: { age: 86_400, count: 1_000 },
-      stackTraceLimit: 0,
-    },
-  });
-  queue.on("error", () => {});
+  let client: ReturnType<typeof initialize> | undefined;
+  let closed = false;
 
-  function checkConnection() {
-    if (connection.status !== "ready") throw new Error("Analysis queue is unavailable");
+  function initialize() {
+    const connection = new Redis(redisUrl, {
+      lazyConnect: true,
+      connectTimeout: redisTimeoutMs,
+      commandTimeout: redisTimeoutMs,
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 0,
+      retryStrategy: (attempt) => Math.min(attempt * 250, redisTimeoutMs),
+    });
+    // BullMQ propagates Redis errors to the queue; callers receive bounded command failures.
+    connection.on("error", () => {});
+    const queue = new Queue<Record<string, never>, void, typeof analysisJobName>(
+      analysisQueueName,
+      {
+        connection,
+        prefix,
+        skipMetasUpdate: true,
+        defaultJobOptions: {
+          attempts: analysisAttempts,
+          backoff: { type: "exponential", delay: retryDelayMs },
+          removeOnComplete: { age: 86_400, count: 1_000 },
+          removeOnFail: { age: 86_400, count: 1_000 },
+          stackTraceLimit: 0,
+        },
+      },
+    );
+    queue.on("error", () => {});
+
+    const deadline = new AbortController();
+    let closing: Promise<void> | undefined;
+    function close() {
+      return (closing ??= (async () => {
+        deadline.abort();
+        connection.disconnect();
+        await queue.close();
+      })());
+    }
+
+    // The TCP timeout ends when the socket connects. Bound the Redis and BullMQ handshakes too.
+    const ready = Promise.race([
+      queue.waitUntilReady(),
+      delay(redisTimeoutMs, undefined, { signal: deadline.signal }).then(() => {
+        throw new Error("Analysis queue readiness timed out");
+      }),
+    ])
+      .catch(async (error: unknown) => {
+        try {
+          await close();
+        } finally {
+          client = undefined;
+        }
+        throw error;
+      })
+      .finally(() => {
+        deadline.abort();
+      });
+    return { connection, queue, ready, close };
+  }
+
+  function checkOpen() {
+    if (closed) throw new Error("Analysis queue is closed");
+  }
+
+  async function open() {
+    checkOpen();
+    const current = (client ??= initialize());
+    await current.ready;
+    checkOpen();
+    // Established clients keep reconnecting in the background. Commands still fail fast in outages.
+    if (current.connection.status !== "ready") {
+      throw new Error("Analysis queue is unavailable");
+    }
+    return current.queue;
   }
 
   return {
     async enqueue(id: string) {
-      checkConnection();
+      const queue = await open();
       await queue.add(analysisJobName, {}, { jobId: id });
     },
     async getJob(id: string) {
-      checkConnection();
-      return queue.getJob(id);
+      return (await open()).getJob(id);
     },
     checkConnection: async () => {
-      checkConnection();
-      await queue.getJobCounts("waiting");
+      await (await open()).getJobCounts("waiting");
     },
     async close() {
-      try {
-        await queue.close();
-      } finally {
-        connection.disconnect();
-      }
+      closed = true;
+      await client?.close();
     },
   };
 }
@@ -233,11 +282,23 @@ export function createInstallationQueue(
   resolvePrefix: () => Promise<string>,
 ): AnalysisQueue {
   let queue: AnalysisQueue | undefined;
+  let opening: Promise<AnalysisQueue> | undefined;
   let closed = false;
-  async function open() {
-    const prefix = await resolvePrefix();
+
+  function checkOpen() {
     if (closed) throw new Error("Analysis queue is closed");
-    return (queue ??= createAnalysisQueue(redisUrl, { prefix }));
+  }
+
+  async function open() {
+    checkOpen();
+    return (opening ??= (async () => {
+      const prefix = await resolvePrefix();
+      checkOpen();
+      return (queue = createAnalysisQueue(redisUrl, { prefix }));
+    })().catch((error: unknown) => {
+      opening = undefined;
+      throw error;
+    }));
   }
 
   return {

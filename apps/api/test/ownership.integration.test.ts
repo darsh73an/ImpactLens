@@ -272,6 +272,125 @@ it.skipIf(!databaseUrl)(
 );
 
 it.skipIf(!databaseUrl)(
+  "uses the nearest surviving generation in history, status and report detail",
+  async () => {
+    if (!databaseUrl) throw new Error("Missing integration database");
+    const database = createDatabase(databaseUrl);
+    const store = createAnalysisStore(database);
+    const queue = { enqueue: vi.fn().mockResolvedValue(undefined) } as unknown as AnalysisQueue;
+    const app = request(createApp(store, queue, verify));
+    const subjects = [`user_${randomUUID()}`, `user_${randomUUID()}`];
+    const [owner, other] = await Promise.all(
+      subjects.map((sub) => store.provisionUser(issuer, sub)),
+    );
+    const authorization = token({ sub: subjects[0] });
+    const repositoryUrl = `https://github.com/impactlens-fixture/lineage-${randomUUID()}`;
+    const pins = { repositoryUrl, baseSha: "a".repeat(40), headSha: "b".repeat(40) };
+    const detail = (id: string, suffix = "") =>
+      app.get(`${endpoint}/${id}${suffix}`).set("Authorization", authorization);
+    const remove = (id: string) =>
+      app
+        .delete(`${endpoint}/${id}`)
+        .set("Authorization", authorization)
+        .set("X-Confirm-Delete", "true")
+        .expect(204);
+    const history = (status: string) =>
+      app
+        .get(endpoint)
+        .query({ repositoryUrl, status })
+        .set("Authorization", authorization)
+        .expect(200);
+
+    async function complete(id: string) {
+      const snapshot = await store.readDelivery(id);
+      if (!snapshot) throw new Error("Missing delivery fixture");
+      const attempt = await store.claim(snapshot);
+      if (!attempt) throw new Error("Could not claim fixture");
+      expect(await store.complete(id, attempt, { generation: snapshot.generation })).toBe(true);
+    }
+
+    try {
+      const first = await store.submit(pins, owner.id);
+      await complete(first.id);
+      let last = { id: first.id };
+      const intermediates = [];
+      for (const generation of [2, 3, 4]) {
+        const rerun = await app
+          .post(`${endpoint}/${last.id}/rerun`)
+          .set("Authorization", authorization)
+          .send({})
+          .expect(202);
+        const next = rerun.body as PublicJob;
+        expect(next).toMatchObject({ generation, previousRunId: last.id });
+        if (generation < 4) {
+          intermediates.push(next.id);
+          await complete(next.id);
+        }
+        last = next;
+      }
+      const otherRun = await store.submit(pins, other.id);
+      await database.analysisJob.createMany({
+        data: [
+          {
+            ...analysisExecution(pins, first.analyzerVersion, first.configHash, 3, other.id),
+            ownerId: other.id,
+          },
+          {
+            ...analysisExecution(pins, first.analyzerVersion, "f".repeat(64), 3, owner.id),
+            ownerId: owner.id,
+            status: "failed",
+            errorCode: "GIT_FAILED",
+            finishedAt: new Date(),
+          },
+        ],
+      });
+      for (const id of intermediates) {
+        await remove(id);
+        await detail(id).expect(404);
+      }
+      await detail(otherRun.id).expect(404);
+
+      await detail(last.id, "/status")
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({ generation: 4, previousRunId: first.id });
+        });
+      expect((await history("queued")).body).toMatchObject({
+        analyses: [{ id: last.id, generation: 4, previousRunId: first.id }],
+      });
+      await complete(last.id);
+      await detail(last.id)
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({
+            generation: 4,
+            previousRunId: first.id,
+            result: { generation: 4 },
+          });
+        });
+      await remove(first.id);
+      expect((await history("completed")).body).toMatchObject({
+        analyses: [{ id: last.id, generation: 4, previousRunId: null }],
+      });
+      await detail(last.id, "/status")
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({ generation: 4, previousRunId: null });
+        });
+      await detail(last.id)
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({ generation: 4, previousRunId: null });
+        });
+    } finally {
+      await database.analysisJob.deleteMany({ where: { repositoryUrl } });
+      await database.user.deleteMany({ where: { id: { in: [owner.id, other.id] } } });
+      await database.$disconnect();
+    }
+  },
+);
+
+it.skipIf(!databaseUrl)(
   "retains revoked ownership and isolates replacement Clerk identities",
   async () => {
     if (!databaseUrl) throw new Error("Missing integration database");
