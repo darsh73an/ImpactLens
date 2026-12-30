@@ -1,6 +1,7 @@
 import type { AnalysisStatus, HistoryFilters, RevisionLabel } from "@impactlens/shared";
 
 import { preferFreshJob, type AnalysisHistory, type AnalysisJob } from "../../lib/analysis-client";
+import { Feedback } from "../feedback";
 import { Icon } from "./icons";
 import { RunStatus } from "./run-status";
 import { runHref, selectRun } from "./use-dashboard";
@@ -47,7 +48,7 @@ export function History({
           <h2 id="history-heading" tabIndex={-1}>
             Comparison history
           </h2>
-          <p>Reopen a run by its exact commit pair.</p>
+          <p>Reopen saved reports and track analyses in progress.</p>
         </div>
         <button
           type="button"
@@ -155,7 +156,8 @@ export function History({
                           }}
                         >
                           <Icon name="github" />
-                          <span>{job.repositoryUrl.slice("https://github.com/".length)}</span>
+                          <bdi>{job.repositoryUrl.slice("https://github.com/".length)}</bdi>
+                          <Icon name="chevron" />
                         </a>
                         <time className="mobile-date" dateTime={job.createdAt}>
                           {dateFormat.format(new Date(job.createdAt))}
@@ -182,20 +184,16 @@ export function History({
             </table>
           </div>
         ) : busy ? (
-          <div className="empty-history" role="status">
-            <Icon name="spinner" spinning />
-            <p>Loading comparison history…</p>
-          </div>
+          <Feedback icon="spinner" title="Loading comparison history…" loading />
         ) : !error ? (
-          <div className="empty-history">
-            <span className="empty-icon">
-              <Icon name="history" />
-            </span>
-            <strong>
-              {filtered ? "No comparisons match these filters" : "No comparisons yet"}
-            </strong>
-            {!filtered && <p>Run an analysis to see it here.</p>}
-          </div>
+          <Feedback
+            icon="history"
+            title={filtered ? "No matching comparisons" : "No comparisons yet"}
+          >
+            {filtered
+              ? "Change the repository or status filter."
+              : "Your first analysis will appear here."}
+          </Feedback>
         ) : null}
         {data?.nextCursor && (
           <div className="table-footer">

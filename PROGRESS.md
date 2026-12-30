@@ -9,7 +9,8 @@
 - **Current day** — Day 47, IN PROGRESS
 - **Current milestone** — Final development verification. Live OAuth acceptance deferred.
 - **Day 40 acceptance** — Live GitHub OAuth and two-account verification remain pending. [Owner acceptance steps](README.md#verify-github-sign-in)
-- **Last updated:** 2026-12-24
+- **Latest frontend work** — Midnight Bento and Misty Violet redesign. [Frontend verification](#front-end-redesign--2026-12-30)
+- **Last updated:** 2026-12-30
 
 Do not mark a feature complete just because Codex generated code. Use `DONE` or `COMPLETED` only after the acceptance criteria and relevant checks pass.
 
@@ -32,7 +33,7 @@ Update the status and evidence column immediately after completing each feature.
 |---|---|---|---|
 | F01 | npm workspaces and monorepo structure | DONE | Root `npm install` and `npm ci` each added four packages. `npm ls --all` showed four local workspace links, and `npm pkg get name --workspaces` returned all four names. |
 | F02 | Strict TypeScript configuration and shared types | DONE | `npm run typecheck` exited 0. `--traceResolution` matched the `types` export and resolved the API import to `packages/shared/src/index.ts`. `npm ls --depth=0` showed the API dependency linked to the local shared workspace. Day 3 typechecked all four workspaces and verified the API health response uses the same shared export. |
-| F03 | Next.js web application scaffold | DONE | Next.js production build prerendered `/`. In separate workspace `dev` and `start` runs, `GET /` returned HTTP 200 with the ImpactLens page and the Tailwind stylesheet served the shadcn/ui card utility. Both temporary listeners were stopped. |
+| F03 | Next.js web application scaffold | DONE | The App Router serves the Clerk-protected workspace and the sign-in and sign-up routes. Day 47 removed the inactive shadcn scaffold. The dashboard uses shared CSS tokens and React components. |
 | F04 | Express API scaffold and health endpoint | DONE | Workspace `dev` and `start` each returned HTTP 200 with `{"status":"ok"}` at `GET /health` and a JSON 404 for an unknown route. An injected handler failure returned a generic JSON 500 and logged `request_failed`. Attempting to bind the same port twice logged `listen_failed` and exited 1. |
 | F05 | Background worker scaffold | DONE | Workspace `dev` and `start` each logged a JSON `started` event. The compiled entry point exited 0. The temporary development watcher was stopped. |
 | F06 | PostgreSQL, Prisma and migrations | DONE | Prisma validated the schema and generated the client without `DATABASE_URL`. The migration applied on an empty volume, a repeat run found no pending migrations, and schema diff reported no difference. API development and compiled startup each logged `database_connected` after `SELECT 1`. |
@@ -202,7 +203,7 @@ The audit findings below use the independent audit IDs. The original milestone I
 - [x] Graph traversal handles cycles and respects limits.
 - [x] Impact results include evidence paths.
 - [x] Labelled Express and Next.js fixtures verify route and handler identification, endpoint impact evidence and uncertainty.
-- [x] The analysis status API returns the persisted impact report with pinned, revision-local evidence and explicit completeness.
+- [x] The analysis detail API returns the persisted impact report with pinned, revision-local evidence and explicit completeness. The separate status endpoint returns a lean polling response.
 
 ### Risk and test intelligence
 
@@ -1046,10 +1047,17 @@ Day 47 had yet to start at this checkpoint. Day 40 still awaited live GitHub OAu
 
 **Audit.** Re-ran the regressions for IL-01 through IL-10 and corrected IL-11 in the README. The built production page and bridge headers and a loopback HTTP probe confirmed the restrictive directives and inline allowances, separate shared read/write buckets, and `429` with `Retry-After`. [Finding-by-finding evidence](docs/day47-verification.md#astra-audit-disposition)
 
-**Public comparisons and dashboard.** `jshttp/etag` produced a complete v10 report and `jonschlinkert/is-number` produced a partial report with a complete exact diff. Both published on attempt one through real GitHub, the compiled worker, PostgreSQL and BullMQ. A signed-session browser preview verified all six report sections, branch/tag discovery, SHA submission, history, graph filters and pinned links, rerun lineage and confirmed deletion. Light and dark passed at 1440, 820, 390 and 320 px. README screenshots show the current interface. [Public pins and browser evidence](docs/day47-verification.md#public-repositories-and-dashboard)
+**Public comparisons and dashboard.** `jshttp/etag` produced a complete v10 report and `jonschlinkert/is-number` produced a partial report with a complete exact diff. Both published on attempt one through real GitHub, the compiled worker, PostgreSQL and BullMQ. A signed-session browser preview verified all six report sections, branch/tag discovery, SHA submission, history, graph filters and pinned links, rerun lineage and confirmed deletion. Light and dark passed at 1440, 820, 390 and 320 px. The Day 47 screenshots archive the interface from that checkpoint. [Public pins and browser evidence](docs/day47-verification.md#public-repositories-and-dashboard)
 
 **Performance.** On the existing 160-source v10 fixture, each mode produced 20 complete first-attempt reports with the same report hash. Retained-base reuse reduced compiler requests from 40 to 20 and median worker execution through PostgreSQL commit from 1,244.24 to 735.64 ms (40.9%). Median durable submit through commit fell from 1,251.87 to 742.48 ms (40.7%). [Benchmark and raw data](docs/day47-verification.md#current-benchmark)
 
 **Quality and lifecycle.** Passed 611 tests across 40 files, including 66 service-backed tests, with zero failures or skips. All 11 migrations applied cleanly and Prisma reported no modeled schema drift. Lint, typecheck, formatting, build and `git diff --check` passed. Full and production-only npm audit both reported zero advisories after two targeted transitive resolutions. Verified app shutdown and Compose persistence across restart on a disposable stack. Removed the unused Card scaffold and its dependency chain. Development data was preserved. [Verification checks](docs/day47-verification.md#gates-migration-and-lifecycle)
 
 **Live OAuth.** The real Clerk widget opened GitHub's login page. The owner deferred single-account consent, callback, profile and sign-out as well as the live two-account check. Automated signed-session isolation and the separate public-repository verification passed. Day 47 remains open, along with Day 40's original two-account criterion. [Live acceptance steps](README.md#verify-github-sign-in)
+
+### Front-end redesign — 2026-12-30
+
+- Rebuilt the comparison workspace, account screens and analysis reports around shared Midnight Bento and Misty Violet tokens, responsive navigation and Bento cards. Added revision evidence bars and a graph inspector that sits beside the canvas on wide screens. Kept browser theme persistence and system preference support.
+- Chromium passed the comparison workspace, six report sections and live Clerk sign-in and sign-up screens in both themes at 1440, 820, 390 and 320 px. The dashboard preview served a report generated by the existing analyzer fixture through controlled API responses. It exercised theme persistence, graph filters, path isolation and pinned source links, revision selection, submission, deletion confirmation, history filters and a recoverable history error. The views fit their viewports. Axe found no WCAG 2/2.1 A/AA violations in the states it scanned.
+- Lint, formatting, workspace type-checking, production build and the loopback production smoke checks passed on Node 22.23.5. The serial suite passed 607 of 611 tests on its first run. Updated three dashboard assertions for the redesigned empty-state copy and reran both affected files with UTC PostgreSQL to resolve the previously documented admission fixture failure. All 28 focused tests passed, covering the four initial failures. PostgreSQL, Redis and Chromium verification processes were stopped.
+- Live GitHub OAuth consent, callback, sign-out and two-account acceptance remain deferred under Days 40 and 47. [Live acceptance steps](README.md#verify-github-sign-in)

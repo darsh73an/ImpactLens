@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { analysisAuthEvent } from "../../lib/analysis-client";
 import type { AnalysisJob } from "../../lib/analysis-client";
+import { Brand, ImpactDiagram } from "../brand";
 import { AnalysisScope, ComparisonForm } from "./comparison-form";
 import { ThemeToggle } from "../theme-toggle";
 import { History } from "./history";
@@ -36,9 +37,11 @@ export function Dashboard({ sessionId }: { sessionId: string }) {
 
   if (!isLoaded) {
     return (
-      <main className="auth-screen">
+      <main className="auth-screen account-state">
         <ClerkLoading>
-          <p role="status">Loading account…</p>
+          <p role="status">
+            <Icon name="spinner" spinning /> Loading account…
+          </p>
         </ClerkLoading>
         <ClerkFailed>
           <p role="alert">Account controls could not load. Refresh the page to try again.</p>
@@ -48,7 +51,8 @@ export function Dashboard({ sessionId }: { sessionId: string }) {
   }
   if (authError || !isSignedIn || currentSession !== sessionId) {
     return (
-      <main className="auth-screen">
+      <main className="auth-screen account-state">
+        <Brand />
         <h1>{authError === "disabled" ? "Account access disabled" : "Sign-in required"}</h1>
         <p role="alert">
           {authError === "disabled"
@@ -108,13 +112,10 @@ function Workspace() {
       <a href="#compare" className="skip-link">
         Skip to main content
       </a>
+      <header className="shell-brand">
+        <Brand />
+      </header>
       <aside className="sidebar">
-        <a className="wordmark" href="/" aria-label="ImpactLens home">
-          <span className="brand-mark">
-            <Icon name="lens" />
-          </span>
-          <span>ImpactLens</span>
-        </a>
         <nav className="sidebar-nav" aria-label="Workspace">
           <a
             className="nav-link"
@@ -148,43 +149,47 @@ function Workspace() {
           <span>Local workspace</span>
         </div>
       </aside>
-      <div className="workspace">
-        <header className="topbar">
-          <div className="breadcrumb">
-            <span>Workspace</span>
-            <Icon name="chevron" /> <strong>{section}</strong>
+      <header className="topbar">
+        <div className="breadcrumb">
+          <span>Workspace</span>
+          <Icon name="chevron" /> <strong>{section}</strong>
+        </div>
+        <div className="workspace-account">
+          <ThemeToggle />
+          <UserButton afterSwitchSessionUrl="/" userProfileMode="modal" />
+        </div>
+      </header>
+      <main id="compare" className="workspace-content" tabIndex={-1}>
+        <section className="panel page-heading" aria-labelledby="compare-title">
+          <div className="hero-copy">
+            <span className="platform-label">
+              <Icon name="github" /> Public GitHub repositories
+            </span>
+            <h1 id="compare-title">Compare revisions</h1>
+            <p>Trace what changed, which code depends on it, and which tests to run.</p>
           </div>
-          <div className="workspace-account">
-            <ThemeToggle />
-            <UserButton afterSwitchSessionUrl="/" userProfileMode="modal" />
-          </div>
-        </header>
-        <main id="compare" className="workspace-content" tabIndex={-1}>
-          <div className="page-heading">
-            <h1>Compare revisions</h1>
-            <p>Trace the impact of code changes between two Git commits.</p>
-          </div>
-          <div className="setup-grid">
-            <ComparisonForm onSubmit={onSubmit} recentRepositories={recentRepositories} />
-            <AnalysisScope />
-          </div>
-          {id && <RunDetails {...run} onRerun={onSubmit} onDelete={onDelete} />}
-          <div role="status">
-            {notice && (
-              <p className="notice notice-success">
-                <Icon name="check" />
-                {notice}
-              </p>
-            )}
-          </div>
-          <History
-            {...history}
-            repositories={recentRepositories}
-            selectedId={id}
-            selectedJob={run.job}
-          />
-        </main>
-      </div>
+          <ImpactDiagram />
+        </section>
+        <div className="setup-grid">
+          <ComparisonForm onSubmit={onSubmit} recentRepositories={recentRepositories} />
+          <AnalysisScope />
+        </div>
+        {id && <RunDetails {...run} onRerun={onSubmit} onDelete={onDelete} />}
+        <div role="status">
+          {notice && (
+            <p className="notice notice-success">
+              <Icon name="check" />
+              {notice}
+            </p>
+          )}
+        </div>
+        <History
+          {...history}
+          repositories={recentRepositories}
+          selectedId={id}
+          selectedJob={run.job}
+        />
+      </main>
     </div>
   );
 }

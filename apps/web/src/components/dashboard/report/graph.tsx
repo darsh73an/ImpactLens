@@ -307,149 +307,159 @@ export function DependencyGraph({
           </select>
         </label>
       </div>
-      <div className="graph-legend" aria-label="Graph legend">
-        <Tag tone="changed">Changed</Tag>
-        <Tag tone="direct">Direct</Tag>
-        <Tag tone="transitive">Transitive</Tag>
-        <span>
-          <i />
-          Runtime edge
-        </span>
-        <span>
-          <i data-type />
-          Type-only edge
-        </span>
-      </div>
-      {nodes.length ? (
-        <div
-          className="graph-canvas"
-          data-isolated={isolated && !vertical}
-          aria-label="Dependency graph canvas"
-        >
-          <ReactFlow<ReportNode>
-            key={canvasKey}
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            fitView
-            fitViewOptions={fitOptions}
-            minZoom={0.12}
-            maxZoom={1.75}
-            zoomOnScroll={false}
-            nodesDraggable={false}
-            nodesConnectable={false}
-            edgesFocusable={false}
-            edgesReconnectable={false}
-            deleteKeyCode={null}
-            multiSelectionKeyCode={null}
-            ariaLabelConfig={graphLabels}
-            onNodesChange={(changes) => {
-              const selection = changes.getByType("select").find((change) => change.selected);
-              if (selection?.type === "select") selectNode(selection.id);
-            }}
-            onNodeClick={(_, node) => {
-              selectNode(node.id);
-            }}
-          >
-            <Background gap={20} size={1.2} color="var(--graph-dot)" />
-            <Controls position="bottom-left" showInteractive={false} orientation="horizontal" />
-            <PanControls />
-          </ReactFlow>
-        </div>
-      ) : (
-        <Empty>
-          {revision.unavailable
-            ? "The analyzer could not build a graph for this revision."
-            : "No graph findings match this view."}
-        </Empty>
-      )}
-      <div className="graph-caption">
-        <p role="status">
-          {nodes.length} nodes · {edges.length} edges
-          {isolated
-            ? " · Selected path"
-            : ` · ${String(graph.included)} of ${String(graph.candidates)} matching findings`}
-        </p>
-        <p>
-          Canvas limit {graphLimits.nodes} nodes / {graphLimits.edges} edges. Arrows lead from
-          changes to dependents.
-        </p>
-      </div>
-      <div className="graph-inspector">
-        <div className="report-filters">
-          <label>
-            Inspect a visible node
-            <select
-              value={selectedNode ? focus.nodeId : ""}
-              onChange={(event) => {
-                selectNode(event.target.value);
-              }}
+      <div className="graph-workbench">
+        <div className="graph-view">
+          <div className="graph-legend" aria-label="Graph legend">
+            <Tag tone="changed">Changed</Tag>
+            <Tag tone="direct">Direct</Tag>
+            <Tag tone="transitive">Transitive</Tag>
+            <span>
+              <i />
+              Runtime edge
+            </span>
+            <span>
+              <i data-type />
+              Type-only edge
+            </span>
+          </div>
+          {nodes.length ? (
+            <div
+              className="graph-canvas"
+              data-isolated={isolated && !vertical}
+              aria-label="Dependency graph canvas"
             >
-              <option value="">Select a node</option>
-              {nodes.map(({ id, data }) => (
-                <option key={id} value={id}>
-                  {data.name} · {data.file} · {data.status}
-                </option>
-              ))}
-            </select>
-          </label>
-          {witness && (
-            <label className="report-check">
-              <input
-                type="checkbox"
-                checked={isolated}
-                onChange={(event) => {
-                  setIsolate(event.target.checked);
+              <ReactFlow<ReportNode>
+                key={canvasKey}
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={nodeTypes}
+                fitView
+                fitViewOptions={fitOptions}
+                minZoom={0.12}
+                maxZoom={1.75}
+                zoomOnScroll={false}
+                nodesDraggable={false}
+                nodesConnectable={false}
+                edgesFocusable={false}
+                edgesReconnectable={false}
+                deleteKeyCode={null}
+                multiSelectionKeyCode={null}
+                ariaLabelConfig={graphLabels}
+                onNodesChange={(changes) => {
+                  const selection = changes.getByType("select").find((change) => change.selected);
+                  if (selection?.type === "select") selectNode(selection.id);
                 }}
-              />{" "}
-              Show selected path only
-            </label>
-          )}
-        </div>
-        {selectedNode && (
-          <div className="graph-selection">
-            <div className="report-meta">
-              <strong>
-                <bdi>{nodeName(selectedNode)}</bdi>
-              </strong>
-              {finding && <Tag tone={finding.usage}>{usageLabel(finding.usage)} impact</Tag>}
-              {graph.changed.has(selectedNode.id) && <Tag tone="changed">Changed · 0 hops</Tag>}
+                onNodeClick={(_, node) => {
+                  selectNode(node.id);
+                }}
+              >
+                <Background gap={20} size={1.2} color="var(--graph-dot)" />
+                <Controls position="bottom-left" showInteractive={false} orientation="horizontal" />
+                <PanControls />
+              </ReactFlow>
             </div>
-            <Declaration node={selectedNode} pins={pins} side={side} />
-            {usage === "all" && finding?.runtimePath && (
+          ) : (
+            <Empty>
+              {revision.unavailable
+                ? "The analyzer could not build a graph for this revision."
+                : "No graph findings match this view."}
+            </Empty>
+          )}
+          <div className="graph-caption">
+            <p role="status">
+              {nodes.length} nodes · {edges.length} edges
+              {isolated
+                ? " · Selected path"
+                : ` · ${String(graph.included)} of ${String(graph.candidates)} matching findings`}
+            </p>
+            <p>
+              Canvas limit {graphLimits.nodes} nodes / {graphLimits.edges} edges. Arrows lead from
+              changes to dependents.
+            </p>
+          </div>
+        </div>
+        <section className="graph-inspector" aria-labelledby="graph-inspector-title">
+          <h4 id="graph-inspector-title">
+            <Icon name="graph" /> Node inspector
+          </h4>
+          <div className="report-filters">
+            <label>
+              Inspect a visible node
+              <select
+                value={selectedNode ? focus.nodeId : ""}
+                onChange={(event) => {
+                  selectNode(event.target.value);
+                }}
+              >
+                <option value="">Select a node</option>
+                {nodes.map(({ id, data }) => (
+                  <option key={id} value={id}>
+                    {data.name} · {data.file} · {data.status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {witness && (
               <label className="report-check">
                 <input
                   type="checkbox"
-                  checked={witness === finding.runtimePath}
-                  onChange={({ target }) => {
-                    const path = target.checked ? finding.runtimePath : finding.shortestPath;
-                    if (path) setFocus({ mode, nodeId: path.nodeId, witness: path });
+                  checked={isolated}
+                  onChange={(event) => {
+                    setIsolate(event.target.checked);
                   }}
                 />{" "}
-                Show shortest all-runtime path
+                Show selected path only
               </label>
             )}
-            {witness && (
-              <>
-                <h4>
-                  {witness === finding?.runtimePath ||
-                  (usage === "runtime" && witness.usage === "runtime")
-                    ? "Shortest runtime path"
-                    : "Shortest impact path"}
-                </h4>
-                {!graph.focused && (
-                  <p className="report-muted">The complete path is unavailable on the canvas.</p>
-                )}
-                <PathEvidence pins={pins} side={side} witness={witness} evidence={evidence} />
-              </>
-            )}
-            {!witness && !graph.changed.has(selectedNode.id) && (
-              <p className="report-muted">
-                This node is an intermediate step in a saved impact path.
-              </p>
-            )}
           </div>
-        )}
+          {!selectedNode && (
+            <p className="report-muted">Select a node to see its source and saved impact path.</p>
+          )}
+          {selectedNode && (
+            <div className="graph-selection">
+              <div className="report-meta">
+                <strong>
+                  <bdi>{nodeName(selectedNode)}</bdi>
+                </strong>
+                {finding && <Tag tone={finding.usage}>{usageLabel(finding.usage)} impact</Tag>}
+                {graph.changed.has(selectedNode.id) && <Tag tone="changed">Changed · 0 hops</Tag>}
+              </div>
+              <Declaration node={selectedNode} pins={pins} side={side} />
+              {usage === "all" && finding?.runtimePath && (
+                <label className="report-check">
+                  <input
+                    type="checkbox"
+                    checked={witness === finding.runtimePath}
+                    onChange={({ target }) => {
+                      const path = target.checked ? finding.runtimePath : finding.shortestPath;
+                      if (path) setFocus({ mode, nodeId: path.nodeId, witness: path });
+                    }}
+                  />{" "}
+                  Show shortest all-runtime path
+                </label>
+              )}
+              {witness && (
+                <>
+                  <h4>
+                    {witness === finding?.runtimePath ||
+                    (usage === "runtime" && witness.usage === "runtime")
+                      ? "Shortest runtime path"
+                      : "Shortest impact path"}
+                  </h4>
+                  {!graph.focused && (
+                    <p className="report-muted">The complete path is unavailable on the canvas.</p>
+                  )}
+                  <PathEvidence pins={pins} side={side} witness={witness} evidence={evidence} />
+                </>
+              )}
+              {!witness && !graph.changed.has(selectedNode.id) && (
+                <p className="report-muted">
+                  This node is an intermediate step in a saved impact path.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
       </div>
     </>
   );

@@ -12,6 +12,7 @@ import {
   type readSavedReport,
   type Side,
 } from "../../../lib/impact-report";
+import { Feedback } from "../../feedback";
 import { Icon } from "../icons";
 import { Changes, RevisionPicker } from "./changes";
 import { Endpoints } from "./endpoints";
@@ -22,11 +23,7 @@ import { EvidenceWarnings } from "./warnings";
 
 const Graph = dynamic(() => import("./graph").then((module) => module.DependencyGraph), {
   ssr: false,
-  loading: () => (
-    <p className="report-empty" role="status">
-      Loading dependency graph…
-    </p>
-  ),
+  loading: () => <Feedback icon="spinner" title="Loading dependency graph…" loading />,
 });
 
 const sections = {
@@ -205,13 +202,18 @@ export function Report({
                       </tr>
                     </thead>
                     <tbody>
-                      {revisionMetrics.map(([label, count]) => (
-                        <tr key={label}>
-                          <th scope="row">{label}</th>
-                          <td>{count(report.revisions.base.summary)}</td>
-                          <td>{count(report.revisions.head.summary)}</td>
-                        </tr>
-                      ))}
+                      {revisionMetrics.map(([label, count]) => {
+                        const base = count(report.revisions.base.summary);
+                        const head = count(report.revisions.head.summary);
+                        const maximum = Math.max(base, head, 1);
+                        return (
+                          <tr key={label}>
+                            <th scope="row">{label}</th>
+                            <RevisionCount side="base" value={base} maximum={maximum} />
+                            <RevisionCount side="head" value={head} maximum={maximum} />
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -261,5 +263,16 @@ export function Report({
         )}
       </section>
     </div>
+  );
+}
+
+function RevisionCount({ side, value, maximum }: { side: Side; value: number; maximum: number }) {
+  return (
+    <td>
+      {value.toLocaleString()}
+      <span className="revision-count-bar" data-side={side} aria-hidden="true">
+        <span style={{ inlineSize: `${String((value / maximum) * 100)}%` }} />
+      </span>
+    </td>
   );
 }

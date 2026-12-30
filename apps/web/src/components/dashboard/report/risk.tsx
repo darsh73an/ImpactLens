@@ -170,6 +170,15 @@ export function Risk({
               {assessment.score === null ? "Unavailable" : points(assessment.score)}
               {assessment.score !== null && <small> / 100</small>}
             </strong>
+            {assessment.score !== null && (
+              <meter
+                className="coverage-meter"
+                value={assessment.score}
+                min={0}
+                max={100}
+                aria-label="Weighted risk score"
+              />
+            )}
             <span className="severity-label" data-severity={assessment.severity.toLowerCase()}>
               {assessment.severity}
             </span>

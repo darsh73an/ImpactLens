@@ -6,6 +6,7 @@ import type { RevisionLabel } from "@impactlens/shared";
 import type { AnalysisJob } from "../../lib/analysis-client";
 import { comparisonSummary } from "../../lib/comparison-summary";
 import { readSavedReport } from "../../lib/impact-report";
+import { Feedback } from "../feedback";
 import { Icon } from "./icons";
 import { Tag } from "./report/evidence";
 import { Report } from "./report/report";
@@ -44,8 +45,10 @@ export function RunDetails({
             Analysis run
           </h2>
           {job && (
-            <a className="subtle-link" href={job.repositoryUrl}>
+            <a className="subtle-link run-repository" href={job.repositoryUrl}>
+              <Icon name="github" />
               {job.repositoryUrl.slice("https://github.com/".length)}
+              <Icon name="external" />
             </a>
           )}
         </div>
@@ -70,11 +73,7 @@ export function RunDetails({
             )}
           </div>
         )}
-        {!job && !error && (
-          <div className="run-loading" role="status">
-            <Icon name="spinner" spinning /> Loading comparison…
-          </div>
-        )}
+        {!job && !error && <Feedback icon="spinner" title="Loading comparison…" loading />}
         {job && (
           <>
             <dl className="pin-grid">
@@ -172,9 +171,7 @@ export function RunDetails({
             )}
             {status === "completed" &&
               (reportLoading ? (
-                <div className="run-loading" role="status">
-                  <Icon name="spinner" spinning /> Loading saved report…
-                </div>
+                <Feedback icon="spinner" title="Loading saved report…" loading />
               ) : reportError ? (
                 <div className="notice notice-danger" role="alert">
                   <Icon name="warning" />

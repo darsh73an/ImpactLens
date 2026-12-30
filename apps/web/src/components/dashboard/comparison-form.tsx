@@ -146,10 +146,11 @@ export function ComparisonForm({
     <section className="panel comparison-panel" aria-labelledby="configuration-title">
       <div className="panel-heading">
         <span className="panel-heading-icon">
-          <Icon name="branch" />
+          <Icon name="compare" />
         </span>
         <div>
-          <h2 id="configuration-title">Comparison setup</h2>
+          <h2 id="configuration-title">New comparison</h2>
+          <p>Start with a repository, then choose a base and head revision.</p>
         </div>
       </div>
       <form
@@ -230,13 +231,13 @@ export function ComparisonForm({
                   if (urlInput.current?.reportValidity()) void chooseRepository(url);
                 }}
               >
-                <Icon name={checking ? "spinner" : "shield"} spinning={checking} />
                 {checking ? "Checking repository…" : "Check repository"}
+                <Icon name={checking ? "spinner" : "arrow"} spinning={checking} />
               </button>
             )}
             <button
               type="button"
-              className="button button-secondary"
+              className="button button-quiet"
               disabled={!url}
               onClick={() => {
                 reset();
@@ -250,6 +251,20 @@ export function ComparisonForm({
             <p className="sr-only" role="status">
               Checking GitHub repository…
             </p>
+          )}
+          {!repository && (
+            <div className="revision-fields revision-preview">
+              {(["Base", "Head"] as const).map((side) => (
+                <div className="field" key={side}>
+                  <label htmlFor={`pending-${side}`} className="revision-title">
+                    <Icon name="branch" /> {side} revision
+                  </label>
+                  <select id={`pending-${side}`} disabled>
+                    <option>Awaiting repository</option>
+                  </select>
+                </div>
+              ))}
+            </div>
           )}
           {empty && (
             <p className="notice notice-warning" role="status">
@@ -331,33 +346,36 @@ export function AnalysisScope() {
     <aside className="panel scope-panel" aria-labelledby="scope-heading">
       <div className="scope-heading">
         <span className="scope-icon">
-          <Icon name="code" />
+          <Icon name="shield" />
         </span>
         <h2 id="scope-heading">Analysis scope</h2>
       </div>
       <ul className="scope-list">
         <li>
-          <Icon name="files" />
+          <span className="scope-item-icon">
+            <Icon name="code" />
+          </span>
           <div>
             <strong>JavaScript and TypeScript</strong>
             <span>Static dependencies and supported Express and Next.js routes.</span>
           </div>
         </li>
         <li>
-          <Icon name="branch" />
+          <span className="scope-item-icon">
+            <Icon name="branch" />
+          </span>
           <div>
             <strong>Exact commit comparison</strong>
             <span>Branches and tags resolve to immutable commits.</span>
           </div>
         </li>
         <li>
-          <Icon name="terminal" />
+          <span className="scope-item-icon">
+            <Icon name="lock" />
+          </span>
           <div>
-            <strong>Static, read-only analysis</strong>
-            <span>
-              Runtime imports can be unresolved. The worker never executes repository scripts or
-              tests.
-            </span>
+            <strong>Read-only analysis</strong>
+            <span>The worker reads source without running repository scripts or tests.</span>
           </div>
         </li>
       </ul>

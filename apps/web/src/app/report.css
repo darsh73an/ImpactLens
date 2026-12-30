@@ -1,14 +1,17 @@
 .report {
   min-width: 0;
-  margin: 0.15rem -1.15rem -1rem;
+  margin: 0.25rem calc(-1 * var(--panel-padding)) calc(-1 * var(--panel-padding));
 }
 
 .report-nav {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.12rem 0.28rem;
-  padding: 0.3rem 0.8rem;
+  position: sticky;
+  z-index: 3;
+  top: var(--header-height);
+  gap: 0.25rem;
+  padding: 0.4rem var(--panel-padding);
   border-block: 1px solid var(--border);
   background: var(--sidebar);
 }
@@ -19,7 +22,7 @@
   align-items: center;
   gap: 0.4rem;
   min-height: var(--control-height);
-  padding: 0.3rem 0.59rem;
+  padding: 0.35rem 0.7rem;
   border-radius: var(--control-radius);
   font-size: var(--font-body);
   font-weight: 620;
@@ -36,9 +39,8 @@
 }
 
 .report-nav button[aria-pressed="true"] {
-  border-color: var(--border);
-  box-shadow: var(--panel-shadow);
-  background: var(--card);
+  border-color: color-mix(in srgb, var(--primary) 22%, var(--border));
+  background: var(--accent);
   color: var(--accent-foreground);
 }
 
@@ -50,8 +52,9 @@
 .report-pane {
   display: grid;
   min-width: 0;
-  gap: 0.9rem;
+  gap: var(--bento-gap);
   padding: var(--panel-padding);
+  container-type: inline-size;
   font-size: var(--font-body);
   overflow-wrap: anywhere;
 }
@@ -65,9 +68,9 @@
 }
 
 .report-pane-heading h3 {
-  font-size: 1.2rem;
-  font-weight: 675;
-  letter-spacing: -0.025em;
+  font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+  font-weight: 720;
+  letter-spacing: -0.04em;
 }
 
 .report-pane-heading h3:focus {
@@ -99,7 +102,8 @@
   align-items: center;
   max-width: 100%;
   padding: 0.13rem 0.48rem;
-  border-radius: 0.33rem;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 99rem;
   background: var(--muted);
   color: var(--muted-foreground);
   font-size: var(--font-small);
@@ -148,7 +152,7 @@
   table-layout: fixed;
 }
 .revision-comparison :is(th, td) {
-  padding: 0.4rem 0.8rem;
+  padding: 0.6rem 0.85rem;
   text-align: right;
 }
 .revision-comparison tr > :first-child {
@@ -175,10 +179,27 @@
 }
 .revision-comparison td {
   font: 600 var(--font-body) / 1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.revision-count-bar {
+  display: block;
+  height: 0.3rem;
+  margin-top: 0.3rem;
+  border-radius: 1rem;
+  background: var(--muted);
+}
+.revision-count-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--graph-runtime);
+}
+.revision-count-bar[data-side="head"] > span {
+  background: var(--primary);
 }
 .report-subsection {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.65rem;
 }
 
 .report-subsection h4 .icon {
@@ -193,7 +214,8 @@
 }
 
 .report-disclosure > summary {
-  padding: 0.61rem 0.72rem;
+  padding: 0.72rem 0.85rem;
+  border-radius: var(--control-radius);
   cursor: pointer;
   color: var(--foreground);
 }
@@ -237,7 +259,7 @@
   max-width: 100%;
   min-height: var(--control-height);
   color: var(--foreground);
-  background-color: var(--card);
+  background-color: var(--field);
   border: 1px solid var(--input);
   border-radius: var(--control-radius);
   padding: 0.37rem 0.6rem;
@@ -293,11 +315,11 @@
 .report-empty {
   display: grid;
   align-content: center;
-  min-height: 4rem;
+  min-height: 5rem;
   padding: 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
-  background: var(--background);
+  background: var(--surface-raised);
   color: var(--muted-foreground);
 }
 
@@ -312,7 +334,8 @@
 }
 
 .report-summary-strip {
-  padding: 0.55rem 0.65rem;
+  padding: 0.7rem 0.8rem;
+  background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
   color: var(--muted-foreground);
@@ -327,7 +350,7 @@
   align-items: center;
   gap: 0.4rem 0.65rem;
   min-height: 2.95rem;
-  padding: 0.52rem 0.72rem;
+  padding: 0.65rem 0.85rem;
   cursor: pointer;
 }
 
@@ -344,7 +367,7 @@
 
 .report-row-heading:hover,
 .report-row details[open] > .report-row-heading {
-  background: var(--sidebar);
+  background: var(--surface-raised);
 }
 .report-row details[open] > .report-row-heading {
   border-bottom: 1px solid var(--border);
@@ -516,6 +539,25 @@
   content: "";
 }
 
+.graph-workbench,
+.graph-view {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.graph-workbench {
+  align-items: start;
+  gap: var(--bento-gap);
+}
+
+@container (min-width: 64rem) {
+  .graph-workbench {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 0.42fr);
+  }
+}
+
 .graph-legend {
   display: flex;
   flex-wrap: wrap;
@@ -542,11 +584,11 @@
 
 .graph-canvas {
   isolation: isolate;
-  height: clamp(17rem, 37vw, 25rem);
+  height: clamp(20rem, 39vw, 30rem);
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--background);
+  border-radius: var(--control-radius);
+  background: var(--field);
 }
 
 .graph-canvas[data-isolated="true"] {
@@ -702,7 +744,7 @@
 }
 
 .graph-pan summary {
-  min-height: var(--control-height);
+  min-height: 2.25rem;
   padding: 0.45rem 0.48rem;
   cursor: pointer;
 }
@@ -726,24 +768,28 @@
 }
 
 .graph-inspector {
-  border-top: 1px solid var(--border);
-  padding-top: 0.75rem;
+  display: grid;
+  min-width: 0;
+  gap: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-raised);
+  padding: 0.85rem;
 }
 
-.graph-inspector select {
-  max-width: min(35rem, 100%);
-  text-overflow: ellipsis;
+.graph-inspector h4 .icon {
+  color: var(--accent-foreground);
 }
 
 .graph-inspector label:has(select) {
-  flex: 1 1 min(100%, 14rem);
-  max-width: 35rem;
+  flex: 1 1 14rem;
 }
 
 .graph-selection {
   display: grid;
   gap: 0.45rem;
-  margin-top: 0.85rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.65rem;
 }
 
 .risk-report {
@@ -754,8 +800,7 @@
 .risk-lead {
   display: grid;
   grid-template-columns: minmax(7rem, 1fr) minmax(10rem, 1.3fr) minmax(0, 2fr);
-  border: 1px solid var(--border);
-  border-radius: var(--control-radius);
+  gap: var(--bento-gap);
 }
 
 .risk-lead > div {
@@ -763,18 +808,18 @@
   justify-items: start;
   align-content: start;
   gap: 0.35rem;
-  padding: 0.75rem;
-}
-
-.risk-lead > div + div {
-  border-left: 1px solid var(--border);
+  min-width: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface-raised);
 }
 
 .risk-number {
-  font-size: clamp(1.6rem, 2.4vw, 2rem);
-  font-weight: 690;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
+  font-size: clamp(1.6rem, 3vw, 2.35rem);
+  font-weight: 730;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -810,8 +855,8 @@
   padding-inline: 0.2rem;
   border: 1px solid var(--border);
   border-radius: 0.33rem;
-  background: var(--muted);
-  color: var(--muted-foreground);
+  background: var(--accent);
+  color: var(--accent-foreground);
   font: 600 0.77rem / 1 var(--mono);
 }
 
@@ -845,42 +890,19 @@
   padding-bottom: 0;
 }
 
-.report-summary-strip,
-.risk-lead {
-  background: var(--sidebar);
-}
-
-.report-tag {
-  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-}
-.graph-selection {
-  min-width: 0;
-}
 .report-filters label {
   max-width: 100%;
 }
+
 .report-pane :is(select, input[type="search"]):hover {
-  border-color: var(--subtle);
+  border-color: var(--primary);
 }
-.graph-legend {
-  padding: 0.5rem 0.65rem;
-  background: var(--sidebar);
-  border: 1px solid var(--border);
-  border-radius: var(--control-radius);
-}
-.graph-selection {
-  border-left: 3px solid var(--primary);
-  padding-left: 0.75rem;
-}
-.report-nav {
-  position: sticky;
-  top: 0;
-  z-index: 6;
-}
+
 .report-pane :is(h3, summary, button, input, select, a) {
-  scroll-margin-top: 4rem;
+  scroll-margin-top: calc(var(--anchor-offset) + 3rem);
 }
-@media (max-width: 52rem) {
+
+@media (max-width: 56rem) {
   .report-nav {
     position: static;
     display: grid;
@@ -905,8 +927,6 @@
 
   .risk-lead > .risk-explanation {
     grid-column: 1 / -1;
-    border-top: 1px solid var(--border);
-    border-left: 0;
   }
 }
 
@@ -958,15 +978,6 @@
 }
 
 @media (max-width: 34rem) {
-  .report {
-    margin-inline: -0.75rem;
-  }
-
-  .report-pane,
-  .report-nav {
-    padding-inline: 0.75rem;
-  }
-
   .report-nav-full-label {
     display: none;
   }

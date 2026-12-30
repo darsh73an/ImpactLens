@@ -41,7 +41,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               colorBackground: "var(--card)",
               colorForeground: "var(--foreground)",
               colorMutedForeground: "var(--muted-foreground)",
-              colorInput: "var(--card)",
+              colorInput: "var(--field)",
               colorInputForeground: "var(--foreground)",
               colorBorder: "var(--border)",
               colorMuted: "var(--muted)",
@@ -60,7 +60,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 background: "var(--card)",
               },
               card: { background: "var(--card)", boxShadow: "none" },
-              headerTitle: { color: "var(--foreground)", letterSpacing: "-0.035em" },
+              headerTitle: {
+                color: "var(--foreground)",
+                letterSpacing: "-0.035em",
+                fontWeight: 700,
+              },
               headerSubtitle: { color: "var(--muted-foreground)" },
               footer: { background: "var(--sidebar)", borderTop: "1px solid var(--border)" },
               footerActionLink: { color: "var(--accent-foreground)" },
@@ -81,6 +85,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               },
               formFieldInput: {
                 borderColor: "var(--input)",
+                borderRadius: "var(--control-radius)",
+                minHeight: "var(--control-height)",
+              },
+              formButtonPrimary: {
+                minHeight: "var(--control-height)",
                 borderRadius: "var(--control-radius)",
               },
               socialButtonsBlockButton: {

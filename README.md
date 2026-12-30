@@ -32,7 +32,7 @@ ImpactLens makes those relationships visible and traceable to exact source locat
 - **Route & entry-point tagging:** Identifies supported Express routes and middleware chains and Next.js App Router and Pages API endpoints within projects supported by repository metadata. The comparison accounts for supported implicit methods and equivalent route templates and links confirmed removals to the base commit.
 - **Explainable risk scoring (`risk-score-v2`):** Combines Change Complexity (`0.30`), Dependency Impact (`0.25`), Test Evidence Gap (`0.20`), Contract Impact (`0.15`), and Historical Failure Signal (`0.10`). It renormalizes available factors, reports evidence coverage separately, and displays **Insufficient evidence** when the score reflects only line churn.
 - **Regression test recommendations:** Discovers conventional JS/TS tests, ranks confirmed static links above filename-based suggestions, and cites pinned evidence. Runtime test-gap scoring uses confirmed links to eligible runtime declarations.
-- **Interactive React Flow dashboard:** Next.js UI with light/dark themes, revision-pair history, symbol/file graph views, runtime vs. type-only edge filtering, isolated shortest-path inspection, risk factor breakdown, and GitHub commit-pinned source links.
+- **Interactive React Flow dashboard:** Responsive Next.js workspace with Midnight Bento and Misty Violet themes, revision-pair history, symbol/file graph views, runtime vs. type-only edge filtering, isolated shortest-path inspection, risk factor breakdown, and GitHub commit-pinned source links.
 - **Revision snapshot reuse:** Reuses eligible complete indexes for either exact commit keyed by `(repositoryUrl, commitSha, analyzerVersion, configHash)` with checksummed integrity verification and automatic full-index fallback.
 
 ---
@@ -187,17 +187,13 @@ ImpactLens/
 
 ---
 
-## 6. Dashboard screenshots
+## 6. Dashboard themes
 
-| Runtime dependency graph (Desktop, Light) | Risk breakdown (Desktop, Light) |
-|---|---|
-| ![Dependency graph and shortest runtime path](docs/evidence/day47/desktop-graph-light.png) | ![Risk breakdown for a public repository](docs/evidence/day47/desktop-risk-light.png) |
+**Midnight Bento** uses charcoal surfaces and a violet accent. **Misty Violet** uses soft violet-gray surfaces with the same layout and branding. The toolbar toggle saves your choice across reloads and tabs. ImpactLens uses your system preference until you select a theme.
 
-| Graph view (Tablet, Dark) | Partial test evidence (Mobile, Dark) |
-|---|---|
-| ![Tablet dark dependency graph](docs/evidence/day47/tablet-graph-dark.png) | ![Mobile dark report with incomplete test evidence](docs/evidence/day47/mobile-tests-dark.png) |
+The comparison workspace groups repository setup and analysis scope in a Bento grid. Saved runs include an overview with base/head evidence counts, an interactive graph with a node inspector, changes, endpoints, risk and recommended tests. The dashboard adapts its navigation, forms and tables to narrower screens.
 
-Day 47 captures show current v10 reports for `jshttp/etag` and `jonschlinkert/is-number`. The browser preview used a fixture session and actual public-repository reports. [Browser verification](docs/day47-verification.md#public-repositories-and-dashboard)
+Earlier public-repository captures and verification remain available. [Day 47 evidence](docs/day47-verification.md#public-repositories-and-dashboard)
 
 ---
 
@@ -384,7 +380,7 @@ git diff --check
 npm test -- --maxWorkers=1
 ```
 
-For service-backed verification and benchmarks, create dedicated disposable PostgreSQL and Redis services and follow the guarded setup and cleanup commands. Integration tests insert, modify and delete fixture rows. The backup fixture also creates and drops a database. Benchmarks remove fixture runs, graphs, associated snapshots and their own BullMQ queues. [Isolated verification setup](docs/day39-verification.md#disposable-services)
+For service-backed verification and benchmarks, create dedicated disposable PostgreSQL and Redis services and follow the guarded setup and cleanup commands. Set native PostgreSQL to UTC to match the Compose setup and the admission test fixtures. Integration tests insert, modify and delete fixture rows. The backup fixture also creates and drops a database. Benchmarks remove fixture runs, graphs, associated snapshots and their own BullMQ queues. [Isolated verification setup](docs/day39-verification.md#disposable-services)
 
 ### Shutdown and restart
 

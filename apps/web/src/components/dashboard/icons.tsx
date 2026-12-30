@@ -64,6 +64,7 @@ const icons = {
     </>
   ),
   chevron: <path d="m9 6 6 6-6 6" />,
+  arrow: <path d="M4 12h15m-6-6 6 6-6 6" />,
   refresh: <path d="M20 10a8 8 0 0 0-13.7-4L4 8m0-5v5h5m-5 6a8 8 0 0 0 13.7 4l2.3-2m0 5v-5h-5" />,
   sun: (
     <>

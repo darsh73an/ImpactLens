@@ -192,6 +192,7 @@ Route findings carry framework, method, route template, source provenance and su
 - Show recommended tests.
 - Link to GitHub source lines.
 - Preserve analysis history by commit pair.
+- Use a responsive, revision-centered workspace and shared design tokens across Midnight Bento and Misty Violet. Restore the theme preference before paint and follow the system theme until a preference is set.
 
 ### FR-12: Optional AI explanation (deferred proposal)
 
@@ -448,7 +449,7 @@ API and worker health endpoints are `GET /health` and `GET /ready`. Readiness re
 
 ## 18. Revised implementation roadmap
 
-This section preserves the original phase checklists as planning records. The current status is recorded in the revised scope table, the Day 39 checkpoint and the corrective roadmap. [Scope classifications](#revised-implementation-scope) · [Verification history](PROGRESS.md)
+The phase checklists reflect implementation in the supported local scope. The corrective roadmap records later acceptance work. [Scope classifications](#revised-implementation-scope) · [Verification history](PROGRESS.md)
 
 ### Phase 0 — Local project setup (verified on Linux)
 
@@ -468,15 +469,15 @@ A manual submission for a known public comparison pins the correct SHAs, identif
 ### Phase 2 — TypeScript Compiler API parser and symbol index (verified within static coverage)
 
 Tasks:
-- [ ] Use TypeScript Compiler API for JS/TS.
-- [ ] Support JavaScript with `allowJs`.
-- [ ] Parse repository tsconfig/jsconfig as data.
-- [ ] Extract functions, methods, classes, interfaces, imports, and exports.
-- [ ] Resolve supported imports and references.
-- [ ] Define revision-specific symbol IDs and stable symbol keys.
-- [ ] Record source locations and edge provenance.
-- [ ] Build parser fixtures for supported constructs.
-- [ ] Measure compiler cold-start time and memory on sample repositories.
+- [x] Use TypeScript Compiler API for JS/TS.
+- [x] Support JavaScript with `allowJs`.
+- [x] Parse repository tsconfig/jsconfig as data.
+- [x] Extract functions, methods, classes, interfaces, imports, and exports.
+- [x] Resolve supported imports and references.
+- [x] Define revision-specific symbol IDs and stable symbol keys.
+- [x] Record source locations and edge provenance.
+- [x] Build parser fixtures for supported constructs.
+- [x] Measure compiler cold-start time and memory on sample repositories.
 
 Acceptance:
 - Fixture repositories produce expected symbols and supported relationships.
@@ -486,14 +487,14 @@ Acceptance:
 ### Phase 3 — Dependency graph and impact analysis (verified within graph limits)
 
 Tasks:
-- [ ] Store symbols and typed edges in PostgreSQL.
-- [ ] Build in-memory adjacency maps in the worker.
-- [ ] Implement bounded reverse BFS.
-- [ ] Identify direct and transitive impact.
-- [ ] Preserve evidence paths.
-- [ ] Add cycle-safe traversal.
-- [ ] Add basic Express and Next.js route entry-point tagging.
-- [ ] Persist impact results and evidence with the exact revision pair.
+- [x] Store symbols and typed edges in PostgreSQL.
+- [x] Build in-memory adjacency maps in the worker.
+- [x] Implement bounded reverse BFS.
+- [x] Identify direct and transitive impact.
+- [x] Preserve evidence paths.
+- [x] Add cycle-safe traversal.
+- [x] Add basic Express and Next.js route entry-point tagging.
+- [x] Persist impact results and evidence with the exact revision pair.
 
 Acceptance:
 - Known fixture changes identify expected dependents.
@@ -503,17 +504,17 @@ Acceptance:
 ### Phase 4 — Risk engine and test mapping (verified for supported evidence)
 
 Tasks:
-- [ ] Implement complexity factor.
-- [ ] Implement dependency impact factor.
-- [ ] Implement test evidence gap factor.
-- [ ] Implement API/schema contract factor where supported.
-- [ ] Add historical factor only when reliable data exists.
-- [ ] Add dynamic weight re-normalization.
-- [ ] Add evidence coverage indicator.
-- [ ] Add confirmed severity-floor rules.
-- [ ] Discover test files and supported test references.
-- [ ] Rank test recommendations.
-- [ ] Add unit tests for all scoring edge cases.
+- [x] Implement complexity factor.
+- [x] Implement dependency impact factor.
+- [x] Implement test evidence gap factor.
+- [x] Implement API/schema contract factor where supported.
+- [ ] Integrate historical failure evidence when a reliable source is available. Deferred.
+- [x] Add dynamic weight re-normalization.
+- [x] Add evidence coverage indicator.
+- [x] Add confirmed severity-floor rules.
+- [x] Discover test files and supported test references.
+- [x] Rank test recommendations.
+- [x] Add unit tests for all scoring edge cases.
 
 Acceptance:
 - Same inputs/model version produce the same score.
@@ -525,13 +526,13 @@ Acceptance:
 ### Phase 5 — Local dashboard and optional snapshot optimization (verified with whole-revision reuse)
 
 Tasks:
-- [ ] Build the public repository submission form and comparison overview.
-- [ ] Build changed/affected symbol lists.
-- [ ] Add React Flow dependency graph.
-- [ ] Add risk breakdown and evidence coverage.
-- [ ] Add test recommendations.
-- [ ] Measure the full-index baseline.
-- [ ] If measurements justify snapshot reuse, key it by repository, base SHA, analyzer version, and configuration hash. Re-parse changed files and affected importers, test full-index fallback, and benchmark parity and performance.
+- [x] Build the public repository submission form and comparison overview.
+- [x] Build changed/affected symbol lists.
+- [x] Add React Flow dependency graph.
+- [x] Add risk breakdown and evidence coverage.
+- [x] Add test recommendations.
+- [x] Measure the full-index baseline.
+- [x] Reuse complete, immutable snapshots by repository, commit SHA, analyzer version, and configuration hash. Verify parity, full-index fallback, and performance.
 
 Acceptance:
 - Dashboard displays the exact analyzed base and head SHAs.
@@ -541,10 +542,11 @@ Acceptance:
 
 **Tasks**
 
-- [ ] Complete benchmark suite.
-- [ ] Test on labelled fixtures and public repositories.
-- [ ] Document limitations and supported patterns.
-- [ ] Prepare a working technical demo.
+- [x] Complete benchmark suite.
+- [x] Test on labelled fixtures and public repositories.
+- [x] Document limitations and supported patterns.
+- [x] Document a reproducible local technical demo.
+- [ ] Complete live GitHub OAuth and two-account acceptance. Deferred.
 
 **Acceptance**
 
@@ -754,7 +756,7 @@ Optional evidence-grounded AI remains outside the 30-day critical path.
 
 <a id="29-corrective-roadmap-days-3140"></a>
 
-## 29. Corrective roadmap (Days 31–46)
+## 29. Corrective roadmap (Days 31–47)
 
 The Days 1–30 schedule records the original local-first scope. The loopback application remains the supported local deployment. A public multi-user deployment depends on verified authentication, authorization, user isolation, and operational safeguards. Day 40 audits release readiness for each deployment model.
 

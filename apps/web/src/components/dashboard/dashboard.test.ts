@@ -110,7 +110,7 @@ describe("dashboard state rendering", () => {
       expect(completed).toContain('data-status="completed"');
       expect(completed).toContain('aria-current="true"');
       expect(renderHistory(data, false, null, { filters: { status: "processing" } })).toContain(
-        "No comparisons match these filters",
+        "No matching comparisons",
       );
     },
   );
@@ -127,7 +127,7 @@ describe("dashboard state rendering", () => {
         filters: { status: "processing" },
         selectedJob: completed,
       }),
-    ).toContain("No comparisons match these filters");
+    ).toContain("No matching comparisons");
   });
 
   it("offers deletion only for terminal executions", () => {
